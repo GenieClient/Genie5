@@ -446,7 +446,7 @@ Genie 4 is WinForms MDI. Genie 5 is Avalonia + Dock.Avalonia, docked by default,
 | **Debug** (parser trace) | ✅ | ✅ via Raw XML window | ✅ | Plus `[dbg:N]` script-level traces |
 | **Raw** (raw XML inspector) | ✅ | ✅ RawXmlTool | ✅ | Window ▸ Raw XML, hidden by default |
 | **Portrait** | ✅ | ✅ | ✅ | Room-art panel takes its G4 name; dock id unchanged so saved layouts restore it |
-| **Room** (title/description/exits) | ✅ | ✅ | ⚠️ | Known bug: the Room window ignores its font and colour settings and the `roomdesc` preset (#424, aimed at 5.1) |
+| **Room** (title/description/exits) | ✅ | ✅ | ✅ | A snapshot of the current room redrawn on each room change (G4 `Game.UpdateRoom`), in the window's own font, size and colours; title in `roomname`, description in `roomdesc` (#424) |
 | **Hands Strip** | ✅ within icon bar | ✅ separate strip | 🆕 | Dedicated; toggleable position |
 | **Script Bar** | ✅ | ✅ | ✅ | Auto-hides when empty; per-chip pause/resume/debug/trace/vars/edit/stop; Top or Bottom position |
 | **Script Manager** panel | ✅ Script Explorer | ✅ dockable panel | 🆕 | Browse / run / edit the library + manage running scripts (pause / stop / reload / vars / trace); toggled from the Scripts menu or `#script explorer` |
@@ -462,7 +462,7 @@ Genie 4 is WinForms MDI. Genie 5 is Avalonia + Dock.Avalonia, docked by default,
 **UI rollup:**
 - Server dialog windows — the largest parity gap at beta.3 — shipped in beta.9, and Windowed Mode restores Genie 4's MDI workspace.
 - Genie 5 now has more windows than Genie 4, several of them replacing Genie 4 plugins (Healing, Experience, Inventory View).
-- Two things are open: the **Log** dock is a conversation/speech stream, so G4's *system-message* Log has no dedicated panel; and the Room window ignores its font / colour settings (#424).
+- One thing is open: the **Log** dock is a conversation/speech stream, so G4's *system-message* Log has no dedicated panel.
 
 ---
 
@@ -703,7 +703,6 @@ Every row above that is not ✅ or 🆕, in one place.
 ### Known bugs against Genie 4 behaviour (tracked, with a release)
 - `#config automapper true` also starts Record mode (#401) — 5.0.1.
 - Rooms with day and night descriptions can match the wrong room (#407) — 5.1.
-- The Room window ignores its font and colour settings and `roomdesc` (#424) — 5.1.
 - The aim timer from the server dialogs is not drawn (#436).
 
 ### Security hardening (Horizon 1 Track A)
