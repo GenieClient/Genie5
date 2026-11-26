@@ -434,6 +434,25 @@ public sealed class GenieConfig
     /// full Lich-proxy connection diagnosis. <c>#config lichdebug true</c>.</summary>
     public bool LichDebug { get; set; }
 
+    /// <summary>Built-in Lich-proxy endpoint, used when neither the connection
+    /// profile nor <c>#config lichserver</c> / <c>#config lichport</c> sets one.</summary>
+    public const string BuiltInLichHost = "127.0.0.1";
+    public const int BuiltInLichPort = 8000;
+
+    /// <summary>Lich-proxy host used when a connection profile has no host.
+    /// Empty = <see cref="BuiltInLichHost"/>. <c>#config lichserver {host}</c>.</summary>
+    public string LichServer { get; set; } = string.Empty;
+
+    /// <summary>Lich-proxy port used when a connection profile has no port.
+    /// 0 = <see cref="BuiltInLichPort"/>. <c>#config lichport {port}</c>.</summary>
+    public int LichPort { get; set; }
+
+    /// <summary>Lich-proxy endpoint for a connect whose profile does not specify one:
+    /// the <c>#config</c> override when set, otherwise the built-in default.</summary>
+    public (string Host, int Port) LichEndpointDefaults =>
+        (string.IsNullOrWhiteSpace(LichServer) ? BuiltInLichHost : LichServer,
+         LichPort > 0 ? LichPort : BuiltInLichPort);
+
     /// <summary>When <c>true</c>, the automapper echoes one <c>[mapper]</c> trace
     /// line per server turn: the room block it received, which change triggered a
     /// re-resolve (or that it was suppressed for having no delta), and which
@@ -863,6 +882,8 @@ public sealed class GenieConfig
         ("lichargs", LichArguments),
         ("lichstartpause", LichStartPause.ToString()),
         ("lichdebug", LichDebug.ToString()),
+        ("lichserver", LichServer),
+        ("lichport", LichPort > 0 ? LichPort.ToString() : string.Empty),
         ("mapperdebug", MapperDebug.ToString()),
         ("autoupdate", AutoUpdate.ToString()),
         ("checkforupdates", CheckForUpdates.ToString()),
@@ -975,7 +996,7 @@ public sealed class GenieConfig
     public static readonly IReadOnlyList<(string Category, string[] Keys)> ConfigCategories = new (string, string[])[]
     {
         ("Connection",       new[] { "activitytimeout", "classicconnect", "conndebug", "connectscript", "flagscheck", "frontend", "reconnect" }),
-        ("Lich",             new[] { "lichautolaunch", "lichruby", "lichpath", "lichargs", "lichstartpause", "lichdebug" }),
+        ("Lich",             new[] { "lichautolaunch", "lichruby", "lichpath", "lichargs", "lichstartpause", "lichdebug", "lichserver", "lichport" }),
         ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
         ("Display / Parser", new[] { "spelltimer", "showexperience", "experiencedensity", "experiencetrackgain", "experienceg4layout", "experienceconfigbar", "experiencesort", "experiencesortorder", "experienceecho", "experienceechoparse", "experiencerested", "showtimetracker", "prompt", "promptbreak", "promptforce", "condensed", "monstercountignorelist", "monsterbold", "parsegameonly", "roundtimeoffset", "showlinks", "showimages", "weblinksafety", "injurieslayout", "objectscreatures", "objectsconfigbar" }),
         ("Master Toggles",   new[] { "highlights", "triggers", "substitutes", "gags", "aliases", "serverdialogs" }),
@@ -1167,6 +1188,8 @@ public sealed class GenieConfig
                 case "lichargs": LichArguments = value.Trim(); break;
                 case "lichstartpause": LichStartPause = Math.Clamp((int)UtilityCore.StringToDouble(value), 1, 120); break;
                 case "lichdebug": LichDebug = ToBool(value); Notify(ConfigFieldUpdated.LichDebug); break;
+                case "lichserver": LichServer = value.Trim(); break;
+                case "lichport": LichPort = ParseLichPort(value); break;
                 case "mapperdebug": MapperDebug = ToBool(value); Notify(ConfigFieldUpdated.MapperDebug); break;
                 case "autoupdate": AutoUpdate = ToBool(value); Notify(ConfigFieldUpdated.AutoUpdate); break;
                 case "checkforupdates": CheckForUpdates = ToBool(value); Notify(ConfigFieldUpdated.CheckForUpdates); break;
@@ -1206,6 +1229,16 @@ public sealed class GenieConfig
     }
 
     private void Notify(ConfigFieldUpdated field) => ConfigChanged?.Invoke(field);
+
+    /// <summary>0 clears the override (the file stores that as empty, so empty loads too). Anything else must be 1–65535.</summary>
+    private static int ParseLichPort(string value)
+    {
+        var text = value.Trim();
+        if (text.Length == 0) return 0;
+        if (!int.TryParse(text, out var port) || (port != 0 && (port < 1 || port > 65535)))
+            throw new ArgumentException($"lichport must be a port from 1 to 65535 (or 0 for the default), got '{value}'.");
+        return port;
+    }
 
     private static bool ToBool(string value) => value.ToLowerInvariant() switch
     {

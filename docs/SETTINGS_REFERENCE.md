@@ -27,6 +27,8 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 
 | Key | Default | What it does |
 | --- | --- | --- |
+| `lichserver` | *(empty)* | Lich proxy host used when a connection profile has no saved host; empty = `127.0.0.1`. `#config lichserver` with no value only shows the current setting, so to go back to the default set `#config lichserver 127.0.0.1`. A saved profile host always wins. The Connect dialog leaves Host empty (showing this default as a hint) unless you type one, so profiles it saves keep following this setting; a profile saved with an explicit host — including one saved by an earlier build — keeps it. |
+| `lichport` | *(empty)* | Lich proxy port used when a connection profile has no saved port; empty (as stored) or `0` = `8000`. `#config lichport 0` resets it; `#config lichport` with no value only shows the current setting. Must be 1–65535 (or `0`); an invalid value is rejected with an error. A saved profile port always wins, with the same Connect-dialog behavior as `lichserver`. |
 | `lichautolaunch` | `False` | Opt-in: a `#lc` / `#lconnect` / `#lichconnect` connect launches Lich itself if nothing is listening on the proxy port yet. |
 | `lichruby` | *(empty)* | Path to the Ruby executable used to run Lich; empty = rely on `ruby` on PATH. |
 | `lichpath` | *(empty)* | Path to the Lich script to launch (e.g. `lich.rbw`); required for auto-launch. |

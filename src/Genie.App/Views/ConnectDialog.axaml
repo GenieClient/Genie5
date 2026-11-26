@@ -148,13 +148,13 @@
         <TextBox   Grid.Row="0" Grid.Column="1"
                    AutomationProperties.Name="Host"
                    Text="{Binding LichHost}"
-                   Watermark="127.0.0.1"/>
+                   Watermark="{Binding LichHostHint}"/>
 
         <TextBlock Grid.Row="1" Grid.Column="0" Text="Port"      VerticalAlignment="Center" Margin="0,8,0,0"/>
         <TextBox   Grid.Row="1" Grid.Column="1" Margin="0,8,0,0"
                    AutomationProperties.Name="Port"
                    Text="{Binding LichPort}"
-                   Watermark="Port Lich is listening on (see the Lich window)"/>
+                   Watermark="{Binding LichPortHint}"/>
 
         <TextBlock Grid.Row="2" Grid.Column="0" Text="Character" VerticalAlignment="Center" Margin="0,8,0,0"/>
         <TextBox   Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"
@@ -174,7 +174,7 @@
                    ToolTip.Tip="Which DR instance Lich is logged into. Scripts read this as $game; the server corrects it automatically after connect."/>
 
         <TextBlock Grid.Row="4" Grid.Column="1"
-                   Text="Lich must already be running and authenticated for this character. Genie just attaches to its local port."
+                   Text="Lich must already be running and authenticated for this character. Genie just attaches to its local port. Leave Host and Port empty to use the defaults shown (change them with #config lichserver / lichport); Lich prints its port in its own window."
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="0,6,0,0"/>
       </Grid>

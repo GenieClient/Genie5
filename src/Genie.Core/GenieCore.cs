@@ -602,6 +602,20 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
 
     // ── Constructor ────────────────────────────────────────────────────────────
 
+    /// <summary>Reads the Lich-proxy endpoint override from the settings under a data
+    /// root without constructing a core. Used before the session core exists, so a
+    /// connect can still honor <c>#config lichserver</c> / <c>lichport</c>.</summary>
+    public static (string Host, int Port) ReadLichEndpointDefaults(string? dataDirectoryOverride)
+    {
+        var localDir = new LocalDirectoryService("Genie5", AppContext.BaseDirectory);
+        if (!string.IsNullOrWhiteSpace(dataDirectoryOverride))
+            localDir.UseExplicitRoot(dataDirectoryOverride);
+
+        var config = new GenieConfig(localDir);
+        config.Load();
+        return config.LichEndpointDefaults;
+    }
+
     public GenieCore(
         string?         dataDirectoryOverride = null,
         AiConfig?       aiConfig      = null,

@@ -16,6 +16,18 @@ namespace Genie.Core.Tests;
 public class LichPortProbeTests
 {
     [Fact]
+    public void Start_timeout_message_names_the_pause_and_the_endpoint_settings()
+    {
+        var message = LichLauncher.StartTimeoutMessage("10.1.2.3", 9100, 8);
+
+        Assert.Contains("10.1.2.3:9100", message);
+        Assert.Contains("within 8s", message);
+        Assert.Contains("#config lichstartpause", message);
+        Assert.Contains("lichserver / lichport", message);
+        Assert.Contains("#config lichargs", message);
+    }
+
+    [Fact]
     public void IsProxyPortInUse_false_when_nothing_listens()
     {
         var port = FreeTcpPort();
@@ -62,6 +74,44 @@ public class LichPortProbeTests
         {
             listener.Stop();
         }
+    }
+
+    [Fact]
+    public void ClassifyHost_tells_this_machine_from_a_remote_address()
+    {
+        Assert.Equal(LichLauncher.HostScope.Local, LichLauncher.ClassifyHost("127.0.0.1").Scope);
+        Assert.Equal(LichLauncher.HostScope.Local, LichLauncher.ClassifyHost("localhost").Scope);
+        Assert.Equal(LichLauncher.HostScope.Remote, LichLauncher.ClassifyHost("203.0.113.5").Scope);
+        Assert.Equal(LichLauncher.HostScope.Unresolved, LichLauncher.ClassifyHost("").Scope);
+    }
+
+    [Fact]
+    public void IsProxyPortInUse_is_false_for_a_remote_address_rather_than_reading_the_failed_bind_as_a_listener()
+    {
+        Assert.False(LichLauncher.IsProxyPortInUse("203.0.113.5", FreeTcpPort()));
+    }
+
+    [Fact]
+    public async Task EnsureRunning_does_not_launch_or_probe_a_remote_host()
+    {
+        // No lich path: a launch attempt would fail on that, so reaching AlreadyRunning
+        // proves the remote host was recognised before any probe or launch.
+        var result = await LichLauncher.EnsureRunningAsync(
+            "203.0.113.5", 8000, rubyPath: "", lichPath: "", arguments: "", startPauseSeconds: 1);
+
+        Assert.Equal(LichLaunchOutcome.AlreadyRunning, result.Outcome);
+        Assert.Contains("not this machine", result.Message);
+        Assert.Null(result.ProcessId);
+    }
+
+    [Fact]
+    public async Task EnsureRunning_fails_for_a_name_that_does_not_resolve_without_launching()
+    {
+        var result = await LichLauncher.EnsureRunningAsync(
+            "no-such-host.invalid", 8000, rubyPath: "", lichPath: "", arguments: "", startPauseSeconds: 1);
+
+        Assert.Equal(LichLaunchOutcome.Failed, result.Outcome);
+        Assert.Contains("cannot resolve", result.Message);
     }
 
     [Fact]

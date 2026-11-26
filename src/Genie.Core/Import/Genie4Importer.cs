@@ -815,6 +815,10 @@ public static class Genie4Importer
             ["servertimeoutcommand"] = "Genie 5 has one idle timer — see '#config activitytimeout'.",
             ["usertimeout"]          = "Genie 5 has one idle timer — see '#config activitytimeout'.",
             ["usertimeoutcommand"]   = "Genie 5 has one idle timer — see '#config activitytimeout'.",
+            // Genie 4 always writes these (defaults localhost / 11024, a flow Genie 5 does not
+            // use), so importing them would repoint every Lich connect away from 127.0.0.1:8000.
+            ["lichserver"]           = "Genie 4's default (localhost:11024) is not where Genie 5 looks for Lich — set '#config lichserver' / 'lichport' only if you want a different endpoint.",
+            ["lichport"]             = "Genie 4's default (localhost:11024) is not where Genie 5 looks for Lich — set '#config lichserver' / 'lichport' only if you want a different endpoint.",
         };
 
     /// <summary>

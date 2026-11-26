@@ -155,6 +155,103 @@ public class LichConnectTests : IDisposable
         Assert.Contains("{port}", dump);
     }
 
+    [Fact]
+    public void LichEndpointDefaults_fall_back_to_the_built_in_endpoint()
+    {
+        Assert.Equal(("127.0.0.1", 8000), _config.LichEndpointDefaults);
+    }
+
+    [Fact]
+    public void LichEndpointDefaults_use_the_lichserver_and_lichport_overrides()
+    {
+        _config.SetSetting("lichserver", "10.0.0.5", showException: false);
+        _config.SetSetting("lichport", "9000", showException: false);
+
+        Assert.Equal(("10.0.0.5", 9000), _config.LichEndpointDefaults);
+    }
+
+    [Fact]
+    public void Lich_endpoint_overrides_round_trip_through_settings_cfg()
+    {
+        _config.SetSetting("lichserver", "10.0.0.5", showException: false);
+        _config.SetSetting("lichport", "9000", showException: false);
+        Assert.True(_config.Save());
+
+        _config.LichServer = string.Empty;
+        _config.LichPort = 0;
+        Assert.True(_config.Load());
+
+        Assert.Equal("10.0.0.5", _config.LichServer);
+        Assert.Equal(9000, _config.LichPort);
+        Assert.Equal("10.0.0.5", _config.GetSetting("lichserver"));
+        Assert.Equal("9000", _config.GetSetting("lichport"));
+
+        var keys = _config.ToConfigPairs().Select(p => p.Key).ToList();
+        Assert.Contains("lichserver", keys);
+        Assert.Contains("lichport", keys);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    public void Lichport_empty_or_zero_resets_to_the_default(string input)
+    {
+        _config.SetSetting("lichport", "9000", showException: false);
+        _config.SetSetting("lichport", input, showException: false);
+
+        Assert.Equal(0, _config.LichPort);
+        Assert.Equal(8000, _config.LichEndpointDefaults.Port);
+    }
+
+    [Fact]
+    public void Lichserver_empty_resets_to_the_default_host()
+    {
+        _config.SetSetting("lichserver", "10.0.0.5", showException: false);
+        _config.SetSetting("lichserver", "", showException: false);
+
+        Assert.Equal("", _config.LichServer);
+        Assert.Equal("127.0.0.1", _config.LichEndpointDefaults.Host);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("-1")]
+    [InlineData("65536")]
+    public void Lichport_rejects_invalid_values_when_reporting_errors(string input)
+    {
+        Assert.Throws<ArgumentException>(() => _config.SetSetting("lichport", input, showException: true));
+        Assert.Equal(0, _config.LichPort);
+    }
+
+    [Fact]
+    public void LichSettings_shows_lichserver_and_lichport_with_default_markers()
+    {
+        var (host, engine) = Make();
+
+        engine.ProcessInput("#ls");
+
+        var dump = string.Join("\n", host.Echoes);
+        Assert.Contains("Lich Server:", dump);
+        Assert.Contains("127.0.0.1 (default)", dump);
+        Assert.Contains("Lich Port:", dump);
+        Assert.Contains("8000 (default)", dump);
+    }
+
+    [Fact]
+    public void LichSettings_shows_the_lichserver_and_lichport_overrides()
+    {
+        _config.SetSetting("lichserver", "10.0.0.5", showException: false);
+        _config.SetSetting("lichport", "9000", showException: false);
+        var (host, engine) = Make();
+
+        engine.ProcessInput("#ls");
+
+        var dump = string.Join("\n", host.Echoes);
+        Assert.Contains("10.0.0.5", dump);
+        Assert.Contains("9000", dump);
+        Assert.DoesNotContain("(default)", dump.Split('\n').Single(l => l.StartsWith("Lich Port:", StringComparison.Ordinal)));
+    }
+
     private sealed class FakeConnectHost : ICommandHost
     {
         public ConnectRequest? LastRequest { get; private set; }

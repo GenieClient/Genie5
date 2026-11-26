@@ -131,6 +131,21 @@ public class ImportSettingsTests
     }
 
     [Fact]
+    public void Genie4_lich_endpoint_defaults_are_reported_and_leave_the_endpoint_alone()
+    {
+        var (r, cfg) = Import(
+            @"#config {lichserver} {localhost}",
+            @"#config {lichport} {11024}");
+
+        Assert.Equal(0, r.Imported);
+        Assert.Equal(2, r.DroppedCount);
+        Assert.All(r.Dropped, d => Assert.Contains("#config lichserver", d.Reason));
+        Assert.Equal("", cfg.LichServer);
+        Assert.Equal(0, cfg.LichPort);
+        Assert.Equal(("127.0.0.1", 8000), cfg.LichEndpointDefaults);
+    }
+
+    [Fact]
     public void An_unknown_key_says_so_rather_than_vanishing()
     {
         var (r, _) = Import(@"#config {nosuchsetting} {1}");
