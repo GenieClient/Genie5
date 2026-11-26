@@ -122,13 +122,32 @@ public static partial class LichLauncher
         Action<string>? progress = null,
         CancellationToken ct = default)
     {
+        // 0. A bind probe only says something about addresses on this machine. Classify the
+        //    host first (name lookup included, off the caller's thread — the App calls this
+        //    from the UI thread): a name that doesn't resolve is an error, not a reason to
+        //    start a local Lich, and a remote host can be neither probed nor launched here.
+        HostScope scope;
+        IPAddress address;
+        try { (scope, address) = await Task.Run(() => ClassifyHost(host), ct).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            return new(LichLaunchOutcome.Failed, "[lich] launch cancelled.");
+        }
+
+        if (scope == HostScope.Unresolved)
+            return new(LichLaunchOutcome.Failed,
+                $"[lich] cannot resolve Lich host '{host}'. Fix the profile's host or #config lichserver.");
+        if (scope == HostScope.Remote)
+            return new(LichLaunchOutcome.AlreadyRunning,
+                $"[lich] {host} is not this machine — not auto-launching Lich; connecting to {host}:{port} as is.");
+
         // 1. Already listening? Attach — never double-launch. This preserves the
         //    long-standing "start Lich yourself, then #lichconnect" workflow even
         //    with auto-launch turned on. No ProcessId: caller must not claim ownership.
         //    Probe via bind (not connect): Lich's detachable FE accepts exactly one
         //    client then closes the listen socket, so a TCP connect probe steals that
         //    accept and races the real FE connect (auto-reconnect always failed).
-        if (IsProxyPortInUse(host, port))
+        if (IsAddressInUse(address, port))
             return new(LichLaunchOutcome.AlreadyRunning,
                 $"[lich] already listening on {host}:{port} — attaching.");
 
@@ -212,7 +231,7 @@ public static partial class LichLauncher
                 TryStop(pid, out _);
                 return new(LichLaunchOutcome.Failed, "[lich] launch cancelled.");
             }
-            if (IsProxyPortInUse(host, port))
+            if (IsAddressInUse(address, port))
                 return new(LichLaunchOutcome.Launched, $"[lich] up on {host}:{port} (pid {pid}).", pid, startUtc);
             ReportProgress(progress, $"[lich] waiting for Lich… ({i + 1}/{pause}s)");
             try { await Task.Delay(1000, ct).ConfigureAwait(false); }
@@ -224,10 +243,18 @@ public static partial class LichLauncher
         }
 
         TryStop(pid, out _);
-        return new(LichLaunchOutcome.Failed,
-            $"[lich] Lich did not open {host}:{port} within {pause}s. " +
-            "Increase #config lichstartpause, or check Lich's own window for errors.");
+        return new(LichLaunchOutcome.Failed, StartTimeoutMessage(host, port, pause));
     }
+
+    /// <summary>Why Lich never opened the port. Besides a slow start, the usual cause is
+    /// Lich listening somewhere other than where Genie is looking (the endpoint comes from
+    /// the profile, else <c>lichserver</c>/<c>lichport</c>, and Lich's own port comes from
+    /// <c>lichargs</c>), so the hint names both ends.</summary>
+    internal static string StartTimeoutMessage(string host, int port, int pause) =>
+        $"[lich] Lich did not open {host}:{port} within {pause}s. " +
+        "Increase #config lichstartpause if Lich is just slow to start, or check Lich's own window for errors. " +
+        $"If Lich is up on a different address, make {host}:{port} match it: the profile's host/port, " +
+        "else #config lichserver / lichport, against the port in #config lichargs.";
 
     /// <summary>
     /// True when <paramref name="processId"/> still refers to a live process.
@@ -326,12 +353,19 @@ public static partial class LichLauncher
     /// <summary>
     /// True when something is already bound to <paramref name="host"/>:<paramref name="port"/>.
     /// Uses a bind probe — never a TCP connect — so Lich's single-accept detachable
-    /// FE listener is not consumed. Internal for tests.
+    /// FE listener is not consumed. A bind can only speak for this machine, so a host that
+    /// is remote or does not resolve reads as <see langword="false"/>. Internal for tests.
     /// </summary>
     internal static bool IsProxyPortInUse(string host, int port)
     {
+        var (scope, address) = ClassifyHost(host);
+        return scope == HostScope.Local && IsAddressInUse(address, port);
+    }
+
+    /// <summary>Bind probe against a <see cref="HostScope.Local"/> address.</summary>
+    private static bool IsAddressInUse(IPAddress address, int port)
+    {
         if (port is < 1 or > 65535) return false;
-        if (!TryResolveBindAddress(host, out var address)) return false;
 
         TcpListener? listener = null;
         try
@@ -347,8 +381,7 @@ public static partial class LichLauncher
         }
         catch (SocketException ex) when (
             ex.SocketErrorCode is SocketError.AddressAlreadyInUse
-                                or SocketError.AccessDenied
-                                or SocketError.AddressNotAvailable)
+                                or SocketError.AccessDenied)
         {
             // In use, or we can't bind for the same practical reason (port held).
             return true;
@@ -361,6 +394,45 @@ public static partial class LichLauncher
         {
             try { listener?.Stop(); }
             catch { /* best-effort */ }
+        }
+    }
+
+    /// <summary>Where a Lich host points, relative to this machine.</summary>
+    internal enum HostScope
+    {
+        /// <summary>Not an address and not a name that resolves.</summary>
+        Unresolved,
+        /// <summary>An address on another machine — it can't be bind-probed or launched here.</summary>
+        Remote,
+        /// <summary>Loopback, a wildcard, or an address assigned to one of this machine's interfaces.</summary>
+        Local,
+    }
+
+    /// <summary>Resolve <paramref name="host"/> (prefers an IPv4 result) and say whether it
+    /// is this machine. May block on name lookup — call off the UI thread.</summary>
+    internal static (HostScope Scope, IPAddress Address) ClassifyHost(string host)
+    {
+        if (!TryResolveBindAddress(host, out var address))
+            return (HostScope.Unresolved, IPAddress.None);
+        return (IsLocalAddress(address) ? HostScope.Local : HostScope.Remote, address);
+    }
+
+    private static bool IsLocalAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (IPAddress.IsLoopback(address)
+            || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
+            return true;
+
+        try
+        {
+            return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Any(u => u.Address.Equals(address));
+        }
+        catch
+        {
+            return false;
         }
     }
 

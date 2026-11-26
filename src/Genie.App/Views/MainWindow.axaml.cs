@@ -213,12 +213,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 ViewModel.RefreshProfiles();
                 var dlg = new ConnectDialog
                 {
-                    DataContext = new ConnectDialogViewModel(
-                        ViewModel.Profiles,
-                        ViewModel.SaveProfiles,
-                        ViewModel.LastConnectionConfig,
-                        ViewModel.ReportConnectionFailure,
-                        ViewModel.ListLayoutNamesFor)
+                    DataContext = ViewModel.CreateConnectDialogViewModel()
                 };
                 var result = await dlg.ShowDialog<ConnectResult?>(this);
                 ctx.SetOutput(result);

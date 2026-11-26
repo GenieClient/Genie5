@@ -1337,6 +1337,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public MainWindowViewModel(StartupOptions? startup, string? dataDirectoryOverride)
     {
         Startup = startup;
+        _dataDirectoryOverride = string.IsNullOrWhiteSpace(dataDirectoryOverride) ? null : dataDirectoryOverride;
 
         // ── Storage locations ─────────────────────────────────────────────
         // LocalDirectoryService honors portable mode (Config\ next to the exe)
@@ -5031,6 +5032,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         Highlighting.DefaultHighlights.MonsterBoldEnabled = _core.Config.MonsterBold;   // #131
         _core.ConnectionVerboseDiag = _core.Config.ConnDebug;
 
+        // Lich connects always say where they're dialing (see LichConnectNotice).
+        if (coreCfg.Mode == ConnectionMode.LichProxy)
+            GameText.AddSystemLine(LichConnectNotice(coreCfg));
+
         // Genie 4 #lc parity: optionally start Lich for the user before connecting
         // through it. Opt-in (Config.LichAutoLaunch) and idempotent — if Lich is
         // already listening on the proxy port this attaches without launching, so
@@ -5266,7 +5271,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// first time it's needed (a connect, or the first command typed while offline).
     /// The session data root is fixed here: from <paramref name="rootProfile"/> if
     /// it specifies one, else the default discovered (AppData/portable) location.</summary>
-    private void EnsureCoreBuilt(ConnectionProfile? rootProfile, bool eagerLoadOfflineRules = false)
+    internal void EnsureCoreBuilt(ConnectionProfile? rootProfile, bool eagerLoadOfflineRules = false)
     {
         if (_core is not null)
         {
@@ -6454,7 +6459,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// profile and no explicit mode, a bare host/port is treated as a Lich proxy
     /// (direct SGE needs a password we never take from the command line).
     /// </summary>
-    private (ConnectionConfig? cfg, ConnectionProfile? profile) ResolveStartupConfig(StartupOptions o)
+    internal (ConnectionConfig? cfg, ConnectionProfile? profile) ResolveStartupConfig(StartupOptions o)
     {
         ConnectionProfile? profile = null;
         ConnectionConfig?  cfg     = null;
@@ -6484,7 +6489,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (cfg is null)
         {
             if (string.IsNullOrWhiteSpace(o.Host) && o.Port is null) return (null, null);
-            cfg = new ConnectionConfig { Mode = mode };
+            var lich = LichEndpointDefaultsFor(null);
+            cfg = new ConnectionConfig
+            {
+                Mode = mode, LichProxyHost = lich.Host, LichProxyPort = lich.Port,
+                LichProxyHostIsDefault = true, LichProxyPortIsDefault = true,
+            };
         }
 
         // Apply host/port overrides. For Lich these are the proxy endpoint; for
@@ -6497,6 +6507,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 Mode          = ConnectionMode.LichProxy,
                 LichProxyHost = string.IsNullOrWhiteSpace(o.Host) ? cfg.LichProxyHost : o.Host!,
                 LichProxyPort = o.Port ?? cfg.LichProxyPort,
+                LichProxyHostIsDefault = cfg.LichProxyHostIsDefault && string.IsNullOrWhiteSpace(o.Host),
+                LichProxyPortIsDefault = cfg.LichProxyPortIsDefault && o.Port is null,
             };
         }
         else
@@ -6511,15 +6523,55 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         return (cfg, profile);
     }
 
+    private readonly string? _dataDirectoryOverride;
+
+    /// <summary>Lich endpoint defaults read from settings before the core exists, one per data
+    /// root. Reading loads the whole settings file (and creates the folders it names), and
+    /// nothing can change the settings until a core is built, so one read per root is enough.</summary>
+    private readonly Dictionary<string, (string Host, int Port)> _lichDefaultsByRoot =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Lich proxy endpoint for a connect whose <paramref name="profile"/> has no
+    /// saved host/port: the <c>#config lichserver</c>/<c>lichport</c> override, else the
+    /// built-in default. Uses the live core config when built; otherwise reads (once per
+    /// root) the root the profile would open — or the data-directory override when the
+    /// profile names none — so the override applies before the core exists.</summary>
+    public (string Host, int Port) LichEndpointDefaultsFor(ConnectionProfile? profile)
+    {
+        if (_core is not null) return _core.Config.LichEndpointDefaults;
+        var root = profile is { DataDirectory.Length: > 0 } ? profile.DataDirectory : _dataDirectoryOverride;
+        var key  = root ?? "";
+        if (!_lichDefaultsByRoot.TryGetValue(key, out var defaults))
+            _lichDefaultsByRoot[key] = defaults = GenieCore.ReadLichEndpointDefaults(root);
+        return defaults;
+    }
+
+    /// <summary>The Connect dialog's view-model, wired to the saved profiles, the previous
+    /// session's config and the live Lich endpoint defaults (its Host/Port hints).</summary>
+    public ConnectDialogViewModel CreateConnectDialogViewModel() => new(
+        Profiles,
+        SaveProfiles,
+        LastConnectionConfig,
+        ReportConnectionFailure,
+        ListLayoutNamesFor,
+        lichDefaultsFor: LichEndpointDefaultsFor);
+
+    /// <summary>The one line printed on every Lich connect — a script, trigger or settings
+    /// import can change the endpoint, and nothing else shows where Genie is dialing.</summary>
+    internal static string LichConnectNotice(ConnectionConfig cfg) =>
+        $"[lich] connecting to {cfg.LichProxyHost}:{cfg.LichProxyPort}";
+
     /// <summary>Builds a ready-to-connect <see cref="ConnectionConfig"/> from a
     /// saved profile, decrypting the stored password for the SGE path.</summary>
-    private ConnectionConfig ConfigFromProfile(ConnectionProfile p) =>
+    internal ConnectionConfig ConfigFromProfile(ConnectionProfile p) =>
         p.Mode == ConnectionMode.LichProxy
             ? new ConnectionConfig
               {
                   Mode          = ConnectionMode.LichProxy,
-                  LichProxyHost = string.IsNullOrWhiteSpace(p.Host) ? "127.0.0.1" : p.Host,
-                  LichProxyPort = p.Port > 0 ? p.Port : 8000,
+                  LichProxyHost = string.IsNullOrWhiteSpace(p.Host) ? LichEndpointDefaultsFor(p).Host : p.Host,
+                  LichProxyPort = p.Port > 0 ? p.Port : LichEndpointDefaultsFor(p).Port,
+                  LichProxyHostIsDefault = string.IsNullOrWhiteSpace(p.Host),
+                  LichProxyPortIsDefault = p.Port <= 0,
                   CharacterName = p.CharacterName,
                   GameCode      = string.IsNullOrWhiteSpace(p.GameCode) ? "DR" : p.GameCode,
                   FrontEndId    = p.FrontEndId,
@@ -6529,6 +6581,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                   Mode            = ConnectionMode.DirectSGE,
                   SgeHost         = "eaccess.play.net",
                   SgePort         = 7900,
+                  LichProxyHost   = LichEndpointDefaultsFor(p).Host,
+                  LichProxyPort   = LichEndpointDefaultsFor(p).Port,
+                  LichProxyHostIsDefault = true,
+                  LichProxyPortIsDefault = true,
                   AccountName     = p.AccountName,
                   AccountPassword = Profiles.GetPassword(p),
                   CharacterName   = p.CharacterName,
@@ -7145,7 +7201,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     // can land later when needed.
     //
     // Aliases #set / #setting / #settings route here too via CommandEngine.
-    private void HandleConfigCommand(string args)
+    internal void HandleConfigCommand(string args)
     {
         var trimmed = (args ?? string.Empty).Trim();
 
@@ -7263,9 +7319,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                         var reserved = Genie.Core.Config.GenieConfig.IsReserved(verb) ? "  (reserved — saved, but not yet wired)" : "  (saved)";
                         GameText.AddSystemLine($"[config] {verb} = {config.GetSetting(sub)}{reserved}");
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        GameText.AddSystemLine($"[config] Unknown setting '{sub}'. Try #config list.");
+                        // A known key with a bad value (e.g. lichport out of range) must
+                        // report why, not masquerade as an unknown key.
+                        GameText.AddSystemLine(config.GetSetting(sub) is null
+                            ? $"[config] Unknown setting '{sub}'. Try #config list."
+                            : $"[config] Could not set '{sub}': {ex.Message}");
                     }
                 }
                 break;
@@ -7778,14 +7838,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         return true;
     }
 
-    /// <summary>
-    /// Interpret a <see cref="Genie.Core.Commanding.ConnectRequest"/> (Genie 4
-    /// grammar: 0 args = reconnect last, 1 arg = saved profile by name, 4 args =
-    /// explicit <c>account password character game</c>) and drive the connection,
-    /// disconnecting any live session first. The Lich variant forces
-    /// <see cref="ConnectionMode.LichProxy"/>.
-    /// </summary>
-    private async Task HandleConnectRequest(Genie.Core.Commanding.ConnectRequest req)
+    /// <summary>The config and saved profile a <see cref="Genie.Core.Commanding.ConnectRequest"/>
+    /// resolves to, or <c>(null, null)</c> (after telling the user why) when it
+    /// can't be honored.</summary>
+    internal (ConnectionConfig? Cfg, ConnectionProfile? Profile) ResolveConnectRequest(
+        Genie.Core.Commanding.ConnectRequest req)
     {
         var args = req.Args;
         ConnectionConfig?  cfg;
@@ -7797,7 +7854,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 if (LastConnectionConfig is null)
                 {
                     GameText.AddSystemLine("[connect] nothing to reconnect to — connect once first.");
-                    return;
+                    return (null, null);
                 }
                 cfg     = LastConnectionConfig;
                 profile = ConnectedProfile;
@@ -7811,7 +7868,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 if (profile is null)
                 {
                     GameText.AddSystemLine($"[connect] no profile named '{name}'.");
-                    return;
+                    return (null, null);
                 }
                 cfg = ConfigFromProfile(profile);
                 if (req.IsLich && cfg.Mode != ConnectionMode.LichProxy)
@@ -7820,11 +7877,16 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             }
 
             case 4:   // explicit: account password character game
+                var explicitLich = LichEndpointDefaultsFor(null);
                 cfg = new ConnectionConfig
                 {
                     Mode            = req.IsLich ? ConnectionMode.LichProxy : ConnectionMode.DirectSGE,
                     SgeHost         = "eaccess.play.net",
                     SgePort         = 7900,
+                    LichProxyHost   = explicitLich.Host,
+                    LichProxyPort   = explicitLich.Port,
+                    LichProxyHostIsDefault = true,
+                    LichProxyPortIsDefault = true,
                     AccountName     = args[0],
                     AccountPassword = args[1],
                     CharacterName   = args[2],
@@ -7836,8 +7898,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 GameText.AddSystemLine(
                     "[connect] usage: #connect <profile> | #connect account password character game " +
                     "(use a saved profile to keep your password out of scripts)");
-                return;
+                return (null, null);
         }
+
+        return (cfg, profile);
+    }
+
+    /// <summary>
+    /// Interpret a <see cref="Genie.Core.Commanding.ConnectRequest"/> (Genie 4
+    /// grammar: 0 args = reconnect last, 1 arg = saved profile by name, 4 args =
+    /// explicit <c>account password character game</c>) and drive the connection,
+    /// disconnecting any live session first. The Lich variant forces
+    /// <see cref="ConnectionMode.LichProxy"/>.
+    /// </summary>
+    private async Task HandleConnectRequest(Genie.Core.Commanding.ConnectRequest req)
+    {
+        var (cfg, profile) = ResolveConnectRequest(req);
+        if (cfg is null) return;
 
         var who = string.IsNullOrWhiteSpace(cfg.CharacterName) ? "last session" : cfg.CharacterName;
         GameText.AddSystemLine($"[connect] connecting {who}...");

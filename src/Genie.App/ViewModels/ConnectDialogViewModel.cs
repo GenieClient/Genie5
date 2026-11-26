@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Reactive;
 using System.Reactive.Linq;
+using Genie.Core.Config;
 using Genie.Core.Connection;
 using Genie.Core.Profiles;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -85,6 +86,7 @@ public class ConnectDialogViewModel : ReactiveObject
     [Reactive] public string SelectedLayout { get; set; } = KeepCurrentLayout;
 
     private readonly Func<ConnectionProfile?, IReadOnlyList<string>>? _listLayouts;
+    private readonly Func<ConnectionProfile?, (string Host, int Port)>? _lichDefaultsFor;
 
     private void RefreshLayouts(ConnectionProfile? profile)
     {
@@ -121,13 +123,22 @@ public class ConnectDialogViewModel : ReactiveObject
     [Reactive] public ConnectionModeOption SelectedMode { get; set; } = ConnectionModes[0];
 
     /// <summary>Lich proxy host — the address the local Lich 5 process listens on.
-    /// Defaults to loopback; Lich almost always runs on the same machine.</summary>
-    [Reactive] public string        LichHost    { get; set; } = "127.0.0.1";
+    /// Empty means "use the default" (<c>#config lichserver</c>, else loopback); the
+    /// default is shown as <see cref="LichHostHint"/> and is never written into a
+    /// saved profile, so a later <c>lichserver</c> change still applies.</summary>
+    [Reactive] public string        LichHost    { get; set; } = "";
 
     /// <summary>Lich proxy port (string-bound so the TextBox stays simple; parsed
     /// on connect). Lich prints the actual port in its launch window — it is not
-    /// fixed, so this must be editable rather than a baked-in constant.</summary>
-    [Reactive] public string        LichPort    { get; set; } = "8000";
+    /// fixed, so this must be editable rather than a baked-in constant. Empty
+    /// means "use the default" (<see cref="LichPortHint"/>).</summary>
+    [Reactive] public string        LichPort    { get; set; } = "";
+
+    /// <summary>Placeholder for <see cref="LichHost"/>: the host used while it is empty.</summary>
+    [Reactive] public string        LichHostHint { get; set; } = GenieConfig.BuiltInLichHost;
+
+    /// <summary>Placeholder for <see cref="LichPort"/>: the port used while it is empty.</summary>
+    [Reactive] public string        LichPortHint { get; set; } = GenieConfig.BuiltInLichPort.ToString();
 
     /// <summary>True when the Direct (SGE) fields should be shown / required.</summary>
     public extern bool IsDirectMode { [ObservableAsProperty] get; }
@@ -192,12 +203,14 @@ public class ConnectDialogViewModel : ReactiveObject
         Action? onStoreChanged,
         ConnectionConfig? lastConnection,
         Action<string>? onAuthFailure = null,
-        Func<ConnectionProfile?, IReadOnlyList<string>>? listLayouts = null)
+        Func<ConnectionProfile?, IReadOnlyList<string>>? listLayouts = null,
+        Func<ConnectionProfile?, (string Host, int Port)>? lichDefaultsFor = null)
     {
         _store          = store;
         _onStoreChanged = onStoreChanged;
         _onAuthFailure  = onAuthFailure;
         _listLayouts    = listLayouts;
+        _lichDefaultsFor = lichDefaultsFor;
         RefreshLayouts(null);
 
         // ── Load profiles into the dropdown ────────────────────────────────
@@ -219,24 +232,24 @@ public class ConnectDialogViewModel : ReactiveObject
             .ToPropertyEx(this, x => x.IsLichMode);
 
         // ── Field validity gate for OK / Save / Fetch ──────────────────────
-        // Lich mode only needs a host + a valid port (Lich has already
-        // authenticated, so no account/password/character are required).
-        // Direct mode keeps the full credential requirement.
+        // Lich mode needs no credentials (Lich has already authenticated); host
+        // and port may be left empty to use the defaults, but a typed port must be
+        // valid. Direct mode keeps the full credential requirement.
         var canOk = this.WhenAnyValue(
             x => x.SelectedMode, x => x.Account, x => x.Password, x => x.Character,
-            x => x.LichHost, x => x.LichPort,
-            (mode, a, p, c, host, port) => mode.Mode == ConnectionMode.LichProxy
-                ? !string.IsNullOrWhiteSpace(host) && IsValidPort(port)
+            x => x.LichPort,
+            (mode, a, p, c, port) => mode.Mode == ConnectionMode.LichProxy
+                ? IsEmptyOrValidPort(port)
                 : !string.IsNullOrWhiteSpace(a)
                   && !string.IsNullOrWhiteSpace(p)
                   && !string.IsNullOrWhiteSpace(c));
 
         var canSave = this.WhenAnyValue(
-            x => x.ProfileName, x => x.SelectedMode, x => x.Account, x => x.Character, x => x.LichHost,
-            (n, mode, a, c, host) => _store is not null
+            x => x.ProfileName, x => x.SelectedMode, x => x.Account, x => x.Character, x => x.LichPort,
+            (n, mode, a, c, port) => _store is not null
                       && !string.IsNullOrWhiteSpace(n)
                       && (mode.Mode == ConnectionMode.LichProxy
-                            ? !string.IsNullOrWhiteSpace(host)
+                            ? IsEmptyOrValidPort(port)
                             : !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(c)));
 
         var canDelete = this.WhenAnyValue(x => x.SelectedProfile)
@@ -273,6 +286,8 @@ public class ConnectDialogViewModel : ReactiveObject
         BrowseDataDirCommand   = ReactiveCommand.Create(() => BrowseDataDirRequested?.Invoke());
         DeleteProfileCommand   = ReactiveCommand.Create(DeleteProfile, canDelete);
         FetchCharactersCommand = ReactiveCommand.CreateFromTask(FetchCharactersAsync, canFetch);
+
+        RefreshLichHints(null);
 
         // ── Initial population ─────────────────────────────────────────────
         // 1. If we have a remembered connection: find a saved profile whose
@@ -321,8 +336,18 @@ public class ConnectDialogViewModel : ReactiveObject
             ?? Instances[0];
         Account      = cfg.AccountName;
         Password     = cfg.AccountPassword;
-        LichHost     = cfg.LichProxyHost;
-        LichPort     = cfg.LichProxyPort.ToString();
+        // A remembered Lich connect carries the resolved endpoint; one equal to the default
+        // is shown as empty so saving it doesn't pin the default. A direct connect carries
+        // no endpoint of its own (just ConnectionConfig's built-in values), so it must not
+        // be restored as one.
+        var lichDefaults = LichDefaultsFor(null);
+        var isLich = cfg.Mode == ConnectionMode.LichProxy;
+        LichHost     = !isLich || cfg.LichProxyHostIsDefault
+                           || string.Equals(cfg.LichProxyHost, lichDefaults.Host, StringComparison.OrdinalIgnoreCase)
+                           ? "" : cfg.LichProxyHost;
+        LichPort     = !isLich || cfg.LichProxyPortIsDefault || cfg.LichProxyPort == lichDefaults.Port
+                           ? "" : cfg.LichProxyPort.ToString();
+        RefreshLichHints(null);
 
         AvailableCharacters.Clear();
         if (!string.IsNullOrEmpty(cfg.CharacterName))
@@ -346,12 +371,15 @@ public class ConnectDialogViewModel : ReactiveObject
 
         // For Lich profiles the stored Host/Port are the proxy endpoint. For
         // SGE profiles Host/Port are eaccess values we don't surface, so only
-        // adopt them when the profile is actually a Lich profile.
+        // adopt them when the profile is actually a Lich profile. A profile saved
+        // without an endpoint shows empty fields (the default is the hint), so it
+        // keeps following #config lichserver / lichport.
         if (p.Mode == ConnectionMode.LichProxy)
         {
-            LichHost = string.IsNullOrWhiteSpace(p.Host) ? "127.0.0.1" : p.Host;
-            LichPort = p.Port > 0 ? p.Port.ToString() : "8000";
+            LichHost = p.Host ?? "";
+            LichPort = p.Port > 0 ? p.Port.ToString() : "";
         }
+        RefreshLichHints(p);
 
         // Switching profiles must drop the previous account's character list — it
         // belonged to a different account and showing it here is both confusing and
@@ -390,16 +418,38 @@ public class ConnectDialogViewModel : ReactiveObject
     private static ConnectionModeOption ModeOptionFor(ConnectionMode mode)
         => ConnectionModes.FirstOrDefault(m => m.Mode == mode) ?? ConnectionModes[0];
 
+    /// <summary>Lich proxy endpoint for <paramref name="profile"/> when it has no saved
+    /// host/port: the <c>#config lichserver</c>/<c>lichport</c> override, else the built-in default.</summary>
+    private (string Host, int Port) LichDefaultsFor(ConnectionProfile? profile)
+        => _lichDefaultsFor?.Invoke(profile) ?? (GenieConfig.BuiltInLichHost, GenieConfig.BuiltInLichPort);
+
     /// <summary>True for a parseable TCP port in the legal 1–65535 range.</summary>
     private static bool IsValidPort(string? port)
         => int.TryParse(port, out var p) && p is > 0 and <= 65535;
+
+    /// <summary>Empty means "use the default port"; otherwise it must be a legal port.</summary>
+    private static bool IsEmptyOrValidPort(string? port)
+        => string.IsNullOrWhiteSpace(port) || IsValidPort(port);
+
+    /// <summary>The port to store in a profile: the typed port, or 0 for "use the default".</summary>
+    private int ProfilePortFromField()
+        => IsValidPort(LichPort) ? int.Parse(LichPort) : 0;
+
+    private void RefreshLichHints(ConnectionProfile? profile)
+    {
+        var defaults = LichDefaultsFor(profile);
+        LichHostHint = defaults.Host;
+        LichPortHint = defaults.Port.ToString();
+    }
 
     private ConnectionConfig BuildConfig() => SelectedMode.Mode == ConnectionMode.LichProxy
         ? new ConnectionConfig
           {
               Mode          = ConnectionMode.LichProxy,
-              LichProxyHost = string.IsNullOrWhiteSpace(LichHost) ? "127.0.0.1" : LichHost.Trim(),
-              LichProxyPort = int.TryParse(LichPort, out var lp) ? lp : 8000,
+              LichProxyHost = string.IsNullOrWhiteSpace(LichHost) ? LichDefaultsFor(SelectedProfile).Host : LichHost.Trim(),
+              LichProxyPort = int.TryParse(LichPort, out var lp) ? lp : LichDefaultsFor(SelectedProfile).Port,
+              LichProxyHostIsDefault = string.IsNullOrWhiteSpace(LichHost),
+              LichProxyPortIsDefault = !int.TryParse(LichPort, out _),
               // Carried only for title-bar / profile labeling — Lich selects the
               // character itself; the server's pc-name push fills this in live too.
               CharacterName = Character,
@@ -464,11 +514,13 @@ public class ConnectDialogViewModel : ReactiveObject
             .FirstOrDefault(p => string.Equals(p.Name, ProfileName, StringComparison.OrdinalIgnoreCase));
 
         var isLich = SelectedMode.Mode == ConnectionMode.LichProxy;
-        // Lich profiles store the proxy endpoint and carry no SGE credentials;
-        // SGE profiles store the fixed eaccess endpoint and the account creds.
-        var host        = isLich ? (string.IsNullOrWhiteSpace(LichHost) ? "127.0.0.1" : LichHost.Trim())
+        // Lich profiles store only an explicitly typed proxy endpoint (empty / 0 =
+        // follow the default, so a changed #config lichserver/lichport still applies)
+        // and carry no SGE credentials; SGE profiles store the fixed eaccess endpoint
+        // and the account creds.
+        var host        = isLich ? LichHost?.Trim() ?? ""
                                  : "eaccess.play.net";
-        var port        = isLich ? (int.TryParse(LichPort, out var lp) ? lp : 8000) : 7900;
+        var port        = isLich ? ProfilePortFromField() : 7900;
         var account     = isLich ? "" : Account;
         var password    = isLich ? "" : Password;
 
@@ -590,9 +642,8 @@ public class ConnectDialogViewModel : ReactiveObject
         // Lich profiles have no account/password — compare the proxy endpoint.
         if (SelectedMode.Mode == ConnectionMode.LichProxy)
         {
-            var port = int.TryParse(LichPort, out var lp) ? lp : 8000;
-            return !string.Equals(existing.Host, LichHost?.Trim(), StringComparison.OrdinalIgnoreCase)
-                || existing.Port != port;
+            return !string.Equals(existing.Host ?? "", LichHost?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)
+                || existing.Port != ProfilePortFromField();
         }
 
         var storedPassword = _store.GetPassword(existing);

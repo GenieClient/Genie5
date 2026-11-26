@@ -87,6 +87,14 @@ public sealed record ConnectionConfig
     public string LichProxyHost  { get; init; } = "127.0.0.1";
     public int    LichProxyPort  { get; init; } = 8000;
 
+    /// <summary>True when <see cref="LichProxyHost"/> came from the default (<c>#config lichserver</c>
+    /// or the built-in) rather than a profile or typed value, so the Connect dialog shows the field
+    /// empty instead of presenting a since-changed default as typed.</summary>
+    public bool   LichProxyHostIsDefault { get; init; }
+
+    /// <summary>Same as <see cref="LichProxyHostIsDefault"/>, for <see cref="LichProxyPort"/>.</summary>
+    public bool   LichProxyPortIsDefault { get; init; }
+
     // ── Dev replay ──────────────────────────────────────────────────────────
     public string ReplayFilePath { get; init; } = string.Empty;
     /// <summary>
