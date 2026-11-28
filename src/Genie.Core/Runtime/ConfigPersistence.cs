@@ -57,17 +57,63 @@ public static class ConfigPersistence
     }
 
     /// <summary>
-    /// Escape a value so it can safely appear inside Genie 4's <c>{…}</c>
-    /// argument syntax. Genie 4 itself doesn't escape braces in saved
-    /// configs (they're expected not to appear in user values), but we err
-    /// on the side of robustness — if the value contains <c>}</c> we
-    /// quote-wrap it instead so the round-trip still parses.
+    /// Write a value as one argument of a saved <c>#command</c> line, in a
+    /// form <see cref="Parsing.ArgumentParser.ParseArgs"/> reads back as the
+    /// same value.
     /// </summary>
+    /// <remarks>
+    /// The parser never unescapes: a backslash only stops the next character
+    /// from delimiting, and both characters stay in the value. So the written
+    /// form must need no escaping, or the value comes back changed.
+    /// Quote-wrapping every value that held a brace, with <c>"</c> turned
+    /// into <c>\"</c>, did not hold. An action that already had <c>\"</c> in
+    /// it (<c>#if {$guild = Paladin} \"#send glyph ward $1\"</c>, the usual
+    /// Genie 4 shape) was written with <c>\\"</c>, which reads back as an
+    /// escaped backslash and then a closing quote. The action was cut short
+    /// there and its remaining words became the class, sound and speak
+    /// fields. Braces nest and quotes are plain text inside them, so a value
+    /// whose braces balance is written in braces exactly as it is.
+    /// </remarks>
     public static string FormatArg(string value)
     {
         if (string.IsNullOrEmpty(value)) return "{}";
-        if (value.Contains('}') || value.Contains('{'))
-            return "\"" + value.Replace("\"", "\\\"") + "\"";
-        return "{" + value + "}";
+        if (BracesBalance(value)) return "{" + value + "}";
+        // Unbalanced braces cannot sit in a brace group. Inside quotes braces
+        // are plain text, and only a quote with no backslash before it ends
+        // the group, so that is the only character that needs the escape.
+        return "\"" + EscapeBareQuotes(value) + "\"";
+    }
+
+    /// <summary>True when every <c>{</c> has its <c>}</c> the way
+    /// <see cref="Parsing.ArgumentParser.ParseArgs"/> counts them: a brace
+    /// after a backslash is content and does not count.</summary>
+    private static bool BracesBalance(string value)
+    {
+        var depth   = 0;
+        var escaped = false;
+        foreach (var ch in value)
+        {
+            if (escaped)    { escaped = false; continue; }
+            if (ch == '\\') { escaped = true;  continue; }
+            if (ch == '{')  depth++;
+            else if (ch == '}' && --depth < 0) return false;
+        }
+        return depth == 0;
+    }
+
+    /// <summary>Put a backslash before each quote that has none, and leave a
+    /// quote that is already escaped alone.</summary>
+    private static string EscapeBareQuotes(string value)
+    {
+        var sb      = new System.Text.StringBuilder(value.Length + 4);
+        var escaped = false;
+        foreach (var ch in value)
+        {
+            if (escaped)    { sb.Append(ch); escaped = false; continue; }
+            if (ch == '\\') { sb.Append(ch); escaped = true;  continue; }
+            if (ch == '"')  sb.Append('\\');
+            sb.Append(ch);
+        }
+        return sb.ToString();
     }
 }

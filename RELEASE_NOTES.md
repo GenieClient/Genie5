@@ -1,4 +1,4 @@
-# Genie 5 — v5.0.1-beta.4
+# Genie 5 — v5.0.1-beta.5
 
 **"Safe Keeping"** — the test build of 5.0.1, a fixes release. It is a pre-release:
 only installs on the **beta** channel are offered it, and it becomes 5.0.1 on
@@ -7,7 +7,7 @@ the usual two days, because of the holiday and people travelling. To get it, ope
 Updates**, set **Channel** to **beta** and update. The quickest way to help is the
 [Live Walk](https://github.com/GenieClient/Genie5/wiki/Live-Walk), about 30 minutes in
 one sitting. What to check in more detail, and where to report, is in the pinned
-"Test v5.0.1-beta.4" issue.
+"Test v5.0.1-beta.5" issue.
 
 What is in it: `#config automapper` is the mapper's on/off switch again, as in
 Genie 4, so travel scripts stop turning Record on. A script that sends a line holding
@@ -18,9 +18,11 @@ Map, script and plugin updates download from GitHub over HTTPS and nowhere else.
 One addition came in with the fixes: four **Maps** menu switches that let the Mapper
 sit as a small docked minimap. That and a fix to the map's wheel zoom came in
 `5.0.1-beta.2`, and `beta.3` let a test build go back to the stable release from the
-Updates dialog. The only change since `beta.3` is that `#save all` leaves the rules
-you share between characters where they are. If you ran `#save all` on an earlier
-test build, see that fix below for how to undo what it did.
+Updates dialog. `beta.4` made `#save all` leave the rules you share between
+characters where they are; if you ran `#save all` on an earlier test build, see that
+fix below for how to undo what it did. The only change since `beta.4` is that a rule
+with `\"` and braces in it, such as a trigger that runs `#if {…} \"…\"`, is no
+longer cut short by a save followed by a load.
 
 Two things behave differently for scripts, both to match Genie 4: see the first two
 fixes below. One setting changes meaning, `automapper`; nothing else here changes
@@ -100,6 +102,17 @@ your settings.
   limited to a window still loses the window when it is saved by a typed save; that
   is not fixed here. Thanks @syntaki
   ([#446](https://github.com/GenieClient/Genie5/issues/446)).
+- **A saved rule with `\"` and braces in it reads back whole** — a trigger, alias,
+  macro or variable whose text held both a brace and `\"`, such as the action
+  `#if {$guild = Paladin} \"#send glyph ward $1\"`, was written to its `.cfg` file
+  in a form that did not read back. After a save and the next load the action
+  stopped at the first `\"`, the words after it became the trigger's class, sound
+  and speak fields, and the Classes list gained those words as classes. A value is
+  now written in braces as it is, which reads back unchanged. **This build does not
+  repair a rule that was already cut short.** Look through your triggers, aliases
+  and macros for an action that ends early; in the `.cfg` file such a line has a
+  quoted action ending in `\\` and a word, as in `"#if {$guild = Paladin} \\#send"`.
+  Enter the action again, or copy the line from a backup.
 - **Linux: memory no longer grows when a font is not installed** — a window set to a
   font the machine does not have (usually `Cascadia Mono`, `Consolas`, `Menlo` or
   `Segoe UI`, in settings brought over from Windows or macOS) made memory grow with
@@ -144,7 +157,7 @@ your settings.
   date" and kept you on the test build: the newest stable release is a lower version
   than the one installed, and the updater only moved forward. The check now offers the
   latest stable release and says it is the older one ("5.0.0 is the latest stable
-  release. You have 5.0.1-beta.4, a newer pre-release."), and **Update and Restart**
+  release. You have 5.0.1-beta.5, a newer pre-release."), and **Update and Restart**
   installs it. Only the Updates dialog does this: the check at startup and auto-apply
   never move you to a lower version, and a stable build is never moved down.
   `5.0.1-beta.1` and `beta.2` do not have the fix, so update to this build first
