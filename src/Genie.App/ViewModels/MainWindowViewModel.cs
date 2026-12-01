@@ -783,6 +783,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// profile with a different data directory warns instead. See WireCore.</summary>
     private string _sessionDataRoot = "";
 
+    /// <summary>The data folder a test handed to the constructor; null for every
+    /// real start.</summary>
+    private readonly string? _testDataRoot;
+
     /// <summary>Identity ("char\0account") whose rule files are currently loaded into
     /// the persistent engines. Used to clear-then-load on a CHARACTER change while
     /// leaving a same-character reconnect's runtime rules + running scripts intact
@@ -1290,6 +1294,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         var dir       = new LocalDirectoryService("Genie5", AppContext.BaseDirectory);
         if (!string.IsNullOrWhiteSpace(dataDirectoryOverride))
             dir.UseExplicitRoot(dataDirectoryOverride);
+        _testDataRoot = string.IsNullOrWhiteSpace(dataDirectoryOverride) ? null : dataDirectoryOverride;
         _configDir    = dir.Current.ValidateDirectory("Config");
         _profilesPath = Path.Combine(_configDir, "profiles.json");
         _displayPath  = Path.Combine(_configDir, "display.json");
@@ -5119,8 +5124,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (_core is not null) return;
 
         _sessionDataRoot = rootProfile is { DataDirectory.Length: > 0 } ? rootProfile.DataDirectory : "";
+        // A test's data folder reaches the core too. Without it the core of a
+        // test looked up the real per-user folder and read its settings.cfg.
         _core = new GenieCore(
-            dataDirectoryOverride: string.IsNullOrEmpty(_sessionDataRoot) ? null : _sessionDataRoot,
+            dataDirectoryOverride: string.IsNullOrEmpty(_sessionDataRoot) ? _testDataRoot : _sessionDataRoot,
             aiConfig:              null,
             loggerFactory:         null);
 
