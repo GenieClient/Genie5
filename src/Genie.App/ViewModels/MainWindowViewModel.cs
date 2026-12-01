@@ -140,7 +140,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <see cref="ConnectAsync"/> when a saved profile was picked in the Connect
     /// dialog. Drives per-profile config storage paths and the title bar.
     /// </summary>
-    [Reactive] public ConnectionProfile? ConnectedProfile { get; private set; }
+    [Reactive] public ConnectionProfile? ConnectedProfile { get; internal set; }   // internal for tests
 
     /// <summary>
     /// The <see cref="ConnectionConfig"/> used by the most recent successful
@@ -168,6 +168,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public ReactiveCommand<Unit, Unit>                    Genie4ImportCommand      { get; }
     public ReactiveCommand<Unit, Unit>                    ZoneConnectionsCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    SaveLayoutAsCommand      { get; }
+    public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutCommand { get; }
     public ReactiveCommand<LayoutMenuItem, Unit>          LoadLayoutCommand        { get; }
     public ReactiveCommand<Unit, Unit>                    RefreshLayoutListCommand { get; }
     public ReactiveCommand<Unit, Unit>                    ManageLayoutsCommand     { get; }
@@ -1709,6 +1710,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             GameText.AddSystemLine(
                 $"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
         });
+
+        // Save Default Layout: Genie 4's item of that name. No dialog.
+        SaveDefaultLayoutCommand = ReactiveCommand.Create(SaveDefaultLayout);
+        SaveDefaultLayoutCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutCommand", ex));
 
         // ── Edit → Theme commands (#20) ───────────────────────────────────
         // Apply is instant + persisted; the whole UI repaints live via the
@@ -4239,7 +4244,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// profiles get a scope — a bare-credential connection stays global so we
     /// don't strand presets under a throwaway dir.
     /// </summary>
-    private void SetProfileLayoutScope(ConnectionProfile? profile)
+    internal void SetProfileLayoutScope(ConnectionProfile? profile)   // internal for tests
     {
         _profileLayouts = profile is null
             ? null
@@ -7168,13 +7173,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             case "load":
             case "apply":   LayoutCmdLoad(rest);          break;
             case "save":    LayoutCmdSave(rest);          break;
+            case "savedefault": SaveDefaultLayout();      break;
             case "default": LayoutCmdSetDefault(rest);    break;
             case "delete":
             case "remove":  LayoutCmdDelete(rest);        break;
             case "reset":   ResetLayoutCommand.Execute().Subscribe(); break;
             default:
                 GameText.AddSystemLine(
-                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | default <name> | delete <name> | reset]");
+                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | savedefault | default <name> | delete <name> | reset]");
                 break;
         }
     }
@@ -7257,6 +7263,53 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _loadedLayoutName = layout.Name;
         RefreshSavedLayoutList();
         GameText.AddSystemLine($"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
+    }
+
+    /// <summary>Name Save Default Layout uses when there is no other.</summary>
+    internal const string DefaultLayoutSaveName = "Default";
+
+    /// <summary>
+    /// Layout ▸ Save Default Layout and <c>#layout savedefault</c>: save what is
+    /// on screen as the layout applied on connect, in one step. Genie 4's item
+    /// of that name wrote its one default layout file. Here the layout goes to
+    /// the connected profile, or to the global set when no saved profile is
+    /// connected, and is marked as that one's default.
+    /// </summary>
+    internal void SaveDefaultLayout()
+    {
+        var layout = CaptureCurrentLayout();
+
+        if (ConnectedProfile is { } profile && _profileLayouts is { } own)
+        {
+            layout.Name = NameForDefaultLayout(profile.DefaultLayoutName);
+            own.Save(layout);
+            profile.DefaultLayoutName = layout.Name;
+            SaveProfiles();
+            GameText.AddSystemLine($"[layout] saved '{layout.Name}' as this profile's default.");
+        }
+        else
+        {
+            layout.Name = NameForDefaultLayout(Display.GlobalDefaultLayout);
+            _globalLayouts.Save(layout);
+            Display.GlobalDefaultLayout = layout.Name;
+            Display.Save(_displayPath);
+            GameText.AddSystemLine($"[layout] no profile connected — saved '{layout.Name}' as the global default.");
+        }
+
+        _loadedLayoutName = layout.Name;
+        RefreshSavedLayoutList();
+    }
+
+    /// <summary>The layout on screen keeps its name; with none loaded, the
+    /// current default is saved over; with neither, a new one is made. A
+    /// shipped layout's name is passed over, so the save never hides a
+    /// built-in behind a different arrangement.</summary>
+    private string NameForDefaultLayout(string? currentDefault)
+    {
+        foreach (var name in new[] { _loadedLayoutName, currentDefault })
+            if (!string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name))
+                return name;
+        return DefaultLayoutSaveName;
     }
 
     private void LayoutCmdSetDefault(string name)
