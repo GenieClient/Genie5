@@ -367,9 +367,13 @@
                with controls:LineSelection.Enabled adding browser-style selection
                ACROSS line items — Avalonia's per-control text selection can't
                span controls, so the behavior owns pointer input, drives each
-               line's SelectionStart/End, and handles Ctrl+C / Ctrl+A. -->
-          <ItemsControl ItemsSource="{Binding ViewModel.Lines}"
+               line's SelectionStart/End, and handles Ctrl+C / Ctrl+A. Releasing
+               the mouse after a drag also copies the selection (copy on select,
+               as in Genie 4); the view-model answers #config copyonselect. -->
+          <ItemsControl x:Name="gameLines"
+                        ItemsSource="{Binding ViewModel.Lines}"
                         controls:LineSelection.Enabled="True"
+                        controls:LineSelection.CopyOnSelectSwitch="{Binding ViewModel}"
                         FontFamily="{Binding ToolFontFamily}"
                         FontSize="{Binding ToolFontSize}"
                         Foreground="{Binding ToolForeground}">
@@ -396,11 +400,28 @@
           </ItemsControl>
         </ScrollViewer>
 
-        <Button HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                Margin="0,0,20,8"
-                IsVisible="{Binding #gameScroll.Tag.IsScrolledUp}"
-                Command="{Binding #gameScroll.Tag.JumpToBottomCommand}"
-                Content="↓ Bottom" FontSize="11" Padding="8,4" Opacity="0.85"/>
+        <!-- Bottom-right corner: the copy-on-select notice, then the Bottom
+             button. A row so the notice sits beside the button while the view
+             is rolled back and in the corner when it is not. The notice is set
+             by LineSelection for two seconds after a drag selection is copied
+             on mouse release ("copied 42 chars to clipboard") and never takes
+             a click. -->
+        <StackPanel Orientation="Horizontal" Spacing="8"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,20,8">
+          <Border VerticalAlignment="Center" Padding="8,4" CornerRadius="3"
+                  Background="{DynamicResource Theme.ToolbarBg}"
+                  BorderBrush="{DynamicResource Theme.Border}" BorderThickness="1"
+                  IsHitTestVisible="False"
+                  IsVisible="{CompiledBinding #gameLines.(controls:LineSelection.CopyNotice), Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{CompiledBinding #gameLines.(controls:LineSelection.CopyNotice)}"
+                       FontSize="11"
+                       Foreground="{DynamicResource Theme.TextSecondary}"/>
+          </Border>
+          <Button IsVisible="{Binding #gameScroll.Tag.IsScrolledUp}"
+                  Command="{Binding #gameScroll.Tag.JumpToBottomCommand}"
+                  Content="↓ Bottom" FontSize="11" Padding="8,4" Opacity="0.85"/>
+        </StackPanel>
 
         <!-- Find bar (#120) — overlays top-right so it never disturbs the
              MDI-workaround Width/Height pinning on the ScrollViewer. Ctrl+F

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Specialized;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Avalonia;
@@ -28,6 +29,13 @@ namespace Genie.App.Controls;
 /// the cross-line range. <c>Ctrl+C</c> / <c>Ctrl+A</c> copy as plain text; a
 /// click without a drag clears the selection and (if it hit a link)
 /// re-dispatches it.</para>
+///
+/// <para><b>Copy on select</b> (Genie 4's behaviour): releasing the mouse after
+/// a drag puts the selection on the clipboard, with no Ctrl+C or menu needed.
+/// The highlight stays, and <see cref="CopyNoticeProperty"/> carries a
+/// "copied N chars to clipboard" notice for <see cref="CopyNoticeDuration"/>.
+/// On unless an <see cref="ICopyOnSelectSwitch"/> bound through
+/// <see cref="CopyOnSelectSwitchProperty"/> says otherwise.</para>
 /// </summary>
 public sealed class LineSelection
 {
@@ -60,6 +68,41 @@ public sealed class LineSelection
     public static string? GetSelectedText(ItemsControl ic) =>
         ic.GetValue(BehaviorProperty)?.GetSelectedText();
 
+    // ── Copy on select ───────────────────────────────────────────────────────
+
+    /// <summary>How long the "copied N chars to clipboard" notice stays up.</summary>
+    internal static readonly TimeSpan CopyNoticeDuration = TimeSpan.FromSeconds(2);
+
+    /// <summary>The object asked, at each mouse release, whether copy-on-select
+    /// is on (an <see cref="ICopyOnSelectSwitch"/>, normally the list's
+    /// view-model). Typed <c>object?</c> so a plain <c>{Binding ViewModel}</c>
+    /// works; with nothing bound, copy-on-select is on.</summary>
+    public static readonly AttachedProperty<object?> CopyOnSelectSwitchProperty =
+        AvaloniaProperty.RegisterAttached<LineSelection, ItemsControl, object?>("CopyOnSelectSwitch");
+
+    public static void SetCopyOnSelectSwitch(ItemsControl c, object? value) => c.SetValue(CopyOnSelectSwitchProperty, value);
+    public static object? GetCopyOnSelectSwitch(ItemsControl c) => c.GetValue(CopyOnSelectSwitchProperty);
+
+    /// <summary>The notice to show after a drag selection was copied on mouse
+    /// release ("copied 42 chars to clipboard"), or null when none is showing.
+    /// Written by the behavior and cleared again after
+    /// <see cref="CopyNoticeDuration"/>; the window template binds an overlay
+    /// to it.</summary>
+    public static readonly AttachedProperty<string?> CopyNoticeProperty =
+        AvaloniaProperty.RegisterAttached<LineSelection, ItemsControl, string?>("CopyNotice");
+
+    public static void SetCopyNotice(ItemsControl c, string? value) => c.SetValue(CopyNoticeProperty, value);
+    public static string? GetCopyNotice(ItemsControl c) => c.GetValue(CopyNoticeProperty);
+
+    /// <summary>The notice wording for a copied selection. Counts what a reader
+    /// would call characters (text elements, so a line break or an accented
+    /// letter is one), and says "char" for exactly one.</summary>
+    public static string CopyNoticeText(string copied)
+    {
+        int n = new StringInfo(copied).LengthInTextElements;
+        return $"copied {n} {(n == 1 ? "char" : "chars")} to clipboard";
+    }
+
     /// <summary>
     /// Re-index a cross-line selection after <paramref name="removed"/> lines
     /// were trimmed from the TOP of the buffer (the scrollback cap). Selection
@@ -78,6 +121,18 @@ public sealed class LineSelection
         static (int Line, int Off) Shift((int Line, int Off) p, int n)
             => p.Line < n ? (0, 0) : (p.Line - n, p.Off);
     }
+}
+
+/// <summary>
+/// Implemented by a line-buffer view-model that can turn copy-on-select off for
+/// the list showing it. Read at each mouse release, so a runtime
+/// <c>#config copyonselect</c> applies to the very next drag.
+/// </summary>
+public interface ICopyOnSelectSwitch
+{
+    /// <summary>True when releasing the mouse after a drag should copy the
+    /// selection to the clipboard.</summary>
+    bool CopyOnSelect { get; }
 }
 
 /// <summary>The per-control state + handlers backing <see cref="LineSelection"/>.
@@ -101,6 +156,7 @@ internal sealed class LineSelectionBehavior
     private ScrollViewer?          _scroll;
     private DispatcherTimer?       _autoScroll;
     private double                 _autoDir;
+    private DispatcherTimer?       _noticeTimer;
 
     private INotifyCollectionChanged? _buffer;
     private bool _attached;
@@ -136,6 +192,7 @@ internal sealed class LineSelectionBehavior
         _ic.DetachedFromVisualTree += (_, _) =>
         {
             _autoScroll?.Stop();
+            HideCopyNotice();
             _attached = false;
             WatchBuffer();   // drops the buffer subscription while off-tree
         };
@@ -269,9 +326,15 @@ internal sealed class LineSelectionBehavior
         else
         {
             _ic.Focus();   // a real selection — take focus so Ctrl+C/Ctrl+A act on it
+            // Copy on select, as Genie 4 does on mouse-up. The highlight stays
+            // (Genie 4 cleared it), so the notice is what says it was copied.
+            if (CopyOnSelectEnabled()) CopySelection(notify: true);
         }
         e.Handled = true;
     }
+
+    private bool CopyOnSelectEnabled()
+        => LineSelection.GetCopyOnSelectSwitch(_ic) is not ICopyOnSelectSwitch sw || sw.CopyOnSelect;
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
@@ -374,11 +437,36 @@ internal sealed class LineSelectionBehavior
         _ic.Focus();
     }
 
-    private async void CopySelection()
+    private async void CopySelection(bool notify = false)
     {
         var text = GetSelectedText();
         if (string.IsNullOrEmpty(text)) return;
-        if (TopLevel.GetTopLevel(_ic)?.Clipboard is { } cb) await cb.SetTextAsync(text);
+        if (TopLevel.GetTopLevel(_ic)?.Clipboard is not { } cb) return;
+        // Copy-on-select runs this on every drag, not only on a deliberate
+        // Ctrl+C, and this is an async void: a clipboard the platform refuses
+        // (another program holding it, a remote session without one) must not
+        // take the window down. No notice either — nothing was copied.
+        try { await cb.SetTextAsync(text); }
+        catch (Exception ex) { Diagnostics.ErrorLog.Log("LineSelection.Copy", ex); return; }
+        if (notify) ShowCopyNotice(text);
+    }
+
+    private void ShowCopyNotice(string copied)
+    {
+        _ic.SetValue(LineSelection.CopyNoticeProperty, LineSelection.CopyNoticeText(copied));
+        if (_noticeTimer is null)
+        {
+            _noticeTimer = new DispatcherTimer { Interval = LineSelection.CopyNoticeDuration };
+            _noticeTimer.Tick += (_, _) => HideCopyNotice();
+        }
+        _noticeTimer.Stop();    // a second copy while one notice is up restarts the clock
+        _noticeTimer.Start();
+    }
+
+    private void HideCopyNotice()
+    {
+        _noticeTimer?.Stop();
+        _ic.ClearValue(LineSelection.CopyNoticeProperty);
     }
 
     /// <summary>The current cross-line selection as plain text (links rendered as
