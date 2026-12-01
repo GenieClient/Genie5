@@ -80,24 +80,22 @@
       </Setter>
     </Style>
 
-    <!-- Unread-activity blink for background tabs: pulse the tab title in the
-         attention colour until the tab is brought to front. Scoped to tab-strip
-         items so a stray .unread class elsewhere can't start animating. -->
+    <!-- Unread-activity blink for background tabs: the tab title turns the
+         attention colour and blinks until the tab is brought to front. Scoped to
+         tab-strip items so a stray .unread class elsewhere can't start blinking.
+
+         Two held steps, bright and dim for half a second each, not a fade and
+         not an animation: a fade has a new opacity on every frame, and each one
+         redraws the window for as long as a tab stays unread. The first rule
+         hands the title to UnreadBlink, whose one timer gives every flashing
+         title the .dim class during the dim half; the second rule says what dim
+         looks like. -->
     <Style Selector="ToolTabStripItem TextBlock.unread">
       <Setter Property="Foreground" Value="{DynamicResource Theme.Warning}"/>
-      <Style.Animations>
-        <Animation Duration="0:0:1" IterationCount="Infinite">
-          <KeyFrame Cue="0%">
-            <Setter Property="Opacity" Value="1.0"/>
-          </KeyFrame>
-          <KeyFrame Cue="50%">
-            <Setter Property="Opacity" Value="0.25"/>
-          </KeyFrame>
-          <KeyFrame Cue="100%">
-            <Setter Property="Opacity" Value="1.0"/>
-          </KeyFrame>
-        </Animation>
-      </Style.Animations>
+      <Setter Property="(docking:UnreadBlink.Enabled)" Value="True"/>
+    </Style>
+    <Style Selector="ToolTabStripItem TextBlock.unread.dim">
+      <Setter Property="Opacity" Value="0.25"/>
     </Style>
 
     <!-- Document header: title -->
