@@ -105,6 +105,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// </summary>
     private Settings.LayoutStore? _profileLayouts;
 
+    /// <summary>Name of the layout on screen: the last one loaded or saved.
+    /// Null before any, and after a reset. Save Layout As suggests it.</summary>
+    private string? _loadedLayoutName;
+
 
     /// <summary>Current set of saved layouts, refreshed for the Layout
     /// menu each time it opens. ObservableCollection so the menu's
@@ -1681,8 +1685,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // name = user cancelled the prompt.
         SaveLayoutAsCommand = ReactiveCommand.CreateFromTask(async () =>
         {
+            // Genie 4's Save Layout As opened with the loaded layout's name.
             var prompt = new LayoutSavePrompt(
-                DefaultName:      $"Layout {DateTime.Now:yyyy-MM-dd}",
+                DefaultName:      string.IsNullOrWhiteSpace(_loadedLayoutName)
+                                      ? $"Layout {DateTime.Now:yyyy-MM-dd}"
+                                      : _loadedLayoutName,
                 ProfileAvailable: _profileLayouts is not null,
                 ProfileNames:     _profileLayouts?.List() ?? Array.Empty<string>(),
                 GlobalNames:      _globalLayouts.List());
@@ -1697,6 +1704,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             var layout  = CaptureCurrentLayout();
             layout.Name = result.Name.Trim();
             store.Save(layout);
+            _loadedLayoutName = layout.Name;
             RefreshSavedLayoutList();
             GameText.AddSystemLine(
                 $"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
@@ -1824,6 +1832,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ShowEchoText         = true,
                 ShowScriptText       = true,
             });
+            _loadedLayoutName = null;   // the built-in arrangement is not a saved layout
             GameText.AddSystemLine("[layout] reset to default");
             FloatMapperAfterLayout();
         });
@@ -6714,6 +6723,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
             RefreshVisibilityBools();
         }
+
+        _loadedLayoutName = layout.Name;
     }
 
     /// <summary>
@@ -7143,7 +7154,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _                               => !current,
     };
 
-    private void HandleLayoutCommand(string args)
+    internal void HandleLayoutCommand(string args)
     {
         var trimmed = (args ?? string.Empty).Trim();
         var split   = trimmed.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
@@ -7243,6 +7254,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         var layout  = CaptureCurrentLayout();
         layout.Name = name.Trim();
         store.Save(layout);
+        _loadedLayoutName = layout.Name;
         RefreshSavedLayoutList();
         GameText.AddSystemLine($"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
     }
