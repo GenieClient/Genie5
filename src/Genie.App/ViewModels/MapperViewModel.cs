@@ -445,6 +445,24 @@ public partial class MapperViewModel : ReactiveObject
     /// <summary>Result summary shown after the last update completes (or fails).</summary>
     [Reactive] public string UpdateSummary    { get; private set; } = "";
 
+    /// <summary>
+    /// A line for the game window about Update / Repair Maps (and a failed
+    /// Float): one when it starts and one with the result or the error. Genie 4
+    /// echoed both in <c>scriptecho</c> (<c>FormMain.updateMapsToolStripMenuItem_Click</c>);
+    /// without them the menu items looked as if they did nothing (public #423).
+    /// May be raised off the UI thread.
+    /// </summary>
+    public event Action<string>? UpdateNotice;
+
+    /// <summary>Most errors listed under a finished update's result line; the
+    /// rest are counted.</summary>
+    internal const int MaxNoticeErrors = 3;
+
+    /// <summary>Tests: the sources an update reads instead of the configured feeds.</summary>
+    internal Func<IReadOnlyList<IFileListSource>>? MapsSourcesOverride { get; set; }
+
+    private void Notice(string text) => UpdateNotice?.Invoke("[mapper] " + text);
+
     /// <summary>Absolute path to the Maps directory the next update will write into.</summary>
     [Reactive] public string MapsDirectory    { get; set; } = "";
 
@@ -888,17 +906,22 @@ public partial class MapperViewModel : ReactiveObject
             IsUpdating    = false;
             UpdateStatus  = "";
             UpdateSummary = $"Update failed: {ex.Message}";
+            Notice($"Map update failed: {ex.Message}");
         });
         RepairMapsCommand.ThrownExceptions.Subscribe(ex =>
         {
             IsUpdating    = false;
             UpdateStatus  = "";
             UpdateSummary = $"Repair failed: {ex.Message}";
+            Notice($"Map repair failed: {ex.Message}");
         });
 
         FloatCommand = ReactiveCommand.Create(() => FloatRequested?.Invoke());
         FloatCommand.ThrownExceptions.Subscribe(ex =>
-            UpdateSummary = $"Float failed: {ex.Message}");
+        {
+            UpdateSummary = $"Float failed: {ex.Message}";
+            Notice($"Float failed: {ex.Message}");
+        });
 
         // Lambdas wrapped to return Unit so the inferred command type is
         // ReactiveCommand<Unit, Unit> rather than <Unit, int>.
@@ -2945,6 +2968,7 @@ public partial class MapperViewModel : ReactiveObject
     /// </summary>
     private IReadOnlyList<IFileListSource> ResolveMapsSources()
     {
+        if (MapsSourcesOverride is { } overrideSources) return overrideSources();
         if (!string.IsNullOrWhiteSpace(FeedConfigDir))
         {
             try
@@ -2977,6 +3001,9 @@ public partial class MapperViewModel : ReactiveObject
         IsUpdating    = true;
         UpdateStatus  = "Contacting the map repositories...";
         UpdateSummary = "";
+        Notice(repair
+            ? $"Repairing maps in {MapsDirectory}: re-downloading every zone. This may take a moment."
+            : $"Updating maps in {MapsDirectory}. This may take a moment.");
 
         try
         {
@@ -3006,6 +3033,7 @@ public partial class MapperViewModel : ReactiveObject
             UpdateSummary = repair
                 ? $"{result.Summary}  (repair: {damagedBefore:N0} damaged arc(s) found before the rewrite)"
                 : result.Summary;
+            NoticeResult(repair ? "Maps repaired" : "Maps updated", UpdateSummary, result.Errors);
 
             // Bump room-count display in case the active zone's JSON was
             // refreshed on disk — the engine will pick up the new data the
@@ -3024,6 +3052,22 @@ public partial class MapperViewModel : ReactiveObject
             IsUpdating   = false;
             UpdateStatus = "";
         }
+    }
+
+    /// <summary>The result line of an update, then up to
+    /// <see cref="MaxNoticeErrors"/> of its errors (a source that could not be
+    /// listed, a zone that failed to download), so a run that changed nothing
+    /// because the repository was unreachable doesn't read as "all current".</summary>
+    private void NoticeResult(string done, string summary, IReadOnlyList<string> errors)
+    {
+        if (errors.Count == 0)
+        {
+            Notice($"{done}. {summary}");
+            return;
+        }
+        Notice($"{done} with errors. {summary}");
+        foreach (var e in errors.Take(MaxNoticeErrors)) Notice("  " + e);
+        if (errors.Count > MaxNoticeErrors) Notice($"  …and {errors.Count - MaxNoticeErrors} more.");
     }
 }
 

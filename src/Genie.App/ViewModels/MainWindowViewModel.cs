@@ -6125,6 +6125,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _core.ConnectRequested        += req =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = HandleConnectRequest(req));
 
+        // Update / Repair Maps: the start and the result, in the game window in
+        // scriptecho, as Genie 4 echoed them (public #423).
+        Mapper.UpdateNotice += line =>
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => GameText.AddSystemLine(line));
+
         // Mapper Edit-Exit requests — user right-clicks a map node, picks
         // "Edit Exit ▶ {verb}". MapperViewModel raises the event, we open
         // the dialog, and on save we ask the mapper to persist the zone.

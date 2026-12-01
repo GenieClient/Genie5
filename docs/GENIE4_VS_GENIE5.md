@@ -181,7 +181,7 @@ A dedicated top-level **Scripts** menu (`MainWindow.axaml:658-715`) mirrors Geni
 | Menu Item | Genie 4 | Genie 5 | Status | Notes |
 |---|---|---|---|---|
 | Show Window | ✅ | ✅ Maps ▸ Show Mapper | ✅ | Plus Float Mapper Window and Show Map Legend |
-| Update Maps | ✅ LAMP | ✅ Maps ▸ Update from Official Repo | 🆕 | Opt-in Festivals and Quests (spoilers) folders. Gives no notice of success or failure yet (#423) |
+| Update Maps | ✅ LAMP | ✅ Maps ▸ Update from Official Repo | 🆕 | Opt-in Festivals and Quests (spoilers) folders. A line in the game window when it starts and another with the result, as G4 echoed (#423) |
 | Repair Maps (full re-download) | n/a | 🆕 | 🆕 | (#352) |
 | Script Settings | ✅ FormMapperSettings | ✅ AutoMapper Settings | ✅ | Genie 5 has both walkers: the built-in engine walker (`AutoWalkService.cs`) and, when automapper.cmd is installed, the community script as in Genie 4 (#226; `#config automapperscript false` forces the built-in one) |
 | Cross-Zone Connections... | n/a (script data) | 🆕 | 🆕 | Editor for `ZoneConnections.xml`; zones and rooms are picked from lists |
@@ -534,7 +534,7 @@ The 21 Genie 4 plugins are audited one by one in [#271](https://github.com/Genie
 - Data + rendering: Genie 5 ahead.
 - **Two walkers:** the community automapper.cmd when it is installed — which carries the specialized routines exactly as in Genie 4 — and a built-in engine walker with a cancel-on-input / off-plan / disconnect guard when it is not.
 - **Cross-zone pathing ships** (`MultiZonePathfinder` + `ZoneConnections.xml`, with an editor).
-- Open: day/night room descriptions (#407), `#config automapper` also starting Record (#401), and no success / failure notice from Update and Repair Maps (#423). The map file format is unchanged; UTF-8 output is an undecided roadmap question.
+- Open: day/night room descriptions (#407), `#config automapper` also starting Record (#401). The map file format is unchanged; UTF-8 output is an undecided roadmap question.
 
 ---
 
@@ -704,7 +704,6 @@ Every row above that is not ✅ or 🆕, in one place.
 - `#config automapper true` also starts Record mode (#401) — 5.0.1.
 - Rooms with day and night descriptions can match the wrong room (#407) — 5.1.
 - The Room window ignores its font and colour settings and `roomdesc` (#424) — 5.1.
-- Update / Repair Maps give no notice of the result (#423) — 5.1.
 - The aim timer from the server dialogs is not drawn (#436).
 
 ### Security hardening (Horizon 1 Track A)
