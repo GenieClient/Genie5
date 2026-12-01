@@ -1,12 +1,30 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Genie.Core.Connection;
 
 namespace Genie.Core.Profiles;
 
+/// <summary>
+/// The saved connection profiles, in one file shared by every running copy of
+/// the app. Each copy holds the list in memory, so <see cref="Save"/> merges
+/// with the file instead of overwriting it.
+/// </summary>
 public sealed class ProfileStore
 {
     private readonly JsonSerializerOptions _json = new() { WriteIndented = true };
     private readonly List<ConnectionProfile> _profiles = new();
+
+    // Each profile as the file had it when this store last read or wrote it.
+    // A field that differs from it now was changed here.
+    private readonly Dictionary<Guid, JsonObject> _baseline = new();
+
+    private static readonly PropertyInfo[] _settable = typeof(ConnectionProfile)
+        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(p => p.CanRead && p.CanWrite)
+        .ToArray();
 
     public IReadOnlyList<ConnectionProfile> Profiles => _profiles;
 
@@ -16,6 +34,10 @@ public sealed class ProfileStore
     /// this — starting with zero profiles when the user had ten must never be
     /// silent, or it reads as the app having eaten their accounts.</summary>
     public string? LastLoadError { get; private set; }
+
+    /// <summary>Why the last <see cref="Save"/> returned false. Null after a
+    /// save that went through.</summary>
+    public string? LastSaveError { get; private set; }
 
     /// <summary>Read the profile list, tolerating a damaged file.
     ///
@@ -34,6 +56,7 @@ public sealed class ProfileStore
     public void Load(string path)
     {
         _profiles.Clear();
+        _baseline.Clear();
         LastLoadError = null;
         if (!File.Exists(path)) return;
 
@@ -47,6 +70,7 @@ public sealed class ProfileStore
             var loaded = JsonSerializer.Deserialize<List<ConnectionProfile>>(
                 File.ReadAllText(path), _json) ?? new();
             _profiles.AddRange(loaded);
+            RememberBaseline();
         }
         catch (Exception ex)
         {
@@ -71,7 +95,14 @@ public sealed class ProfileStore
     }
 
     /// <summary>Write the profile list atomically. Returns false on failure
-    /// instead of throwing — callers run from UI handlers.
+    /// instead of throwing — callers run from UI handlers. Also false, with
+    /// nothing written, while another running copy is saving: the changes
+    /// made here are kept and go with the next Save.
+    ///
+    /// <para>The file is read again first and only this store's own changes go
+    /// on top of it (<see cref="MergeWith"/>). Another running copy of the app
+    /// may have written the file since; writing the list as held here would
+    /// undo that, and drop a profile it added along with its saved password.</para>
     ///
     /// <para>Writes a sibling temp file and swaps it in, so an interrupted write
     /// (crash, power loss, full disk) leaves the previous good file untouched
@@ -87,8 +118,25 @@ public sealed class ProfileStore
     public bool Save(string path)
     {
         var tmp = path + ".tmp";
+        LastSaveError = null;
+        // Two copies saving at the same moment would both read, then both
+        // write. The lock makes the second wait for the first.
+        if (!TryLock(path, out var saveLock))
+        {
+            // Writing beside a save that is under way could undo its changes,
+            // or have this one undone and its temp file taken.
+            LastSaveError = "another running copy of the app was saving the profile list";
+            return false;
+        }
         try
         {
+            if (File.Exists(path))
+            {
+                if (ReadEntries(path) is { } onDisk) MergeWith(onDisk);
+                // Unreadable, so nothing to merge with. Keep its bytes, as Load does.
+                else try { File.Copy(path, path + ".corrupt", overwrite: true); RestrictToOwner(path + ".corrupt"); } catch { /* best effort */ }
+            }
+
             // A temp left by a crashed run could carry a wider mode, and the
             // create mode below only applies to a file that does not exist yet.
             if (File.Exists(tmp)) File.Delete(tmp);
@@ -108,13 +156,167 @@ public sealed class ProfileStore
 
             if (File.Exists(path)) File.Replace(tmp, path, null);
             else                   File.Move(tmp, path);
+            RememberBaseline();
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            LastSaveError = ex.Message;
             // Never leave the temp behind to be mistaken for real state.
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* best effort */ }
             return false;
+        }
+        finally
+        {
+            if (saveLock is not null)
+            {
+                try { saveLock.ReleaseMutex(); } catch { /* best effort */ }
+                saveLock.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Take in what other running copies have written since this store
+    /// last read the file, keeping anything changed here and not yet saved.
+    /// Writes nothing. Call it before showing the list. A missing or unreadable
+    /// file changes nothing.</summary>
+    public void Refresh(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) || ReadEntries(path) is not { } onDisk) return;
+            if (!MergeWith(onDisk)) return;
+            // The file is the baseline now; an unsaved change made here still
+            // differs from it, so the next Save carries it.
+            _baseline.Clear();
+            foreach (var e in onDisk) _baseline[e.Id!.Value] = ToEntry(e.Profile);
+        }
+        catch { /* an old list is better than none */ }
+    }
+
+    /// <summary>
+    /// Fold the file's profiles into the list in memory, matching by Id:
+    /// <list type="bullet">
+    /// <item>in both: a field changed here keeps this store's value, any other
+    /// takes the file's;</item>
+    /// <item>only in the file: another copy added it, so it comes in, unless it
+    /// was removed here;</item>
+    /// <item>only in memory: added here, so it stays. One the file used to have,
+    /// unchanged here, was deleted by another copy and goes.</item>
+    /// </list>
+    /// Profiles already in memory are updated in place, because the connected
+    /// profile and open dialogs hold on to them. The list takes the file's
+    /// order, with profiles added here last. Returns false and changes nothing
+    /// when Ids are missing or repeated, so profiles cannot be matched.
+    /// </summary>
+    private bool MergeWith(List<FileEntry> onDisk)
+    {
+        if (onDisk.Any(e => e.Id is null)
+            || onDisk.Select(e => e.Id).Distinct().Count() != onDisk.Count
+            || _profiles.Select(p => p.Id).Distinct().Count() != _profiles.Count)
+            return false;
+
+        var inMemory = _profiles.ToDictionary(p => p.Id);
+        var merged   = new List<ConnectionProfile>();
+
+        foreach (var e in onDisk)
+        {
+            var id = e.Id!.Value;
+            _baseline.TryGetValue(id, out var before);
+            if (!inMemory.TryGetValue(id, out var profile))
+            {
+                if (before is null) merged.Add(e.Profile);   // added by another copy
+                continue;                                     // else removed here
+            }
+
+            if (before is not null)
+            {
+                var combined = (JsonObject)e.Raw.DeepClone();
+                foreach (var (field, mine) in ToEntry(profile))
+                    if (!JsonNode.DeepEquals(mine, before[field]))
+                        combined[field] = mine?.DeepClone();
+                if (combined.Deserialize<ConnectionProfile>(_json) is { } result)
+                    foreach (var p in _settable) p.SetValue(profile, p.GetValue(result));
+            }
+            merged.Add(profile);
+        }
+
+        var onDiskIds = onDisk.Select(e => e.Id!.Value).ToHashSet();
+        foreach (var profile in _profiles)
+        {
+            if (onDiskIds.Contains(profile.Id)) continue;
+            var deletedElsewhere = _baseline.TryGetValue(profile.Id, out var before)
+                                   && JsonNode.DeepEquals(ToEntry(profile), before);
+            if (!deletedElsewhere) merged.Add(profile);       // added, or changed, here
+        }
+
+        _profiles.Clear();
+        _profiles.AddRange(merged);
+        return true;
+    }
+
+    /// <summary>One profile as read from the file. <c>Id</c> is null when the
+    /// entry carries none (a hand-written file).</summary>
+    private sealed record FileEntry(Guid? Id, JsonObject Raw, ConnectionProfile Profile);
+
+    /// <summary>The file's profiles, or null when it cannot be read as a profile
+    /// list.</summary>
+    private List<FileEntry>? ReadEntries(string path)
+    {
+        try
+        {
+            if (JsonNode.Parse(File.ReadAllText(path)) is not JsonArray array) return null;
+            var entries = new List<FileEntry>();
+            foreach (var node in array)
+            {
+                if (node is not JsonObject raw
+                    || raw.Deserialize<ConnectionProfile>(_json) is not { } profile)
+                    return null;
+                entries.Add(new FileEntry(raw.ContainsKey("Id") ? profile.Id : null, raw, profile));
+            }
+            return entries;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private JsonObject ToEntry(ConnectionProfile profile)
+        => (JsonObject)JsonSerializer.SerializeToNode(profile, _json)!;
+
+    private void RememberBaseline()
+    {
+        _baseline.Clear();
+        foreach (var profile in _profiles) _baseline[profile.Id] = ToEntry(profile);
+    }
+
+    /// <summary>A lock on this file's saves that the other running copies see.
+    /// False when another copy still held it after a second: a save must not
+    /// hang on a lock, and must not write without it either. True with no lock
+    /// when the system cannot make one at all; the save then goes ahead, as it
+    /// did before there was a lock.</summary>
+    private static bool TryLock(string path, out Mutex? taken)
+    {
+        taken = null;
+        try
+        {
+            var mutex = OpenLock(path);
+            try
+            {
+                if (mutex.WaitOne(1000)) { taken = mutex; return true; }
+            }
+            catch (AbandonedMutexException)
+            {
+                taken = mutex;  // its last holder exited without releasing; it is ours
+                return true;
+            }
+            mutex.Dispose();
+            return false;
+        }
+        catch
+        {
+            return true;
         }
     }
 
@@ -132,6 +334,17 @@ public sealed class ProfileStore
                 File.SetUnixFileMode(path, OwnerOnly);
         }
         catch { /* best effort */ }
+    }
+
+    /// <summary>The save lock for this file, the same in every running copy
+    /// the user has. Not limited to one session: on Linux and macOS a session
+    /// is one terminal or one launcher, and a copy started from another would
+    /// not see a lock made with the default options.</summary>
+    internal static Mutex OpenLock(string path)
+    {
+        var key = SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path)));
+        return new Mutex(false, "Genie5.profiles." + Convert.ToHexString(key, 0, 8),
+            new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = false });
     }
 
     public ConnectionProfile Add(string name, string host, int port,
