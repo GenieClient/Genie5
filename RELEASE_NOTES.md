@@ -323,6 +323,14 @@ your settings.
   are out of the game, and Genie says so. Connecting from the Connect dialog
   also cancels a pending auto-reconnect now, as `#connect` already did. Thanks
   @dylb0t ([#490](https://github.com/GenieClient/Genie5/issues/490)).
+- **The Room window uses its own font, size and colours, and the `roomdesc`
+  preset, as in Genie 4** — the Room window drew in the interface font at a fixed
+  size, with exits and players in theme colours, whatever was set for it under
+  Configuration ▸ Layout ▸ Windows. Only the title followed its setting
+  (`roomname`). Now the window's font, size, text and background colours apply,
+  and change as soon as you set them. The description takes `roomdesc`, and exits,
+  players and objects take the window's text colour. Thanks @dylb0t
+  ([#424](https://github.com/GenieClient/Genie5/issues/424)).
 - ⚠ **Behaviour change: `#config automapper` turns the mapper on and off, as in
   Genie 4; Record is now `#config automapperrecord`** — scripts written for Genie 4,
   such as hunting scripts, run `#config automapper true` at startup to make sure the
