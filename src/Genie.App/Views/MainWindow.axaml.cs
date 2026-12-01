@@ -210,6 +210,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 // decides whether a saved profile matches the config (and
                 // pre-selects it) or whether the credentials are bare (and
                 // shows them with the profile dropdown empty).
+                ViewModel.RefreshProfiles();
                 var dlg = new ConnectDialog
                 {
                     DataContext = new ConnectDialogViewModel(
