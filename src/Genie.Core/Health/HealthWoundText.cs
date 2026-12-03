@@ -17,7 +17,13 @@ namespace Genie.Core.Health;
 /// scar, and whether it sits outside or inside the body. A phrase with a
 /// <c>{P}</c> slot reads the same for any body part; the rest name one part
 /// outright (the head, chest, abdomen and skin have wordings of their own).
-/// Nerve damage is the skin's INSIDE reading, as Lich files it.</para>
+/// Lich files nerve damage as the skin's INSIDE reading; here it goes to the
+/// nerves' own region (<c>nsys</c>), where the dialog and perceive put it.</para>
+///
+/// <para>Two limb wordings stand for two severities each: the game says "a
+/// constant twitching in the …" and "a severely swollen and deeply bruised …"
+/// at both 4 and 5 (Elanthipedia, Damage). Those entries carry the range, and
+/// the lower end is the reading.</para>
 ///
 /// <para>The summary is the one place the game lists a body part's fresh wound
 /// and its scar side by side: the injuries dialog shows a single reading per
@@ -26,7 +32,17 @@ namespace Genie.Core.Health;
 /// </summary>
 public static class HealthWoundText
 {
-    private sealed record Entry(string Template, int Severity, bool Internal, bool Scar, string? Region = null);
+    /// <param name="Max">The highest severity the wording can mean, when the
+    /// game uses one wording for two severities (0 = just <c>Severity</c>).</param>
+    private sealed record Entry(string Template, int Severity, bool Internal, bool Scar,
+                                string? Region = null, int Max = 0)
+    {
+        public int High => Max > Severity ? Max : Severity;
+    }
+
+    /// <summary>The nerves' region id, as the injuries dialog and
+    /// <c>perceive health</c> ("Wounds to the NERVES") both spell it.</summary>
+    private const string Nerves = "nsys";
 
     // Severity is Lich's 1–8 scale for the health verb. Where Lich's map lists
     // a phrase twice, the last value is the one a Ruby hash literal keeps.
@@ -42,8 +58,8 @@ public static class HealthWoundText
         new(@"a bruised head", 3, true, false, "head"),
         new(@"a small skin rash", 3, false, false, "skin"),
         new(@"loss of skin tone", 3, false, true, "skin"),
-        new(@"some minor twitching", 3, true, false, "skin"),
-        new(@"slight difficulty moving your fingers and toes", 3, true, true, "skin"),
+        new(@"some minor twitching", 3, true, false, Nerves),
+        new(@"slight difficulty moving your fingers and toes", 3, true, true, Nerves),
         new(@"cuts and bruises about the {P}", 3, false, false),
         new(@"minor scar\w+ (?:about|along|across) the {P}", 3, false, true),
         new(@"minor swelling and bruising (?:around|in) the {P}", 3, true, false),
@@ -53,12 +69,14 @@ public static class HealthWoundText
         new(@"a deeply bruised head", 4, true, false, "head"),
         new(@"a large skin rash", 4, false, false, "skin"),
         new(@"minor skin discoloration", 4, false, true, "skin"),
-        new(@"some severe twitching", 4, true, false, "skin"),
-        new(@"slight numbness in your arms and legs", 4, true, true, "skin"),
+        new(@"some severe twitching", 4, true, false, Nerves),
+        new(@"slight numbness in your arms and legs", 4, true, true, Nerves),
         new(@"deep cuts (?:about|across) the {P}", 4, false, false),
         new(@"severe scarring (?:across|along|about) the {P}", 4, false, true),
-        new(@"a severely swollen and\s?(?:deeply)? bruised {P}", 4, true, false),
-        new(@"(?:occasional|constant) twitch\w* (?:on|in) the {P}", 4, true, true),
+        // One wording for 4 and 5 alike. "occasional" is severity 3 above and
+        // must not be read here too (highest wins, so it never showed as 3).
+        new(@"a severely swollen and\s?(?:deeply)? bruised {P}", 4, true, false, Max: 5),
+        new(@"constant twitch\w* (?:on|in) the {P}", 4, true, true, Max: 5),
         new(@"a bruised and swollen (?<part>right eye|left eye)\b", 4, false, false),
         // ── 5: damaging / very damaging ─────────────────────────────────────
         new(@"some deep slashes and cuts about the head", 5, false, false, "head"),
@@ -67,15 +85,13 @@ public static class HealthWoundText
         new(@"a bruised,* swollen and bleeding {P}", 5, false, false),
         new(@"deeply scarred gashes across the {P}", 5, false, true),
         new(@"a severely swollen, bruised and crossed {P}", 5, true, false),
-        new(@"a constant twitching in the {P}", 5, true, true),
+        new(@"a constant twitching in the {P} and difficulty (?:moving in general|breathing)", 5, true, true),
         new(@"deep slashes across the {P}", 5, false, false),
-        new(@"a severely swollen and deeply bruised {P}", 5, true, false),
-        new(@"severely swollen and bruised {P}", 5, true, false),
         new(@"a somewhat emaciated look", 5, true, true, "abdomen"),
         new(@"a body rash", 5, false, false, "skin"),
         new(@"severe skin discoloration", 5, false, true, "skin"),
-        new(@"difficulty controlling actions", 5, true, false, "skin"),
-        new(@"numbness in your fingers and toes", 5, true, true, "skin"),
+        new(@"difficulty controlling actions", 5, true, false, Nerves),
+        new(@"numbness in your fingers and toes", 5, true, true, Nerves),
         // ── 6: severe / very severe ─────────────────────────────────────────
         new(@"a cracked skull with deep slashes", 6, false, false, "head"),
         new(@"missing chunks out of the head", 6, false, true, "head"),
@@ -94,9 +110,9 @@ public static class HealthWoundText
         new(@"a definite greenish pallor and emaciated look", 6, true, true, "abdomen"),
         new(@"a painful,* (?:inflamed|enflamed) body rash", 6, false, false, "skin"),
         new(@"some shriveled and oddly folded skin", 6, false, true, "skin"),
-        new(@"partial paralysis of the entire body", 6, true, false, "skin"),
+        new(@"partial paralysis of the entire body", 6, true, false, Nerves),
         // "slight numbness in your arms and legs" (4) ends with this phrase.
-        new(@"(?<!slight )numbness in your arms and legs", 6, true, true, "skin"),
+        new(@"(?<!slight )numbness in your arms and legs", 6, true, true, Nerves),
         // ── 7: devastating / very devastating ───────────────────────────────
         new(@"a crushed skull with horrendous wounds", 7, false, false, "head"),
         new(@"a mangled and malformed head", 7, false, true, "head"),
@@ -118,8 +134,8 @@ public static class HealthWoundText
         new(@"a severely yellow pallor and a look of starvation", 7, true, true, "abdomen"),
         new(@"boils and sores around the skin", 7, false, false, "skin"),
         new(@"severely stiff and shriveled skin that seems to be peeling off the body", 7, false, true, "skin"),
-        new(@"severe paralysis of the entire body", 7, true, false, "skin"),
-        new(@"general numbness all over", 7, true, true, "skin"),
+        new(@"severe paralysis of the entire body", 7, true, false, Nerves),
+        new(@"general numbness all over", 7, true, true, Nerves),
         // ── 8: useless ──────────────────────────────────────────────────────
         new(@"pulpy stump for a head", 8, false, false, "head"),
         new(@"a stump for a head", 8, false, true, "head"),
@@ -146,8 +162,8 @@ public static class HealthWoundText
         new(@"an extremely painful and bizarrely twisted {P} making it nearly impossible to move", 8, true, true),
         new(@"open and bleeding sores all over the skin", 8, false, false, "skin"),
         new(@"severe skin loss exposing bone and internal organs", 8, false, true, "skin"),
-        new(@"complete paralysis of the entire body", 8, true, false, "skin"),
-        new(@"general numbness all over and have difficulty thinking", 8, true, true, "skin"),
+        new(@"complete paralysis of the entire body", 8, true, false, Nerves),
+        new(@"general numbness all over and have difficulty thinking", 8, true, true, Nerves),
     };
 
     // Body parts as the summary writes them. Two-word parts come first so
@@ -204,6 +220,19 @@ public static class HealthWoundText
     public static IReadOnlyDictionary<string, IReadOnlyDictionary<InjuryAxis, int>> ReadAll(string? line)
     {
         var found = new Dictionary<string, IReadOnlyDictionary<InjuryAxis, int>>(StringComparer.Ordinal);
+        foreach (var (region, axes) in ReadAllRanges(line))
+            found[region] = axes.ToDictionary(kv => kv.Key, kv => kv.Value.Low);
+        return found;
+    }
+
+    /// <summary>
+    /// <see cref="ReadAll"/> with the full range each wording can mean: for
+    /// most, <c>Low == High</c>; for the two limb wordings the game uses at
+    /// both 4 and 5, <c>(4, 5)</c>.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyDictionary<InjuryAxis, (int Low, int High)>> ReadAllRanges(string? line)
+    {
+        var found = new Dictionary<string, IReadOnlyDictionary<InjuryAxis, (int Low, int High)>>(StringComparer.Ordinal);
         if (string.IsNullOrEmpty(line)) return found;
 
         var regexes = Compiled.Value;
@@ -218,10 +247,10 @@ public static class HealthWoundText
                     : (entry.Internal ? InjuryAxis.FreshInternal : InjuryAxis.FreshExternal);
 
                 if (!found.TryGetValue(region, out var axes))
-                    found[region] = axes = new Dictionary<InjuryAxis, int>();
-                var writable = (Dictionary<InjuryAxis, int>)axes;
-                if (!writable.TryGetValue(axis, out var have) || entry.Severity > have)
-                    writable[axis] = entry.Severity;
+                    found[region] = axes = new Dictionary<InjuryAxis, (int Low, int High)>();
+                var writable = (Dictionary<InjuryAxis, (int Low, int High)>)axes;
+                if (!writable.TryGetValue(axis, out var have) || entry.Severity > have.Low)
+                    writable[axis] = (entry.Severity, entry.High);
             }
         }
         return found;

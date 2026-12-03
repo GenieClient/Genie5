@@ -188,4 +188,22 @@ public class SelfInjuryDetailTests
         Assert.True(vm.IsSelf);
         Assert.DoesNotContain("approximate", vm.ReadingTitle);
     }
+
+    [Fact]
+    public void A_new_session_drops_the_health_reading_but_keeps_the_dialogs()
+    {
+        var vm = new InjuriesViewModel();
+        vm.Apply("head", InjuryKind.Scar, 1);
+        vm.ApplyReading(SelfFromHealth());
+        Assert.Contains("Head — wound (1), scar (1)", vm.Injured);
+
+        // The dialog re-sends the same reading for the head at the next login,
+        // which on its own changes nothing and so dropped nothing.
+        vm.ClearReading();
+        vm.Apply("head", InjuryKind.Scar, 1);
+
+        Assert.Equal(new[] { "Head — scar (1)" }, vm.Injured);
+        Assert.Equal(0, vm.Head.WoundSeverity);
+        Assert.Equal("", vm.ReadingNote);
+    }
 }

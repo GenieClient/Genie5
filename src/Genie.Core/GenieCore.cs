@@ -1264,6 +1264,11 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 // The server re-describes its own dialogs every session, so
                 // last session's are stale the moment a new one starts (#156).
                 ServerDialogs.Reset();
+
+                // The player's own health reading is last session's too, and may
+                // be another character's (public #458). The dialog re-sends its
+                // readings at login; the wound-and-scar detail waits for `health`.
+                _state.PatientHealth.TryRemove(Health.PatientHealth.SelfPatient, out var _lastSelfChart);
             });
 
         // ── $connected ─────────────────────────────────────────────────────────

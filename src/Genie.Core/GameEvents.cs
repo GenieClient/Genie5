@@ -307,7 +307,17 @@ public sealed record PatientHealthEvent(Health.PatientHealth Health) : GameEvent
 /// <see cref="PatientHealthEvent"/>.</para>
 /// </summary>
 public sealed record HealthSummaryEvent(
-    IReadOnlyDictionary<string, IReadOnlyDictionary<Health.InjuryAxis, int>> Regions) : GameEvent;
+    IReadOnlyDictionary<string, IReadOnlyDictionary<Health.InjuryAxis, int>> Regions) : GameEvent
+{
+    /// <summary>Where a wording stands for more than one severity, the highest
+    /// it can mean (region id → axis → severity); absent entries mean the
+    /// severity in <see cref="Regions"/> is exact.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<Health.InjuryAxis, int>>? Ceilings { get; init; }
+
+    /// <summary>Regions the line names in a wording the phrase table does not
+    /// know. Their state is unknown, not healed: the reading on file stands.</summary>
+    public IReadOnlySet<string> Unread { get; init; } = new HashSet<string>();
+}
 
 // ── Inventory ────────────────────────────────────────────────────────────────
 

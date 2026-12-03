@@ -100,9 +100,9 @@ public class HealthSummaryDetailTests
     [InlineData("You have a cracked skull with deep slashes.",       "head",    InjuryAxis.FreshExternal, 6)]
     [InlineData("You have a somewhat emaciated look.",               "abdomen", InjuryAxis.ScarInternal,  5)]
     [InlineData("You have a small skin rash.",                       "skin",    InjuryAxis.FreshExternal, 3)]
-    [InlineData("You have some minor twitching.",                    "skin",    InjuryAxis.FreshInternal, 3)]
-    [InlineData("You have slight numbness in your arms and legs.",   "skin",    InjuryAxis.ScarInternal,  4)]
-    [InlineData("You have numbness in your arms and legs.",          "skin",    InjuryAxis.ScarInternal,  6)]
+    [InlineData("You have some minor twitching.",                    "nsys",    InjuryAxis.FreshInternal, 3)]
+    [InlineData("You have slight numbness in your arms and legs.",   "nsys",    InjuryAxis.ScarInternal,  4)]
+    [InlineData("You have numbness in your arms and legs.",          "nsys",    InjuryAxis.ScarInternal,  6)]
     [InlineData("You have a bruised and swollen right eye.",         "rightEye", InjuryAxis.FreshExternal, 4)]
     [InlineData("You have a clouded left eye.",                      "leftEye", InjuryAxis.ScarInternal,  6)]
     [InlineData("You have a severely swollen chest area with a shattered rib cage.",
@@ -224,5 +224,123 @@ public class HealthSummaryDetailTests
         // chart, it does not rewrite the panel's primary reading.
         Assert.Equal(new Genie.Core.Models.InjuryReading(InjuryKind.Scar, 1), p.State.Injuries["head"]);
         Assert.Single(p.Parsed.OfType<HealthSummaryEvent>());
+    }
+
+    // ── Review follow-ups ────────────────────────────────────────────────────
+
+    [Theory]
+    // "occasional" is 3; it used to be read by the 4 entry as well and so
+    // never showed as 3.
+    [InlineData("You have occasional twitching in the right arm.",  "rightArm", InjuryAxis.ScarInternal,  3, 3)]
+    // The game says these at both 4 and 5.
+    [InlineData("You have a constant twitching in the right arm.",  "rightArm", InjuryAxis.ScarInternal,  4, 5)]
+    [InlineData("You have a severely swollen and deeply bruised right arm.",
+                                                                    "rightArm", InjuryAxis.FreshInternal, 4, 5)]
+    [InlineData("You have a constant twitching in the back and difficulty moving in general.",
+                                                                    "back",     InjuryAxis.ScarInternal,  5, 5)]
+    [InlineData("You have a constant twitching in the chest area and difficulty breathing.",
+                                                                    "chest",    InjuryAxis.ScarInternal,  5, 5)]
+    public void ReadAllRanges_GivesEachWordingTheSeveritiesItCanMean(
+        string line, string region, InjuryAxis axis, int low, int high)
+    {
+        var all = HealthWoundText.ReadAllRanges(line);
+
+        Assert.True(all.ContainsKey(region), $"{region} not read from: {line}");
+        Assert.Equal((low, high), all[region][axis]);
+        Assert.Equal(low, HealthWoundText.ReadAll(line)[region][axis]);
+    }
+
+    [Fact]
+    public void Health_PutsNerveWordingsOnTheNerves_NotTheSkin()
+    {
+        var p = new Pipeline();
+        p.Say("Your body feels fine.", "You have some minor twitching, a small skin rash.");
+
+        Assert.Equal(WoundSeverity.Minor, p.Self!.Regions["nsys"][InjuryAxis.FreshInternal]);
+        Assert.Equal(WoundSeverity.Minor, p.Self.Regions["skin"][InjuryAxis.FreshExternal]);
+        Assert.Equal(WoundSeverity.None,  p.Self.Regions["skin"][InjuryAxis.FreshInternal]);
+    }
+
+    [Fact]
+    public void Health_AfterPerceive_KeepsVitality_AndStaysExactWhileEveryRungIsKept()
+    {
+        var p = new Pipeline();
+        p.Say("Your injuries include...",
+              "Wounds to the RIGHT LEG:",
+              "  Fresh External:  cuts and bruises about the right leg -- more than minor",
+              "You have normal vitality.");
+        var perceived = p.Self!;
+        Assert.False(perceived.IsEstimate);
+
+        p.Say("Your body feels fine.", "You have cuts and bruises about the right leg.");
+
+        var after = p.Self!;
+        Assert.NotSame(perceived, after);
+        Assert.Equal(perceived.VitalityWord,    after.VitalityWord);
+        Assert.Equal(perceived.VitalityPercent, after.VitalityPercent);
+        Assert.Equal(perceived.IsPoisoned,      after.IsPoisoned);
+        Assert.Equal(perceived.IsDiseased,      after.IsDiseased);
+        // Nothing was guessed: the one rung the line names is the perceived one.
+        Assert.False(after.IsEstimate);
+        Assert.Equal(WoundSeverity.MoreThanMinor, after.Regions["rightLeg"][InjuryAxis.FreshExternal]);
+    }
+
+    [Fact]
+    public void Health_KeepsAPerceivedRung_AnywhereInATwoSeverityWording()
+    {
+        var p = new Pipeline();
+        // "damaging" is rung 7: severity 5, the upper half of the wording.
+        p.Say("Your injuries include...",
+              "Wounds to the RIGHT LEG:",
+              "  Fresh Internal:  a severely swollen and deeply bruised right leg -- damaging",
+              "You have normal vitality.");
+        Assert.Equal(WoundSeverity.Damaging, p.Self!.Regions["rightLeg"][InjuryAxis.FreshInternal]);
+
+        p.Say("Your body feels fine.", "You have a severely swollen and deeply bruised right leg.");
+
+        Assert.Equal(WoundSeverity.Damaging, p.Self!.Regions["rightLeg"][InjuryAxis.FreshInternal]);
+        Assert.False(p.Self.IsEstimate);
+    }
+
+    [Fact]
+    public void Health_WithNoPriorReading_TakesTheLowEndOfATwoSeverityWording()
+    {
+        var p = new Pipeline();
+        p.Say("Your body feels fine.", "You have a severely swollen and deeply bruised right leg.");
+
+        Assert.Equal(WoundSeverity.Harmful, p.Self!.Regions["rightLeg"][InjuryAxis.FreshInternal]);
+        Assert.True(p.Self.IsEstimate);
+    }
+
+    [Fact]
+    public void Health_APartNamedInAnUnknownWording_KeepsItsReading()
+    {
+        var p = new Pipeline();
+        p.Say("Your body feels fine.",
+              "You have cuts and bruises about the right leg, minor abrasions to the head.");
+        Assert.True(p.Self!.Regions.ContainsKey("rightLeg"));
+
+        // The leg is still named, in words the table does not hold; the head
+        // is no longer named at all.
+        p.Say("Your body feels fine.",
+              "You have a strange new kind of hurt in the right leg, light scratches to the neck.");
+
+        var summary = p.Parsed.OfType<HealthSummaryEvent>().Last();
+        Assert.Contains("rightLeg", summary.Unread);
+        Assert.Equal(WoundSeverity.Minor, p.Self!.Regions["rightLeg"][InjuryAxis.FreshExternal]);   // kept
+        Assert.True(p.Self.Regions.ContainsKey("neck"));
+        Assert.False(p.Self.Regions.ContainsKey("head"));                                            // healed
+    }
+
+    [Fact]
+    public void Reset_DropsThePlayersOwnReading()
+    {
+        var p = new Pipeline();
+        p.Say("Your body feels fine.", "You have minor abrasions to the head.");
+        Assert.NotNull(p.Self);
+
+        p.State.Reset();
+
+        Assert.Null(p.Self);
     }
 }

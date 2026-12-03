@@ -298,6 +298,14 @@ public sealed class InjuriesViewModel : ReactiveObject
             .ObserveOn(RxApp.MainThreadScheduler)
             .Subscribe(e => ApplyReading(e.Health));
 
+        // A new session: the health reading laid over the cells was taken on
+        // last session's body, possibly another character's. The dialog only
+        // drops it for a part whose own reading changes, so drop it all here.
+        core.ConnectionState
+            .Where(e => e.Kind == Genie.Core.Events.ConnectionEventKind.Connected)
+            .ObserveOn(RxApp.MainThreadScheduler)
+            .Subscribe(_ => ClearReading());
+
         // Seed from the persistent snapshot — the panel may attach after the
         // login burst already delivered the dialog (GameStateEngine subscribes
         // in GenieCore's ctor, so State.Injuries is ahead of this handler).
@@ -343,6 +351,14 @@ public sealed class InjuriesViewModel : ReactiveObject
                 region is null ? 0 : Rank(region[InjuryAxis.ScarExternal],  region[InjuryAxis.ScarInternal]));
         }
         _readingAt = chart.CapturedAt;
+        RebuildSummary();
+    }
+
+    /// <summary>Forget the health reading on every cell; the dialog's own
+    /// readings stay.</summary>
+    internal void ClearReading()
+    {
+        foreach (var cell in _cells.Values) cell.SetReading(0, 0);
         RebuildSummary();
     }
 
