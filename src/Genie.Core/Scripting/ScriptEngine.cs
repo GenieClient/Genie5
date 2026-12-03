@@ -175,6 +175,10 @@ public sealed class ScriptEngine
 
     private int _inFlight;
 
+    /// <summary>No connection. What a script sends then is dropped by the host
+    /// and draws no prompt, so it is neither counted nor waited for.</summary>
+    private bool _offline;
+
     /// <summary>Distinct unclaimed <c>/…</c> commands already reported by
     /// <see cref="ResolveOutboundCommand"/>, so a script looping over one keeps
     /// the diagnostic to a single line per session.</summary>
@@ -1232,6 +1236,15 @@ public sealed class ScriptEngine
         return false;
     }
 
+    /// <summary>The connection came up or went down. A prompt owed for something
+    /// sent before will not come any more, so the count starts again: a script
+    /// that sent <c>quit</c> goes on to its next line and to <c>#connect</c>, as
+    /// in Genie 4.</summary>
+    public void OnConnectionState(bool up)
+    {
+        lock (_exec) { _offline = !up; _inFlight = 0; }
+    }
+
     public void OnPrompt() { lock (_exec) OnPromptCore(); }
 
     private void OnPromptCore()
@@ -1698,7 +1711,7 @@ public sealed class ScriptEngine
             }
             else
             {
-                _inFlight++;
+                if (!_offline) _inFlight++;
                 EchoCommand?.Invoke(inst.Name, outbound);
                 Extensions.DispatchCommand(outbound);
                 _sendCommand(outbound);
@@ -2069,7 +2082,7 @@ public sealed class ScriptEngine
                 }
                 else
                 {
-                    _inFlight++;
+                    if (!_offline) _inFlight++;
                     EchoCommand?.Invoke(inst.Name, outbound);
                     Extensions.DispatchCommand(outbound);
                     _sendCommand(outbound);
@@ -2183,7 +2196,7 @@ public sealed class ScriptEngine
                         return true;
                     }
 
-                    _inFlight++;
+                    if (!_offline) _inFlight++;
                     EchoCommand?.Invoke(inst.Name, outbound);
                     Extensions.DispatchCommand(outbound);
                     _sendCommand(outbound);
@@ -2739,7 +2752,7 @@ public sealed class ScriptEngine
                 // A bare `/sort …` line works like `put /sort …` — extension
                 // and plugin console commands are claimable from scripts too.
                 if (ResolveOutboundCommand(text) is not { } outbound) return true;
-                _inFlight++;
+                if (!_offline) _inFlight++;
                 EchoCommand?.Invoke(inst.Name, outbound);
                 Extensions.DispatchCommand(outbound);
                 _sendCommand(outbound);

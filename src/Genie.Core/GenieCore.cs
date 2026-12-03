@@ -844,6 +844,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // The connection layer owns it from here: ScriptGlobalsSync re-seeds
         // "0" per connect and _connectedVarSub tracks the live link.
         Scripts.Globals["connected"] = "0";
+        Scripts.OnConnectionState(false);
 
         // Wire game-state callbacks for RT-gated script pausing (closures over the
         // persistent state, so they stay valid across reconnect).
@@ -1284,6 +1285,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             var value = e.Kind == ConnectionEventKind.Connected ? "1" : "0";
             if (Scripts.Globals.TryGetValue("connected", out var current) && current == value)
                 return;   // no change — don't churn the var or spam plugins
+            Scripts.OnConnectionState(value == "1");   // scripts pace their sends on a live link only
             Scripts.Globals["connected"] = value;
             Plugins.DispatchVariableChanged("connected", value);
         });
