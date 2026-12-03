@@ -252,6 +252,16 @@ public sealed class AutoMapperEngine
     /// </summary>
     public event Action<string, MapZone>? LinkedZoneFollowing;
 
+    /// <summary>
+    /// The live room is on the loaded map but more than one node fits it
+    /// equally (same title and exits, nothing to tell them apart), so
+    /// <see cref="CurrentNode"/> was cleared rather than guessed (public #407).
+    /// Arguments: room title, ids of the nodes that fit. Unlike
+    /// <see cref="RoomNotFoundInZone"/> this is not a request to find another
+    /// zone. The position re-locks on the next room that resolves.
+    /// </summary>
+    public event Action<string, IReadOnlyList<int>>? RoomAmbiguousInZone;
+
     // True while FollowLinkedZone's own LoadZone re-resolves, so a stub in the
     // new zone can't bounce the engine straight back.
     private bool _followingLink;
@@ -787,6 +797,31 @@ public sealed class AutoMapperEngine
         RoomNotFoundInZone?.Invoke(serverRoomId, title, exits);
     }
 
+    /// <summary>
+    /// True when the live room text is one of the node's stored descriptions.
+    /// A Genie 4 map room may carry several (day/night, seasonal, post-event);
+    /// Genie 4's <c>Node.Compare</c> accepted any of them, and so must we
+    /// (public #407). Compared on the first 80 characters, ignoring case, which
+    /// tolerates trailing variations in the room text.
+    /// </summary>
+    internal static bool DescriptionMatches(MapNode candidate, string liveDescription)
+    {
+        if (string.IsNullOrEmpty(liveDescription)) return false;
+        var live = liveDescription.AsSpan(0, Math.Min(80, liveDescription.Length));
+        foreach (var stored in candidate.Descriptions)
+        {
+            if (string.IsNullOrEmpty(stored)) continue;
+            if (live.Equals(stored.AsSpan(0, Math.Min(80, stored.Length)), StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The node's compass exits — the part of a room the live
+    /// "Obvious paths" line can be compared with.</summary>
+    private static HashSet<Direction> CompassDirs(MapNode n) =>
+        n.Exits.Select(e => e.Direction).Where(d => d != Direction.None).ToHashSet();
+
     private string DescribePending() =>
         _pendingDirection != Direction.None
             ? _pendingDirection.ToString().ToLowerInvariant()
@@ -852,7 +887,10 @@ public sealed class AutoMapperEngine
         //   d) Reverse-arc search: find a node matching the fingerprint that
         //      has a reverse exit linking back to prevNode
         //   e) Description tiebreaker among all nodes with the same title
-        //   f) Create new (if mapper enabled) or signal zone miss
+        //      (any stored description of the node)
+        //   f) Title + exits: the one same-title room with this exit set, or
+        //      failing that the one that shares an exit; several = ambiguous
+        //   g) Create new (if mapper enabled) or signal zone miss
 
         MapNode? node = null;
 
@@ -864,6 +902,12 @@ public sealed class AutoMapperEngine
 
         // Which tier resolved the room, for the #config mapperdebug trace.
         string tier = "none";
+
+        // Set when several nodes fit the live room equally well and nothing
+        // tells them apart. Ignored if a later tier resolves the room; if none
+        // does, the position is reported unknown (see the ambiguity block after
+        // the cascade).
+        List<MapNode>? ambiguous = null;
 
         // Server-id contradiction veto for the text-based tiers below. Tier (a)
         // treats the server id as definitive, so the contrapositive must hold
@@ -990,18 +1034,19 @@ public sealed class AutoMapperEngine
                     }
                 }
 
-                // Disambiguation 2: description match (first 80 chars)
+                // Disambiguation 2: description match against EVERY stored
+                // description of the candidate (day/night/seasonal variants,
+                // public #407). Only a UNIQUE hit wins: twins that share title,
+                // exits and text cannot be told apart here, and picking the
+                // first one is a confident wrong answer.
                 if (node is null && !string.IsNullOrEmpty(description))
                 {
-                    var descA = description.Length > 80 ? description[..80] : description;
+                    var byDesc = new List<MapNode>();
                     foreach (var id in candidateIds)
-                    {
-                        if (!_zone.Nodes.TryGetValue(id, out var cand)) continue;
-                        if (string.IsNullOrEmpty(cand.Description)) continue;
-                        var descB = cand.Description.Length > 80 ? cand.Description[..80] : cand.Description;
-                        if (descA.Equals(descB, StringComparison.OrdinalIgnoreCase))
-                        { node = cand; tier = "c:fingerprint+desc"; break; }
-                    }
+                        if (_zone.Nodes.TryGetValue(id, out var cand) && DescriptionMatches(cand, description))
+                            byDesc.Add(cand);
+                    if (byDesc.Count == 1) { node = byDesc[0]; tier = "c:fingerprint+desc"; }
+                    else if (byDesc.Count > 1) ambiguous = byDesc;
                 }
                 // If still ambiguous, fall through — never blindly pick the
                 // first candidate. Tiers (d)/(e)/(f) try other heuristics.
@@ -1024,61 +1069,107 @@ public sealed class AutoMapperEngine
             }
         }
 
-        // (e) Description tiebreaker: scan all nodes with matching title and
-        //     pick the one whose description matches (handles duplicate titles).
-        if (node is null && allowFuzzy && !string.IsNullOrEmpty(description))
-        {
-            foreach (var candidate in _zone.Nodes.Values)
-            {
-                if (!candidate.Title.Equals(title, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (ContradictsServerId(candidate)) continue;
-                if (string.IsNullOrEmpty(candidate.Description)) continue;
-                // Compare the first 80 chars of description (handles minor
-                // trailing variations like player names in room text).
-                var descA = description.Length > 80 ? description[..80] : description;
-                var descB = candidate.Description.Length > 80
-                    ? candidate.Description[..80] : candidate.Description;
-                if (descA.Equals(descB, StringComparison.OrdinalIgnoreCase))
-                { node = candidate; tier = "e:desc-only"; break; }
-            }
-        }
-
-        // (f) Title + exit-set OVERLAP — at least one compass exit in common.
-        //     Catches the common case where the XML lists more exits than the
-        //     live "Obvious paths" line (e.g., the XML has a `climb` non-
-        //     compass exit that the importer can't categorize, or doors are
-        //     currently closed in-game so the visible exit set is a subset
-        //     of the persisted node's exits). Without this fallback the
-        //     fingerprint check (c) would miss every such room.
+        // (e)/(f) Fuzzy title tiers. Both work over the rooms that share the
+        //     live title and are not ruled out by the server id.
         if (node is null && allowFuzzy && !string.IsNullOrEmpty(title))
         {
+            var sameTitle = _zone.Nodes.Values
+                .Where(c => c.Title.Equals(title, StringComparison.OrdinalIgnoreCase) && !ContradictsServerId(c))
+                .ToList();
             var liveDirs = exits
                 .Select(DirectionHelper.Parse)
                 .Where(d => d != Direction.None)
                 .ToHashSet();
+            bool exitsKnown = liveDirs.Count > 0;
 
-            // With an arrival stub, try the rooms it matches first.
-            foreach (var candidate in _zone.Nodes.Values.OrderBy(c => MatchesArrivalHint(c) ? 0 : 1))
+            // (e) Description tiebreaker: the one same-title room that stores
+            //     the live text among ANY of its descriptions (public #407 —
+            //     a day/night room stores two, and only the first was read).
+            //     Several rooms sharing the text are narrowed by exit overlap.
+            if (!string.IsNullOrEmpty(description))
             {
-                if (!candidate.Title.Equals(title, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (ContradictsServerId(candidate)) continue;
-                var nodeDirs = candidate.Exits
-                    .Select(e => e.Direction)
-                    .Where(d => d != Direction.None)
-                    .ToHashSet();
-                // Any exit overlap is good enough — picks the first such
-                // candidate. Multiple matches are rare in practice; when they
-                // happen the graph-walk (b) and server-id (a) tiers above will
-                // disambiguate on subsequent moves.
-                if (liveDirs.Count == 0 || nodeDirs.Overlaps(liveDirs))
+                var byDesc = sameTitle.Where(c => DescriptionMatches(c, description)).ToList();
+                if (byDesc.Count == 1)
                 {
-                    node = candidate;
-                    tier = "f:title+exit-overlap";
-                    break;
+                    node = byDesc[0];
+                    tier = "e:desc-only";
+                }
+                else if (byDesc.Count > 1)
+                {
+                    var narrowed = exitsKnown
+                        ? byDesc.Where(c => CompassDirs(c).Overlaps(liveDirs)).ToList()
+                        : byDesc;
+                    if (narrowed.Count == 1)
+                    {
+                        node = narrowed[0];
+                        tier = "e:desc+exits";
+                    }
                 }
             }
+
+            // (f) Title + exits, no description to go on. Genie 4 required the
+            //     same compass exit set (Node.Compare) and placed the character
+            //     only when exactly ONE room qualified. We keep one concession:
+            //     the live "Obvious paths" can differ from the stored exits (a
+            //     closed door, an exit added since the map was drawn), so a
+            //     partial overlap is accepted — but only when it is the ONLY
+            //     same-title room that overlaps. This tier used to take the
+            //     first room sharing any single exit, which on a road of forty
+            //     same-named rooms is nearly always the wrong one (#407: room
+            //     47 east/northwest resolved to room 22 southeast/northwest).
+            if (node is null)
+            {
+                var exact = sameTitle.Where(c => CompassDirs(c).SetEquals(liveDirs)).ToList();
+                var pool  = exact.Count > 0 ? exact
+                          : exitsKnown      ? sameTitle.Where(c => CompassDirs(c).Overlaps(liveDirs)).ToList()
+                          : sameTitle;
+
+                if (pool.Count > 1)
+                {
+                    // The boundary stub we arrived through can still single one out.
+                    var hinted = pool.Where(MatchesArrivalHint).ToList();
+                    if (hinted.Count == 1) pool = hinted;
+                }
+
+                if (pool.Count == 1)
+                {
+                    node = pool[0];
+                    tier = "f:title+exit-overlap";
+                }
+                else if (pool.Count > 1 && (exact.Count > 0 || !exitsKnown))
+                {
+                    // Several rooms fit the live room equally well: it is on
+                    // this map, we just cannot say which one it is.
+                    ambiguous = pool;
+                }
+                else if (pool.Count > 1)
+                {
+                    // Several partial overlaps and no exact one: nothing here
+                    // is a real match. Treated as a miss (below), not a guess.
+                    ambiguous = null;
+                    Diagnostics?.Invoke(
+                        $"[mapper]   {pool.Count} same-title rooms share an exit but none has this exit set " +
+                        $"({string.Join(", ", pool.Take(8).Select(c => "#" + c.Id))}); not guessing");
+                }
+            }
+        }
+
+        // Ambiguous: the room is on this map but more than one node fits it
+        // equally. Genie 4 left the position unknown in this case; so do we. A
+        // wrong room is worse than none — #goto routes from it and scripts act
+        // on $roomid (#407: automapper took the ice skates off mid-road). No
+        // zone lookup and no new node either: the room is not missing.
+        if (node is null && ambiguous is not null)
+        {
+            var ids = ambiguous.Select(c => c.Id).ToList();
+            Diagnostics?.Invoke(
+                $"[mapper]   -> AMBIGUOUS in zone '{_zone.Name}': {ids.Count} rooms fit '{title}' " +
+                $"({string.Join(", ", ids.Take(8).Select(i => "#" + i))}{(ids.Count > 8 ? ", …" : "")}); " +
+                $"position unknown (was {DescribeCurrent()})");
+            CurrentNode = null;
+            CurrentNodeChanged?.Invoke();
+            RoomAmbiguousInZone?.Invoke(title, ids);
+            return;
         }
 
         if (node != null)
@@ -1105,7 +1196,7 @@ public sealed class AutoMapperEngine
                 // later match (the Crossing's two "The Strand, Sandy Path" rooms swapped ids), and
                 // a stale id belongs to the PREVIOUS room.
                 if (!string.IsNullOrEmpty(serverRoomId) && string.IsNullOrEmpty(node.ServerRoomId) &&
-                    tier is not ("e:desc-only" or "f:title+exit-overlap") && !_serverIdStale)
+                    tier is not ("e:desc-only" or "e:desc+exits" or "f:title+exit-overlap") && !_serverIdStale)
                 {
                     node.ServerRoomId = serverRoomId;
                     if (_serverRoomIndex.TryAdd(serverRoomId, node.Id))

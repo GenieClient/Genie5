@@ -1284,6 +1284,17 @@ public partial class MapperViewModel : ReactiveObject
         _engine.LinkedZoneFollowing += OnEngineFollowingZone;
         _engine.RoomNotFoundInZone += (serverId, title, exits) =>
             Dispatcher.UIThread.Post(() => OnRoomNotFoundInZone(serverId, title, exits));
+        // Several rooms on this map fit the live room equally (public #407): the
+        // engine leaves the position unknown rather than guess. Say so — there
+        // is no zone to look for, the room is here.
+        _engine.RoomAmbiguousInZone += (title, ids) =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_loadingZone) return;
+                _audit?.Note("AMBIGUOUS", $"\"{title}\" fits {ids.Count} rooms in '{_engine?.ActiveZone?.Name}' — position unknown");
+                LoadStatus = $"\"{title}\" matches {ids.Count} rooms on this map " +
+                             $"(#{string.Join(", #", ids.Take(6))}{(ids.Count > 6 ? ", …" : "")}) — position unknown until the next room.";
+            });
         // Record mode ⇄ the `automapper` config key. The SAVED preference picks
         // the starting mode — seeding from the engine's own default (always
         // false) left the key inert: a profile with automapper=True still began

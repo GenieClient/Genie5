@@ -66,20 +66,24 @@ public class MapperArrivalHintTests
         e.LoadZone(z, Room(139, "go meeting portal"));
         Assert.Equal(50, e.CurrentNode?.Id);
 
-        // A fresh load with no hint is back to the unhinted behaviour (first candidate).
+        // A fresh load with no hint is back to the unhinted behaviour: the twins
+        // can't be told apart, so the position is unknown rather than guessed (#407).
         e.LoadZone(z);
-        Assert.Equal(49, e.CurrentNode?.Id);
+        Assert.Null(e.CurrentNode);
     }
 
     [Fact]
     public void RecordMode_DoesNotStampAServerIdOnAWeakTwinGuess_ButDoesOnAHintedMatch()
     {
-        // No hint: the twin is a tier-f guess — the server id must not be written onto it.
+        // No hint: the twins are indistinguishable — no placement, no new node, and the
+        // server id must not be written onto either of them.
         var (e, z) = Crossing();
         e.IsEnabled = true;
         e.LoadZone(z);
-        Assert.Equal(49, e.CurrentNode?.Id);
+        Assert.Null(e.CurrentNode);
+        Assert.Equal(2, z.Nodes.Count);
         Assert.Equal("", z.Nodes[49].ServerRoomId);
+        Assert.Equal("", z.Nodes[50].ServerRoomId);
 
         // With the stub hint the match is trustworthy, so the id is stamped on the RIGHT room.
         var (e2, z2) = Crossing();
