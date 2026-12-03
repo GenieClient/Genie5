@@ -13,6 +13,28 @@ namespace Genie.App.Docking;
 
 public class GenieDockFactory : Factory
 {
+    /// <summary>
+    /// Every dockable gets an empty capability-overrides object, and every dock
+    /// an empty capability policy (public #394). Dock's templates bind through
+    /// both (<c>DockCapabilityOverrides.CanDrag</c>,
+    /// <c>Owner.DockCapabilityPolicy.CanClose</c> …) for each tab, title bar,
+    /// document host and windowed-mode child. Left null, as Dock's model
+    /// classes leave them, every one of those bindings logged "Value is null"
+    /// for every window, at startup and whenever a window opened; on Linux that
+    /// went to the system journal. An empty object carries no override and no
+    /// restriction (each of its properties is null, which Dock reads as "not
+    /// set"), so behaviour is unchanged; the bindings just have something to
+    /// read. Dock calls this for every dockable it initialises, including the
+    /// ones created later in the session.
+    /// </summary>
+    public override void InitDockable(IDockable dockable, IDockable? owner)
+    {
+        dockable.DockCapabilityOverrides ??= new DockCapabilityOverrides();
+        if (dockable is IDock dock)
+            dock.DockCapabilityPolicy ??= new DockCapabilityPolicy();
+        base.InitDockable(dockable, owner);
+    }
+
     private readonly MainWindowViewModel _vm;
 
     /// <summary>
