@@ -171,4 +171,47 @@ public class MapperLinkedZoneFollowTests
         Assert.Equal(132, e.CurrentNode?.Id);
         Assert.Equal(("67", 132), seen[^1]);
     }
+
+    // ── Public #401: Record ends at a map load, as in Genie 4 ──────────────
+
+    [Fact]
+    public void Following_a_stub_with_Record_on_turns_Record_off_and_records_nothing()
+    {
+        var (e, s, _, _) = AtTheGate();
+        e.IsEnabled = true;
+
+        GoThroughTheGate(e, s);
+
+        Assert.Equal("66", e.ActiveZone.Genie4Id);
+        Assert.Equal(44, e.CurrentNode?.Id);
+        Assert.False(e.IsEnabled);
+        Assert.Equal(3, e.ActiveZone.Nodes.Count);       // the new map is as it was loaded
+        Assert.False(e.HasUnsavedChanges);
+
+        // The next room is not on the map: with Record off it is not added.
+        e.OnCommandSent("east");
+        s.RoomTitle = "Somewhere Unmapped";
+        s.Exits     = new[] { "w" };
+        s.Fire();
+        Assert.Equal(3, e.ActiveZone.Nodes.Count);
+    }
+
+    [Fact]
+    public void Unsaved_change_count_follows_recording_saving_and_loading()
+    {
+        var (e, _, _, _) = AtTheGate(withLoader: false);
+        Assert.Equal(0, e.UnsavedChangeCount);
+
+        e.AddNode("Scratch", 0, 0, 0);
+        Assert.True(e.HasUnsavedChanges);
+        Assert.True(e.UnsavedChangeCount > 0);
+
+        e.MarkSaved();
+        Assert.Equal(0, e.UnsavedChangeCount);
+
+        e.AddNode("Scratch 2", 20, 0, 0);
+        e.LoadZone(Shard());
+        Assert.Equal(0, e.UnsavedChangeCount);
+        Assert.False(e.HasUnsavedChanges);
+    }
 }

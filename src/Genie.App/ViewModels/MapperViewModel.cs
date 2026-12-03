@@ -761,6 +761,9 @@ public partial class MapperViewModel : ReactiveObject
     /// went stale after a ferry or portal never recovered and travel scripts
     /// looped for hours (uber.cmd / travel.cmd, Oct 2026) — and is refused only
     /// when the in-memory zone holds recorded or edited work a reload would lose.
+    /// The refusal names the map and what is unsaved, and says the map was left
+    /// where it is (public #401): a script that resets to find itself must not
+    /// read it as a reload. A reload turns Record off, like any map load.
     /// Returns the line to echo, or null when there is nothing to say.
     /// </summary>
     public string? ReloadForReset()
@@ -768,10 +771,15 @@ public partial class MapperViewModel : ReactiveObject
         if (_engine is null || string.IsNullOrEmpty(SelectedZoneFile)) return null;
         if (!_engine.IsEnabled) { ReloadActiveZone(); FindCharacterAfterReset(); return null; }
         if (IsZoneDirty || _engine.HasUnsavedChanges)
-            return "[mapper] Record mode is on and the zone has unsaved changes — not reloaded. #mapper save, then #mapper load to reload from disk.";
+        {
+            var n    = _engine.UnsavedChangeCount;
+            var what = n > 0 ? $"{n} unsaved recorded change{(n == 1 ? "" : "s")}" : "unsaved edits";
+            return $"[mapper] Record mode is on and '{ZoneName}' has {what} — not reloaded, and the map stays on '{ZoneName}'. " +
+                   "To keep them: #mapper save, then #mapper reset. To drop them: #mapper load.";
+        }
         var name = ReloadActiveZone();
         FindCharacterAfterReset();
-        return $"[mapper] Reloaded {name} from disk (Record mode is on, nothing unsaved to lose).";
+        return $"[mapper] Reloaded {name} from disk (nothing unsaved to lose).";
     }
 
     /// <summary>
@@ -2502,6 +2510,28 @@ public partial class MapperViewModel : ReactiveObject
     // The zone the character is in, as last set by engine-driven tracking (not browsing).
     private string? _trackedZoneFile;
 
+    /// <summary>Where the mapper reports something the user should read in the
+    /// game window (Record turned off by a map load). Set by the host.</summary>
+    public Action<string>? Notice { get; set; }
+
+    /// <summary>
+    /// Genie 4 turns Record off whenever a map loads (Mapper/MapForm.cs: "Turn
+    /// off record. Needs to be manually turned on when we are in a room on the
+    /// map"). Record left on used to ride into the next map: the rooms of the map
+    /// just entered were recorded as new ones, or the map never changed at all
+    /// (public #401). Any load from a file ends it: a zone change the mapper
+    /// follows, a map picked from the list, <c>#mapper load</c> / <c>reset</c>.
+    /// Saving does not load, so recording carries on across a save.
+    /// </summary>
+    private void TurnRecordOffForLoad(string zoneFile)
+    {
+        if (!AutoCreateEnabled) return;
+        AutoCreateEnabled = false;                    // writes automapperrecord and the engine
+        if (_engine is not null) _engine.IsEnabled = false;
+        _audit?.Note("RECORD", $"Record mode turned off: map '{zoneFile}' loaded");
+        Notice?.Invoke($"[mapper] Record mode turned off: map '{zoneFile}' loaded. Turn it on again to record here (#mapper record on).");
+    }
+
     private void LoadSelectedZone(string? filename)
     {
         if (_suppressAutoLoad)         return;
@@ -2520,6 +2550,10 @@ public partial class MapperViewModel : ReactiveObject
             LoadStatus = $"Could not load {filename}.xml";
             return;
         }
+
+        // Before the engine loads: its re-resolve of the current room must not
+        // record into the map being loaded.
+        TurnRecordOffForLoad(filename);
 
         // USER-initiated load with a live character: engage the browse intent
         // BEFORE the engine loads. LoadZone fires CurrentNodeChanged

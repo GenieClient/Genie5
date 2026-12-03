@@ -156,13 +156,19 @@ public sealed class AutoMapperEngine
     /// </summary>
     public bool HasUnsavedChanges { get; private set; }
 
+    /// <summary>How many structural changes (rooms, arcs, exit stubs, edits)
+    /// have been made since the zone was last loaded or saved. Zero whenever
+    /// <see cref="HasUnsavedChanges"/> is false. For messages (public #401).</summary>
+    public int UnsavedChangeCount { get; private set; }
+
     /// <summary>The host wrote the active zone to disk: memory matches it again.</summary>
-    public void MarkSaved() => HasUnsavedChanges = false;
+    public void MarkSaved() { HasUnsavedChanges = false; UnsavedChangeCount = 0; }
 
     /// <summary>A structural change the host has not saved — flag it and repaint.</summary>
     private void MarkChanged()
     {
         HasUnsavedChanges = true;
+        UnsavedChangeCount++;
         MapChanged?.Invoke();
     }
 
@@ -343,7 +349,7 @@ public sealed class AutoMapperEngine
     {
         _zone = zone;
         _zoneEverLoaded = true;
-        HasUnsavedChanges = false;
+        HasUnsavedChanges = false; UnsavedChangeCount = 0;
         RebuildIndex();
         CurrentNode = null;
         CurrentNodeChanged?.Invoke();
@@ -776,6 +782,10 @@ public sealed class AutoMapperEngine
         Diagnostics?.Invoke($"[mapper]   -> stub #{stub.Id} links to '{file}'; switching zones");
         LinkedZoneFollowing?.Invoke(file, zone);
         _followingLink = true;
+        // Record ends at a map load, as in Genie 4 (public #401): the arrival
+        // room is resolved in the new map, never recorded into it. The host
+        // mirrors this to its Record toggle when it shows the zone.
+        IsEnabled = false;
         try { LoadZone(zone, stub); }
         finally { _followingLink = false; }
         return true;

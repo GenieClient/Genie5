@@ -1433,6 +1433,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // quest subfolder toggles) from the same update-feeds.json the Updates
         // dialog and the startup check use.
         Mapper.FeedConfigDir = _configDir;
+        Mapper.Notice = line => Avalonia.Threading.Dispatcher.UIThread.Post(() => GameText.AddSystemLine(line));
 
         Profiles.Load(_profilesPath);
         if (Profiles.LastLoadError is { } profileFault)
