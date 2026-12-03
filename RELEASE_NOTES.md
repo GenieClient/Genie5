@@ -1,28 +1,22 @@
-# Genie 5 — v5.0.1-beta.5
+# Genie 5 — v5.0.1
 
-**"Safe Keeping"** — the test build of 5.0.1, a fixes release. It is a pre-release:
-only installs on the **beta** channel are offered it, and it becomes 5.0.1 on
-Wednesday 2 December if testing finds nothing. That is a full week of testing and not
-the usual two days, because of the holiday and people travelling. To get it, open **Help ▸ Check for
-Updates**, set **Channel** to **beta** and update. The quickest way to help is the
-[Live Walk](https://github.com/GenieClient/Genie5/wiki/Live-Walk), about 30 minutes in
-one sitting. What to check in more detail, and where to report, is in the pinned
-"Test v5.0.1-beta.5" issue.
+**"Safe Keeping"** — a fixes release, with one addition. Installs on the stable and
+beta channels are both offered it: open **Help ▸ Check for Updates** and update.
 
 What is in it: `#config automapper` is the mapper's on/off switch again, as in
 Genie 4, so travel scripts stop turning Record on. A script that sends a line holding
-a `$variable` inside another variable sends its value. `#save` and `#load` are back.
+a `$variable` inside another variable sends its value. `#save` and `#load` are back,
+`#save all` leaves the rules you share between characters where they are, and a saved
+rule with `\"` and braces in it is no longer cut short by a save followed by a load.
 On Linux, memory no longer grows when a window is set to a font that is not installed.
 On Linux and macOS, the file that holds your saved logins is readable by you only.
 Map, script and plugin updates download from GitHub over HTTPS and nowhere else.
 One addition came in with the fixes: four **Maps** menu switches that let the Mapper
-sit as a small docked minimap. That and a fix to the map's wheel zoom came in
-`5.0.1-beta.2`, and `beta.3` let a test build go back to the stable release from the
-Updates dialog. `beta.4` made `#save all` leave the rules you share between
-characters where they are; if you ran `#save all` on an earlier test build, see that
-fix below for how to undo what it did. The only change since `beta.4` is that a rule
-with `\"` and braces in it, such as a trigger that runs `#if {…} \"…\"`, is no
-longer cut short by a save followed by a load.
+sit as a small docked minimap, along with a fix to the map's wheel zoom.
+
+It was tested as five pre-releases, `5.0.1-beta.1` to `beta.5`. If you ran `#save all`
+on one of the first three, see that fix below for how to undo what it did. One fault
+found in testing is not fixed here; see **Known** under Notes.
 
 Two things behave differently for scripts, both to match Genie 4: see the first two
 fixes below. One setting changes meaning, `automapper`; nothing else here changes
@@ -171,6 +165,14 @@ your settings.
   should look different. If an update stops with `Refused to fetch '…': update
   downloads must be HTTPS from a GitHub host`, please report it with the address it
   names.
+- **Known: a typed save turns disabled rules back on at the next start** — reported
+  on the last test builds and not fixed in this release. A trigger, highlight, gag
+  or alias switched off in **Edit ▸ Configuration…** is enabled again at the next
+  start once `#save all` has run, and a highlight limited to one window loses the
+  window. Scripts written for Genie 4 often run `#save all` when they start, so it
+  can happen with nothing typed. Until it is fixed, check the rules you keep
+  switched off after such a script has run
+  ([#460](https://github.com/GenieClient/Genie5/issues/460)).
 
 ---
 
