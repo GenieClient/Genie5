@@ -152,7 +152,7 @@ public class DisplaySettingsViewModel : ReactiveObject
         if (_presets is not null)
         {
             foreach (var id in Genie.Core.VitalsPresets.All)
-                _vitalsAtOpen[id] = (_presets.GetForeground(id), _presets.GetBackground(id));
+                _vitalsAtOpen[id] = (_presets.GetForeground(id), _presets.GetVitalsTrack(id));
             foreach (var id in Genie.Core.UiPresets.All)
                 _uiAtOpen[id] = (_presets.GetForeground(id), _presets.GetBackground(id));
         }
@@ -223,8 +223,8 @@ public class DisplaySettingsViewModel : ReactiveObject
             foreach (var (id, (raw, _)) in _echoAtOpen)
                 _presets.SetForeground(id, raw);
             foreach (var (id, (fill, track)) in _vitalsAtOpen)
-                if (_presets.GetForeground(id) != fill || _presets.GetBackground(id) != track)
-                    _presets.Set(id, fill, track);
+                if (_presets.GetForeground(id) != fill || _presets.GetVitalsTrack(id) != track)
+                    _presets.SetVitals(id, fill, track);
             foreach (var (id, (fg, bg)) in _uiAtOpen)
                 if (_presets.GetForeground(id) != fg || _presets.GetBackground(id) != bg)
                     _presets.Set(id, fg, bg);

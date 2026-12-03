@@ -65,10 +65,11 @@ public static class ThemeKeys
 
     // ── Vitals bars (routed to the Genie 4 presets, public #406) ──────────
     // Applying a theme writes each bar's fill into the preset's foreground and
-    // its track into the preset's background (health, mana, …), which colour
-    // the Vitals panel and the status strip. Same apply-time-only rule as
-    // GameText. A theme without a track key leaves the preset's background
-    // alone; an empty track value means none (the bar's normal track).
+    // its track into the bar's track preset (health.track, …; public #461),
+    // which colour the Vitals panel and the status strip. Same apply-time-only
+    // rule as GameText. A theme without a track key leaves the track preset
+    // alone; an empty track value means none (the bar's normal track). The
+    // preset's background is the bar's label colour, which themes don't set.
     public const string HealthBar    = "Theme.HealthBar";
     public const string ManaBar      = "Theme.ManaBar";
     public const string SpiritBar    = "Theme.SpiritBar";

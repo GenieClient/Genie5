@@ -18,9 +18,13 @@ namespace Genie.App.HeadlessTests;
 
 /// <summary>
 /// Public #406 (part 2) — the health / mana / stamina / spirit / concentration
-/// presets colour the vitals bars as in Genie 4: foreground = fill, background =
-/// track and border. Themes carry a fill and a track per bar and write them into
-/// the presets when picked; the theme editor edits the presets.
+/// presets colour the vitals bars: foreground = fill. Themes carry a fill and a
+/// track per bar and write them into the presets when picked; the theme editor
+/// edits the presets.
+///
+/// <para>Public #461 — the preset's background colours the bar's label text. The
+/// track and border, which the background used to colour (as in Genie 4), have
+/// their own preset per bar: <c>health.track</c> … (its foreground).</para>
 /// </summary>
 [Collection("highlight-statics")]
 public class VitalsPresetsHeadlessTests
@@ -54,11 +58,20 @@ public class VitalsPresetsHeadlessTests
 
     // ── The bars ───────────────────────────────────────────────────────────
 
+    private static TextBlock ShownLabel(string preset, IBrush own)
+    {
+        var label = new TextBlock { Text = "health 100%", Foreground = own };
+        PresetBar.SetLabel(label, preset);
+        new Window { Content = label }.Show();
+        return label;
+    }
+
     [AvaloniaFact]
-    public void Bar_fill_is_the_preset_foreground_and_track_and_border_its_background()
+    public void Bar_fill_is_the_preset_foreground_and_track_and_border_the_track_preset()
     {
         using var rig = new EngineRig();
-        rig.Engine.Apply(new PresetRule { Id = "health", ForegroundColor = "#112233", BackgroundColor = "#445566" });
+        rig.Engine.Apply(new PresetRule { Id = "health", ForegroundColor = "#112233" });
+        rig.Engine.Apply(new PresetRule { Id = "health.track", ForegroundColor = "#445566" });
 
         var bar = ShownBar("health");
 
@@ -67,13 +80,92 @@ public class VitalsPresetsHeadlessTests
         Assert.Equal(Color.Parse("#445566"), C(bar.BorderBrush));
     }
 
+    // ── #461: background = the label text ──────────────────────────────────
+
+    [AvaloniaFact]
+    public void Background_colours_the_label_not_the_track()
+    {
+        using var rig = new EngineRig();
+        rig.Engine.Apply(new PresetRule { Id = "health", ForegroundColor = "Yellow", BackgroundColor = "Magenta" });
+
+        var bar   = ShownBar("health");
+        var label = ShownLabel("health", Brushes.White);
+        var plain = new ProgressBar();
+        new Window { Content = plain }.Show();
+
+        Assert.Equal(Colors.Yellow,  C(bar.Foreground));
+        Assert.Equal(Colors.Magenta, C(label.Foreground));
+        Assert.Equal(C(plain.Background), C(bar.Background));       // the normal track
+        Assert.NotEqual(Colors.Magenta, C(bar.BorderBrush));
+    }
+
+    [AvaloniaFact]
+    public void Label_with_no_background_keeps_its_own_colour()
+    {
+        using var rig = new EngineRig();
+        var label = ShownLabel("mana", Brushes.White);
+
+        Assert.Equal(Colors.White, C(label.Foreground));            // stock: no background
+    }
+
+    [AvaloniaFact]
+    public void Label_repaints_and_gets_its_own_colour_back_when_the_background_is_cleared()
+    {
+        using var rig = new EngineRig();
+        var label = ShownLabel("stamina", Brushes.White);
+
+        rig.Engine.Apply(new PresetRule { Id = "stamina", ForegroundColor = "Green", BackgroundColor = "#101010" });
+        UserHighlights.NotifyRulesChanged();
+        Assert.Equal(Color.Parse("#101010"), C(label.Foreground));
+
+        rig.Engine.Apply(new PresetRule { Id = "stamina", ForegroundColor = "Green", BackgroundColor = "" });
+        UserHighlights.NotifyRulesChanged();
+        Assert.Equal(Colors.White, C(label.Foreground));
+    }
+
+    [AvaloniaFact]
+    public void Track_preset_does_not_colour_the_label()
+    {
+        using var rig = new EngineRig();
+        rig.Engine.Apply(new PresetRule { Id = "spirit.track", ForegroundColor = "#200020" });
+
+        var label = ShownLabel("spirit", Brushes.White);
+
+        Assert.Equal(Colors.White, C(label.Foreground));
+    }
+
+    [AvaloniaFact]
+    public void Other_bars_keep_background_as_their_track()
+    {
+        using var rig = new EngineRig();
+        rig.Engine.Apply(new PresetRule { Id = "castbar", ForegroundColor = "Magenta", BackgroundColor = "#221122" });
+
+        var bar = ShownBar("castbar");
+
+        Assert.Equal(Color.Parse("#221122"), C(bar.Background));
+        Assert.Equal(Color.Parse("#221122"), C(bar.BorderBrush));
+    }
+
+    [AvaloniaFact]
+    public void Picking_a_theme_keeps_a_chosen_label_colour()
+    {
+        var (themes, presets, _, _) = Rig();
+        presets.Set("health", "Yellow", "Magenta");
+
+        themes.Apply(BuiltInThemes.Light);
+
+        Assert.Equal("Magenta", presets.GetBackground("health"));
+        Assert.Equal(BuiltInThemes.Light.Get(ThemeKeys.HealthTrack), presets.GetVitalsTrack("health"));
+    }
+
     [AvaloniaFact]
     public void Bar_repaints_when_presets_change()
     {
         using var rig = new EngineRig();
         var bar = ShownBar("mana");
 
-        rig.Engine.Apply(new PresetRule { Id = "mana", ForegroundColor = "#ABCDEF", BackgroundColor = "#010203" });
+        rig.Engine.Apply(new PresetRule { Id = "mana", ForegroundColor = "#ABCDEF" });
+        rig.Engine.Apply(new PresetRule { Id = "mana.track", ForegroundColor = "#010203" });
         UserHighlights.NotifyRulesChanged();
 
         Assert.Equal(Color.Parse("#ABCDEF"), C(bar.Foreground));
@@ -81,13 +173,14 @@ public class VitalsPresetsHeadlessTests
     }
 
     [AvaloniaFact]
-    public void No_background_leaves_the_normal_track()
+    public void No_track_colour_leaves_the_normal_track()
     {
         using var rig = new EngineRig();
-        rig.Engine.Apply(new PresetRule { Id = "spirit", ForegroundColor = "Red", BackgroundColor = "#010203" });
+        rig.Engine.Apply(new PresetRule { Id = "spirit", ForegroundColor = "Red" });
+        rig.Engine.Apply(new PresetRule { Id = "spirit.track", ForegroundColor = "#010203" });
         var bar = ShownBar("spirit");
 
-        rig.Engine.Apply(new PresetRule { Id = "spirit", ForegroundColor = "Red", BackgroundColor = "" });
+        rig.Engine.Apply(new PresetRule { Id = "spirit.track", ForegroundColor = "Default" });
         UserHighlights.NotifyRulesChanged();
 
         // Back to the style's own track, the same as a plain bar's.
@@ -109,6 +202,7 @@ public class VitalsPresetsHeadlessTests
         Assert.Equal("Purple", e.GetForeground("spirit"));
         Assert.Equal("Navy",   e.GetForeground("concentration"));
         Assert.All(VitalsPresets.All, id => Assert.Equal("", e.GetBackground(id)));
+        Assert.All(VitalsPresets.All, id => Assert.Equal("Default", e.GetForeground(VitalsPresets.TrackOf(id))));
     }
 
     // ── Themes ─────────────────────────────────────────────────────────────
@@ -122,7 +216,8 @@ public class VitalsPresetsHeadlessTests
         foreach (var (fillKey, trackKey, id) in ThemeKeys.VitalsPresetKeys)
         {
             Assert.Equal(BuiltInThemes.Light.Get(fillKey),  presets.GetForeground(id));
-            Assert.Equal(BuiltInThemes.Light.Get(trackKey), presets.GetBackground(id));
+            Assert.Equal(BuiltInThemes.Light.Get(trackKey), presets.GetVitalsTrack(id));
+            Assert.Equal("", presets.GetBackground(id));     // the label colour is not the theme's
         }
     }
 
@@ -130,10 +225,10 @@ public class VitalsPresetsHeadlessTests
     public void Dark_theme_clears_the_tracks()
     {
         var (themes, presets, _, _) = Rig();
-        presets.Set("health", "Red", "#202020");
+        presets.SetVitals("health", "Red", "#202020");
         themes.Apply(BuiltInThemes.Dark);
         Assert.Equal("#800000", presets.GetForeground("health"));
-        Assert.Equal("",        presets.GetBackground("health"));
+        Assert.Equal("",        presets.GetVitalsTrack("health"));
     }
 
     [AvaloniaFact]
@@ -141,29 +236,30 @@ public class VitalsPresetsHeadlessTests
     {
         var (themes, _, engine, dir) = Rig();
         themes.Preview(BuiltInThemes.SolarizedLight);
-        Assert.Equal(BuiltInThemes.SolarizedLight.Get(ThemeKeys.ManaTrack), engine.GetBackground("mana"));
+        Assert.Equal(BuiltInThemes.SolarizedLight.Get(ThemeKeys.ManaTrack), engine.GetForeground("mana.track"));
+        Assert.Equal("", engine.GetBackground("mana"));
         Assert.False(File.Exists(Path.Combine(dir, "presets.json")));
     }
 
     [AvaloniaFact]
-    public void Theme_without_track_keys_leaves_the_preset_backgrounds()
+    public void Theme_without_track_keys_leaves_the_tracks()
     {
         var (themes, presets, _, _) = Rig();
-        presets.Set("stamina", "Green", "#123456");
+        presets.SetVitals("stamina", "Green", "#123456");
         var old = new Theme { Name = "Old", BaseVariant = "Dark" };
         old.Colors[ThemeKeys.StaminaBar] = "#E0C050";
 
         themes.Apply(old);
 
         Assert.Equal("#E0C050", presets.GetForeground("stamina"));
-        Assert.Equal("#123456", presets.GetBackground("stamina"));
+        Assert.Equal("#123456", presets.GetVitalsTrack("stamina"));
     }
 
     [AvaloniaFact]
     public void Save_current_as_snapshots_fill_and_track()
     {
         var (themes, presets, _, _) = Rig();
-        presets.Set("concentration", "#0000AA", "#000011");
+        presets.SetVitals("concentration", "#0000AA", "#000011");
         var saved = themes.SaveCurrentAs("Mine")!;
         Assert.Equal("#0000AA", saved.Get(ThemeKeys.ConcBar));
         Assert.Equal("#000011", saved.Get(ThemeKeys.ConcTrack));
@@ -185,7 +281,7 @@ public class VitalsPresetsHeadlessTests
     public void Cancelling_Display_Settings_after_trying_a_theme_puts_the_vitals_back()
     {
         var (themes, presets, _, _) = Rig();
-        presets.Set("mana", "#123456", "#000011");
+        presets.SetVitals("mana", "#123456", "#000011");
         var vm = new DisplaySettingsViewModel(new DisplaySettings(), themes, presets);
 
         vm.SelectedThemeName = BuiltInThemes.Light.Name;     // tries the theme: writes its bar colours
@@ -194,7 +290,7 @@ public class VitalsPresetsHeadlessTests
         vm.RestoreOriginalTheme();
 
         Assert.Equal("#123456", presets.GetForeground("mana"));
-        Assert.Equal("#000011", presets.GetBackground("mana"));
+        Assert.Equal("#000011", presets.GetVitalsTrack("mana"));
     }
 
     // ── Theme editor ───────────────────────────────────────────────────────

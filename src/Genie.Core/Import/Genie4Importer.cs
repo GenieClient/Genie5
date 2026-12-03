@@ -706,6 +706,19 @@ public static class Genie4Importer
                 highlightLine = hl is "true" or "on" or "1" or "yes";
             }
 
+            // In Genie 4 a vitals preset's background was the bar's track. Here
+            // the track has its own preset and the background colours the label
+            // (public #461), so an imported track goes to <bar>.track.
+            if (VitalsPresets.IsVital(id) && !string.IsNullOrWhiteSpace(bg))
+            {
+                engine.Apply(new PresetRule
+                {
+                    Id              = VitalsPresets.TrackOf(id.ToLowerInvariant()),
+                    ForegroundColor = VitalsPresets.TrackValue(bg),
+                });
+                bg = "";
+            }
+
             engine.Apply(new PresetRule
             {
                 Id              = id,

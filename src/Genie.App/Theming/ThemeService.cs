@@ -124,8 +124,8 @@ public sealed class ThemeService
                 }
                 foreach (var (presetId, fill, track) in VitalsColours(theme))
                 {
-                    if (savePresets) presets.Set(presetId, fill, track);
-                    else             presets.Preview(presetId, fill, track);
+                    if (savePresets) presets.SetVitals(presetId, fill, track);
+                    else             presets.PreviewVitals(presetId, fill, track);
                 }
                 // The ui.* chrome presets (public #406) go back to Default, so the
                 // theme just picked colours the menu, input, status strip and
@@ -143,8 +143,8 @@ public sealed class ThemeService
         colour.Length == 0 || colour.Equals("Default", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The vitals preset colours <paramref name="theme"/> sets (public
-    /// #406): each bar's fill (the preset's foreground) and track (its
-    /// background). A missing key is null and leaves that colour alone, so a
+    /// #406): each bar's fill (the preset's foreground) and track (the
+    /// foreground of its track preset, #461). A missing key is null and leaves that colour alone, so a
     /// theme file from before #406, which has fills but no tracks, keeps the
     /// presets' tracks. An empty track means none.</summary>
     public static IEnumerable<(string PresetId, string? Fill, string? Track)> VitalsColours(Theme theme)
@@ -216,7 +216,7 @@ public sealed class ThemeService
             foreach (var (fillKey, trackKey, presetId) in ThemeKeys.VitalsPresetKeys)
             {
                 snapshot.Colors[fillKey]  = presets.GetForeground(presetId);
-                snapshot.Colors[trackKey] = presets.GetBackground(presetId);
+                snapshot.Colors[trackKey] = presets.GetVitalsTrack(presetId);
             }
         }
 

@@ -43,6 +43,34 @@ public static class VitalsPresets
     public const string Concentration = "concentration";
 
     public static readonly string[] All = { Health, Mana, Stamina, Spirit, Concentration };
+
+    /// <summary>Suffix of a bar's track preset (public #461):
+    /// <c>health.track</c>, <c>mana.track</c> … Its foreground is the colour of
+    /// the bar's empty part and border; "Default" leaves the normal track. The
+    /// bar's own preset keeps foreground = fill, and its background colours the
+    /// bar's label text.</summary>
+    public const string TrackSuffix = ".track";
+
+    /// <summary>The track preset of the vitals bar <paramref name="id"/>.</summary>
+    public static string TrackOf(string id) => id + TrackSuffix;
+
+    /// <summary>True when <paramref name="id"/> is one of the five vitals bars
+    /// (not a track preset).</summary>
+    public static bool IsVital(string? id) =>
+        id is not null && Array.Exists(All, v => v.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A track colour as the track preset stores it: no track is
+    /// "Default".</summary>
+    public static string TrackValue(string? colour) =>
+        string.IsNullOrWhiteSpace(colour) ? "Default" : colour.Trim();
+
+    /// <summary>A track preset's foreground as a colour, "" when it has none
+    /// ("Default").</summary>
+    public static string TrackColour(string? presetForeground)
+    {
+        var v = (presetForeground ?? "").Trim();
+        return v.Equals("Default", StringComparison.OrdinalIgnoreCase) ? "" : v;
+    }
 }
 
 /// <summary>

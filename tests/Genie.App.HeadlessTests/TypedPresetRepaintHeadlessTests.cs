@@ -36,6 +36,9 @@ public class TypedPresetRepaintHeadlessTests
             var bar = new ProgressBar();
             PresetBar.SetPreset(bar, "health");
             new Window { Content = bar }.Show();
+            var label = new TextBlock { Foreground = Brushes.White };
+            PresetBar.SetLabel(label, "health");
+            new Window { Content = label }.Show();
             Dispatcher.UIThread.RunJobs();
 
             vm.Command.CommandText = "#preset health #123456 #654321";
@@ -43,7 +46,14 @@ public class TypedPresetRepaintHeadlessTests
 
             Assert.True(WaitFor(() => (bar.Foreground as ISolidColorBrush)?.Color == Color.Parse("#123456")),
                 "the bar did not repaint after a typed #preset");
-            Assert.Equal(Color.Parse("#654321"), (bar.Background as ISolidColorBrush)?.Color);
+            // The background is the bar's label text (#461); the track is its own preset.
+            Assert.Equal(Color.Parse("#654321"), (label.Foreground as ISolidColorBrush)?.Color);
+            Assert.NotEqual(Color.Parse("#654321"), (bar.Background as ISolidColorBrush)?.Color);
+
+            vm.Command.CommandText = "#preset health.track #202020";
+            vm.Command.SubmitCommand.Execute().Subscribe();
+            Assert.True(WaitFor(() => (bar.Background as ISolidColorBrush)?.Color == Color.Parse("#202020")),
+                "the track did not repaint after a typed #preset health.track");
         }
         finally
         {

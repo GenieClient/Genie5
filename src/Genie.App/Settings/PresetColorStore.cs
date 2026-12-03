@@ -76,6 +76,28 @@ public sealed class PresetColorStore
                 id => shared.TryGetValue(id, out var m) ? m.BackgroundColor : stock.GetBackground(id));
     }
 
+    /// <summary>The track colour of the vitals bar <paramref name="barId"/>
+    /// ("" = none): the foreground of its <c>.track</c> preset (public #461).</summary>
+    public string GetVitalsTrack(string barId) =>
+        Genie.Core.VitalsPresets.TrackColour(GetForeground(Genie.Core.VitalsPresets.TrackOf(barId)));
+
+    /// <summary>Show a vitals bar's fill and track live without saving. A null
+    /// colour is left as it is; an empty track means none. The bar preset's
+    /// background (its label colour) is not touched.</summary>
+    public void PreviewVitals(string barId, string? fill, string? track)
+    {
+        if (fill is not null)  Preview(barId, fill, null);
+        if (track is not null) Preview(Genie.Core.VitalsPresets.TrackOf(barId), Genie.Core.VitalsPresets.TrackValue(track), null);
+    }
+
+    /// <summary>Set a vitals bar's fill and track live and save them, like
+    /// <see cref="PreviewVitals"/>.</summary>
+    public void SetVitals(string barId, string? fill, string? track)
+    {
+        if (fill is not null)  Set(barId, fill, null);
+        if (track is not null) Set(Genie.Core.VitalsPresets.TrackOf(barId), Genie.Core.VitalsPresets.TrackValue(track), null);
+    }
+
     private PresetPersistenceModel? DiskShared(string id) =>
         Load(GlobalPath).FirstOrDefault(m => m.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 

@@ -93,7 +93,7 @@ A rule can also be **scoped to specific windows**: the Highlights tab's **Window
 
 Genie colors game text only from what the game styles and what you configure — there are no hidden built-in color rules, as in Genie 4. Colorings you can adjust live alongside your own rules:
 
-- **Presets** — the game's own text categories (room descriptions, whispers, speech, …) render in palette colors you can change on the **Edit → Configuration… → Presets** tab. Presets also color panels: the `creatures` preset is the creature color in both the main window and the Mobs panel. The `familiar` preset is the base color of the Familiar window's text, and the `inputuser`, `inputother` and `scriptecho` presets color typed commands, script commands, and script output / Genie messages. The `health`, `mana`, `stamina`, `spirit` and `concentration` presets color the vitals bars: the color is the bar's fill and the background its track. The seven `automapper.*` presets color the map: lines, rooms, labels and the map background (see [Mapper → Map colours](Mapper#map-colours)). The seven `ui.*` presets color the menu bar, command input, status strip and AutoMapper Settings window over the theme (see [The menu, command input and status strip](#the-menu-command-input-and-status-strip)). (Presets used to sit under Highlights, as in Genie 4; they have their own tab now, just before Highlights.)
+- **Presets** — the game's own text categories (room descriptions, whispers, speech, …) render in palette colors you can change on the **Edit → Configuration… → Presets** tab. Presets also color panels: the `creatures` preset is the creature color in both the main window and the Mobs panel. The `familiar` preset is the base color of the Familiar window's text, and the `inputuser`, `inputother` and `scriptecho` presets color typed commands, script commands, and script output / Genie messages. The `health`, `mana`, `stamina`, `spirit` and `concentration` presets color the vitals bars: the color is the bar's fill and the background its label text; each bar's track is its own preset (`health.track`, …). The seven `automapper.*` presets color the map: lines, rooms, labels and the map background (see [Mapper → Map colours](Mapper#map-colours)). The seven `ui.*` presets color the menu bar, command input, status strip and AutoMapper Settings window over the theme (see [The menu, command input and status strip](#the-menu-command-input-and-status-strip)). (Presets used to sit under Highlights, as in Genie 4; they have their own tab now, just before Highlights.)
 - **MonsterBold** — creature and NPC names DragonRealms marks as monster-bold render in a distinct color (default gold) in the main window, the stream windows, and the Room panel. On by default; toggle it on the **Edit → Configuration… → Presets** tab or with `#config monsterbold on|off`.
 - **Links** — clickable links use the `link` preset (game-command links) and the `url` preset (web links), set on the same **Presets** tab. Set either to `Default` to show links in the normal text color, still underlined.
 
@@ -344,10 +344,12 @@ The five vitals bars are coloured by Genie 4's presets, in both the **Vitals** p
 
 The spell preparation (cast) bar on the hands strip uses Genie 4's `castbar` preset the same way (stock fill Magenta, no track), and so does the spell box's fill with **Layout → Combined Spell Timer** on.
 
-- **The preset's colour is the bar's fill; its background is the track** (the empty part) and the border. With no background, the bar shows its normal track. The stock presets have none, as in Genie 4.
-- **Edit them** on **Configuration → Presets**, as the **Vitals bars** fill and track rows in the theme editor, or with a typed `#preset` (for example `#preset health red`). Either way it's the same preset, and the bars repaint straight away.
+- **The preset's colour is the bar's fill; its background is the bar's label text** (`health 100%` on the status strip, the bar's name in the Vitals panel). With no background, the label keeps its normal colour (white on the status strip). So a light fill can carry a dark label: `#preset health yellow black`.
+- **The track** (the empty part) **and the border are a preset of their own for each bar**: `health.track`, `mana.track`, `stamina.track`, `spirit.track` and `concentration.track`. Its colour is the track; `Default` (the stock value) shows the bar's normal track. Only the colour is used, not the background. The cast and roundtime bars are unchanged: their preset's background is still their track.
+- **Edit them** on **Configuration → Presets**, as the **Vitals bars** fill and track rows in the theme editor, or with a typed `#preset` (for example `#preset health red` or `#preset health.track #401010`). Either way it's the same preset, and the bars repaint straight away.
+- **If you had set a background on one of these presets before this change**, it was the bar's track (as in Genie 4). The first time this version starts, each saved background moves to the bar's `.track` preset, so your bars look the same and no label changes colour. A Genie 4 import does the same with a vitals background. A `presets.cfg` you saved earlier with `#preset save` is not rewritten: load it and a vitals background in it colours the label.
 - **Upgrading from an earlier Genie 5:** earlier releases saved these presets with colours nothing used (for example White for `concentration`). The first time this version starts, any of the five still holding exactly those old colours is set to the default above; colours you chose are kept.
-- **A theme carries a fill and a track for each bar** and writes both into the presets when you pick it, like the echo colours: they're saved the same way, and the same actions set them back to the theme's colours. Dark and Genie 4 Classic use Genie 4's stock colours with no track; the other built-in themes have tracks shaded to suit their background.
+- **A theme carries a fill and a track for each bar** and writes them into the bar's preset and its `.track` preset when you pick it (it leaves a label colour you set alone), like the echo colours: they're saved the same way, and the same actions set them back to the theme's colours. Dark and Genie 4 Classic use Genie 4's stock colours with no track; the other built-in themes have tracks shaded to suit their background.
 - A preset you import from Genie 4 keeps its colours until you pick a theme.
 
 ### The menu, command input and status strip
@@ -441,15 +443,15 @@ All the keys, with their names in the theme editor:
 | | | `Theme.InputOther` | Script commands (`inputother`) |
 | | | `Theme.ScriptEcho` | Echoes & messages (`scriptecho`) |
 
-The vitals keys, a fill and a track per bar, set the preset's colour and background:
+The vitals keys, a fill and a track per bar, set the colour of the bar's preset and of its track preset:
 
-| Fill key | Track key | Theme editor | Preset |
+| Fill key | Track key | Theme editor | Presets |
 | --- | --- | --- | --- |
-| `Theme.HealthBar` | `Theme.HealthTrack` | Health fill / track | `health` |
-| `Theme.ManaBar` | `Theme.ManaTrack` | Mana fill / track | `mana` |
-| `Theme.StaminaBar` | `Theme.StaminaTrack` | Stamina fill / track | `stamina` |
-| `Theme.SpiritBar` | `Theme.SpiritTrack` | Spirit fill / track | `spirit` |
-| `Theme.ConcBar` | `Theme.ConcTrack` | Concentration fill / track | `concentration` |
+| `Theme.HealthBar` | `Theme.HealthTrack` | Health fill / track | `health` / `health.track` |
+| `Theme.ManaBar` | `Theme.ManaTrack` | Mana fill / track | `mana` / `mana.track` |
+| `Theme.StaminaBar` | `Theme.StaminaTrack` | Stamina fill / track | `stamina` / `stamina.track` |
+| `Theme.SpiritBar` | `Theme.SpiritTrack` | Spirit fill / track | `spirit` / `spirit.track` |
+| `Theme.ConcBar` | `Theme.ConcTrack` | Concentration fill / track | `concentration` / `concentration.track` |
 
 ### Built-in game text and echo colours
 

@@ -93,7 +93,7 @@ public sealed class ThemeEditorViewModel : ReactiveObject
             _originalEcho[id] = service.Presets?.GetForeground(id) ?? stock.GetForeground(id);
         foreach (var (_, _, id) in ThemeKeys.VitalsPresetKeys)
             _originalVitals[id] = (service.Presets?.GetForeground(id) ?? stock.GetForeground(id),
-                                   service.Presets?.GetBackground(id) ?? stock.GetBackground(id));
+                                   service.Presets?.GetVitalsTrack(id) ?? "");
 
         IsEditingBuiltIn = _original.IsBuiltIn;
         ThemeName        = _original.IsBuiltIn ? $"My {_original.Name}" : _original.Name;
@@ -213,7 +213,7 @@ public sealed class ThemeEditorViewModel : ReactiveObject
             foreach (var (id, raw) in _originalEcho)
                 presets.Preview(id, raw);
             foreach (var (id, (fill, track)) in _originalVitals)
-                presets.Preview(id, fill, track);
+                presets.PreviewVitals(id, fill, track);
         }
     }
 

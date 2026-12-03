@@ -1449,6 +1449,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         Display.Apply();  // push values into Application.Resources
         Mapper.AttachDisplay(Display, _displayPath);
         UpgradeVitalsPresets();
+        MoveVitalsTracks();
         UpgradeRoundtimePreset();
 
         // The map's colours are the automapper.* presets (public #406). Until
@@ -4109,6 +4110,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             Settings.StockPresetUpgrade.OldVitals,
             Settings.StockPresetUpgrade.CurrentStock);
         Display.VitalsPresetsUpgraded = true;
+        try { Display.Save(_displayPath); } catch { /* retried next launch */ }
+    }
+
+    /// <summary>A vitals preset's background was the bar's track; it now colours
+    /// the bar's label and the track has its own preset (public #461). Saved
+    /// backgrounds move to <c>&lt;bar&gt;.track</c>, once, so no bar changes.</summary>
+    private void MoveVitalsTracks()
+    {
+        if (Display.VitalsTracksMoved) return;
+        var profileDirs = new List<string>();
+        foreach (var profile in Profiles.Profiles)
+        {
+            try { profileDirs.Add(GetProfileConfigDir(profile)); } catch { /* unreadable profile: skip */ }
+        }
+        Settings.StockPresetUpgrade.MoveVitalsTracks(
+            Settings.StockPresetUpgrade.ConfigDirs(_configDir, profileDirs));
+        Display.VitalsTracksMoved = true;
         try { Display.Save(_displayPath); } catch { /* retried next launch */ }
     }
 

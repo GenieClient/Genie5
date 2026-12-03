@@ -248,7 +248,11 @@ public class UiPresetsHeadlessTests : IDisposable
         Assert.Equal("",        SavedPreset(config, UiPresets.Menu).BackgroundColor);
         Assert.Equal("Default", SavedPreset(config, UiPresets.TextBox).ForegroundColor);
         Assert.Equal("Yellow",  SavedPreset(config, UiPresets.Status).ForegroundColor);
-        Assert.Equal("#400000", SavedPreset(config, "health").BackgroundColor);
+        // Not a ui.* preset, so its colours are kept; the same startup moves a
+        // vitals background (the bar's track until #461) to the track preset.
+        Assert.Equal("Maroon",  SavedPreset(config, "health").ForegroundColor);
+        Assert.Equal("",        SavedPreset(config, "health").BackgroundColor);
+        Assert.Equal("#400000", SavedPreset(config, "health.track").ForegroundColor);
 
         // Once only: the same grey set on purpose afterwards is kept.
         WritePresets(config, (UiPresets.Menu, "Black", "#EEEEEE"));
