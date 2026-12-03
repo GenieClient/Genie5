@@ -514,6 +514,18 @@ public sealed partial class DrXmlParser : IDisposable
             else
                 _log.LogDebug("health summary names the tail but no known phrase matched: {Line}", line);
         }
+
+        // The dialog shows ONE reading per body part, so a fresh wound on a
+        // scarred part (or an inside wound behind an outside one) is only ever
+        // spelled out here (public #458). Published beside the dialog readings,
+        // never in place of them. A line that carries no known wording and is
+        // not the all-clear publishes nothing rather than an empty chart.
+        var detail = Health.HealthWoundText.ReadAll(line);
+        foreach (var region in named)
+            if (!detail.ContainsKey(region))
+                _log.LogDebug("health summary names {Region} but no known phrase matched: {Line}", region, line);
+        if (allClear || detail.Count > 0)
+            _events.OnNext(new HealthSummaryEvent(detail));
         return true;
     }
 

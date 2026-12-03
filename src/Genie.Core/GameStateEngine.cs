@@ -159,6 +159,10 @@ public sealed partial class GameStateEngine : IDisposable
                 _state.Injuries[inj.Area] = new InjuryReading(inj.Kind, inj.Severity);
                 break;
 
+            case HealthSummaryEvent summary:
+                ApplyHealthSummary(summary);
+                break;
+
             // ── Held items ────────────────────────────────────────────────
             case HeldItemEvent held:
                 if (held.Hand == Hand.Left)
@@ -453,6 +457,50 @@ public sealed partial class GameStateEngine : IDisposable
             _state.PatientHealth[chart.Patient] = chart;
             Emit?.Invoke(new PatientHealthEvent(chart));
         }
+    }
+
+    /// <summary>
+    /// Turn the `health` summary into the player's own chart (public #458), so
+    /// everything that reads a perceive reading — the Healing window's figures,
+    /// the Injuries panel's wound-and-scar detail — fills from a plain `health`.
+    ///
+    /// <para>The summary's wording covers a RANGE of perceive rungs. Where the
+    /// chart already on file has a rung inside that range for the same wound,
+    /// that exact rung is kept: a `health` after a `perceive health self` must
+    /// not blur what the perceive measured. Otherwise the range's lowest rung
+    /// stands in and the chart is marked as an estimate.</para>
+    /// </summary>
+    private void ApplyHealthSummary(HealthSummaryEvent summary)
+    {
+        _state.PatientHealth.TryGetValue(Health.PatientHealth.SelfPatient, out var previous);
+
+        var regions = new Dictionary<string, Health.RegionInjuries>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, axes) in summary.Regions)
+        {
+            Health.RegionInjuries? known = null;
+            previous?.Regions.TryGetValue(id, out known);
+
+            var rungs = new Dictionary<Health.InjuryAxis, Health.WoundSeverity>();
+            foreach (var (axis, severity) in axes)
+            {
+                var (low, high) = Health.HealthWoundText.RungRange(severity);
+                if (low <= 0) continue;
+                var had = known is null ? 0 : (int)known[axis];
+                rungs[axis] = (Health.WoundSeverity)(had >= low && had <= high ? had : low);
+            }
+            if (rungs.Count > 0)
+                regions[id] = new Health.RegionInjuries { Region = id, Axes = rungs };
+        }
+
+        var chart = new Health.PatientHealth
+        {
+            Patient    = Health.PatientHealth.SelfPatient,
+            Regions    = regions,
+            CapturedAt = _utcNow(),
+            IsEstimate = true,
+        };
+        _state.PatientHealth[chart.Patient] = chart;
+        Emit?.Invoke(new PatientHealthEvent(chart));
     }
 
     private void ApplyText(TextEvent te)

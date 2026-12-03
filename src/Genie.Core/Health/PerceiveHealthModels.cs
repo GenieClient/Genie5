@@ -149,6 +149,16 @@ public sealed class PatientHealth
     /// <summary>When the block completed.</summary>
     public DateTimeOffset CapturedAt { get; init; }
 
+    /// <summary>
+    /// True when this reading was built from the `health` verb's summary line
+    /// rather than a perceive / touch block (public #458). The summary names
+    /// every wound and scar, but in eight wordings where perceive has thirteen
+    /// rungs, so each severity here is the LOWEST rung its wording can mean
+    /// (see <see cref="HealthWoundText.RungRange"/>). It also says nothing
+    /// about vitality, poison or disease.
+    /// </summary>
+    public bool IsEstimate { get; init; }
+
     /// <summary>Regions carrying a fresh wound, worst first — the order an
     /// empath heals in.</summary>
     public IReadOnlyList<RegionInjuries> FreshWorstFirst =>

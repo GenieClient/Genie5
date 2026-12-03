@@ -891,6 +891,11 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <!-- The dialog shows one reading per part; the rest comes from the
+               player's last health check, so say how old that is (#458). -->
+          <TextBlock Text="{Binding ViewModel.ReadingNote}" Foreground="{DynamicResource Theme.TextMuted}"
+                     FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0"
+                     IsVisible="{Binding ViewModel.ReadingNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
         </StackPanel>
       </ScrollViewer>
     </DataTemplate>
