@@ -1280,15 +1280,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // already "1" when outside observers (App, harness) see Connected.
         // Since the per-connect seed became "0" (public #294), a relay
         // subscriber reading $connected on the Connected event depends on it.
-        _connectedVarSub = connection.StateStream.Subscribe(e =>
-        {
-            var value = e.Kind == ConnectionEventKind.Connected ? "1" : "0";
-            if (Scripts.Globals.TryGetValue("connected", out var current) && current == value)
-                return;   // no change — don't churn the var or spam plugins
-            Scripts.OnConnectionState(value == "1");   // scripts pace their sends on a live link only
-            Scripts.Globals["connected"] = value;
-            Plugins.DispatchVariableChanged("connected", value);
-        });
+        _connectedVarSub = connection.StateStream.Subscribe(TrackConnection);
 
         // ── Per-character profile directory ────────────────────────────────────
         // Switch ConfigProfileDir to Profiles/{Char}-{Acct}/ so each character
@@ -1765,6 +1757,28 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 Triggers.ProcessLine(transformed);              // global user-defined triggers
         }
         finally { _parseDepth--; }
+    }
+
+    /// <summary>Follow the live link for scripts: <c>$connected</c>, the pacing of
+    /// their sends, and the line Genie 4 gave them when a connection ended:
+    /// <c>[HH:mm] Connection closed.</c>, or <c>[HH:mm] Connection lost. (reason)</c>
+    /// for a broken link (Genie 4 Core/Connection.cs). Scripts written for Genie 4
+    /// wait for it after <c>quit</c>. The window has its own "disconnected" line,
+    /// so this one goes to scripts and triggers only.</summary>
+    internal void TrackConnection(ConnectionEvent e)
+    {
+        var value = e.Kind == ConnectionEventKind.Connected ? "1" : "0";
+        Scripts.Globals.TryGetValue("connected", out var current);
+        if (current == value) return;   // no change — don't churn the var or spam plugins
+        Scripts.OnConnectionState(value == "1");   // scripts pace their sends on a live link only
+        Scripts.Globals["connected"] = value;
+        Plugins.DispatchVariableChanged("connected", value);
+        if (current != "1") return;     // was not up: nothing has ended
+        var stamp = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var line  = e.Kind == ConnectionEventKind.Error
+            ? $"[{stamp}] Connection lost. ({(string.IsNullOrWhiteSpace(e.Message) ? "Unknown" : e.Message.Trim())})"
+            : $"[{stamp}] Connection closed.";
+        RunOnLoop(() => InjectParsedLine(line));
     }
 
     private void OnConnectReady(DrXmlParser? lichAttachParser = null)
