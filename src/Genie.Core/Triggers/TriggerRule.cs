@@ -64,7 +64,7 @@ public sealed class TriggerRule
     public Match? SafeMatch(string line)
     {
         if (_safe && _hint is not null && !line.Contains(_hint, _cmp)) return null;
-        try { var m = Regex.Match(line); return m.Success ? m : null; }
+        try { var m = RegexSafety.Match(Regex, line); return m.Success ? m : null; }
         catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Triggers); return null; }
     }
 
@@ -80,7 +80,7 @@ public sealed class TriggerRule
         try
         {
             List<Match>? matches = null;
-            foreach (Match m in Regex.Matches(line))
+            foreach (Match m in RegexSafety.Matches(Regex, line))
                 if (m.Success && m.Length > 0) (matches ??= new()).Add(m);
             return (IReadOnlyList<Match>?)matches ?? Array.Empty<Match>();
         }

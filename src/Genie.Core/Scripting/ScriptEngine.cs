@@ -1584,7 +1584,7 @@ public sealed class ScriptEngine
                     else
                     {
                         Match m;
-                        try { m = rx.Match(line); }
+                        try { m = Diagnostics.RegexSafety.Match(rx, line); }
                         catch (RegexMatchTimeoutException)
                         {
                             Diagnostics.RegexSafety.ReportTimeout(Diagnostics.PipelineStage.Scripts);
@@ -4067,7 +4067,7 @@ public sealed class ScriptEngine
         var rx = GetCompiledRegex(pattern);
         if (rx is null) return false;
         Match m;
-        try { m = rx.Match(line); }
+        try { m = Diagnostics.RegexSafety.Match(rx, line); }
         catch (RegexMatchTimeoutException)
         {
             Diagnostics.RegexSafety.ReportTimeout(Diagnostics.PipelineStage.Scripts);

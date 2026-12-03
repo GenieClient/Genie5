@@ -61,7 +61,7 @@ internal sealed class JsHostApi
         var rx = _runtime.GetRegex(pattern ?? "");
         Match? captured = null;
         var line = _inst.WaitForLine(
-            l => { var m = rx.Match(l); if (m.Success) { captured = m; return true; } return false; },
+            l => { var m = Diagnostics.RegexSafety.Match(rx, l); if (m.Success) { captured = m; return true; } return false; },
             ToTimeout(timeoutSeconds));
 
         if (line is null || captured is null) return Array.Empty<string>();
@@ -108,7 +108,7 @@ internal sealed class JsHostApi
         var line = _inst.WaitForLine(l =>
         {
             for (int i = 0; i < rxs.Length; i++)
-                if (rxs[i].IsMatch(l)) { hit = patterns[i]; return true; }
+                if (Diagnostics.RegexSafety.IsMatch(rxs[i], l)) { hit = patterns[i]; return true; }
             return false;
         }, ToTimeout(timeoutSeconds));
 

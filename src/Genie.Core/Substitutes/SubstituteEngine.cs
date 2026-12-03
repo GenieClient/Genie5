@@ -66,7 +66,7 @@ public sealed class SubstituteRule
             ? expandVariables(Replacement)
             : Replacement;
 
-        try { return _regex.Replace(line, replacement); }
+        try { return RegexSafety.Replace(_regex, line, replacement); }
         catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Substitutes); return line; }
     }
 

@@ -43,6 +43,69 @@ public static class RegexSafety
         => safe ? new Regex(pattern, opts, MatchTimeout)
                 : new Regex(pattern, opts);
 
+    // ── first-match retry ────────────────────────────────────────────────────
+    //
+    // A RegexOptions.Compiled regex is turned into machine code on its FIRST
+    // match, and that time counts against the match-timeout. The work is ~2 ms on
+    // an idle machine, but on a busy one (login, a loaded CI runner) the thread can
+    // be held off for longer than the whole 100 ms budget — and the timeout then
+    // fires on a pattern that is perfectly well behaved. The rule engines treat a
+    // timeout as "no match", so the rule silently missed its first firing.
+    //
+    // So the first timeout a given Regex instance ever raises earns ONE retry: the
+    // compile is paid for by then, and the retry measures matching alone. A
+    // genuinely catastrophic pattern times out again and the exception reaches the
+    // caller as before — at a one-time cost of one extra budget per regex.
+    //
+    // Keyed weakly on the instance and only touched when a timeout is thrown, so
+    // the hot path pays nothing.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Regex, object> s_retried = new();
+    private static readonly object s_marker = new();
+
+    /// <summary>True the first time it is asked about <paramref name="rx"/>, false
+    /// ever after: whether a timeout from this regex still has its one retry.</summary>
+    internal static bool ClaimFirstTimeoutRetry(Regex rx) => s_retried.TryAdd(rx, s_marker);
+
+    /// <summary><see cref="Regex.IsMatch(string)"/> with the first-match retry.
+    /// Still throws <see cref="RegexMatchTimeoutException"/> when the retry times
+    /// out too, or on any later timeout.</summary>
+    public static bool IsMatch(Regex rx, string input)
+    {
+        try { return rx.IsMatch(input); }
+        catch (RegexMatchTimeoutException) when (ClaimFirstTimeoutRetry(rx)) { return rx.IsMatch(input); }
+    }
+
+    /// <summary><see cref="Regex.Match(string)"/> with the first-match retry.</summary>
+    public static Match Match(Regex rx, string input)
+    {
+        try { return rx.Match(input); }
+        catch (RegexMatchTimeoutException) when (ClaimFirstTimeoutRetry(rx)) { return rx.Match(input); }
+    }
+
+    /// <summary><see cref="Regex.Replace(string,string)"/> with the first-match retry.</summary>
+    public static string Replace(Regex rx, string input, string replacement)
+    {
+        try { return rx.Replace(input, replacement); }
+        catch (RegexMatchTimeoutException) when (ClaimFirstTimeoutRetry(rx)) { return rx.Replace(input, replacement); }
+    }
+
+    /// <summary>Every match on the line, with the first-match retry. The matches
+    /// are found HERE (a <see cref="MatchCollection"/> is otherwise lazy and
+    /// would throw from the caller's loop instead), so enumerating the result
+    /// never times out.</summary>
+    public static MatchCollection Matches(Regex rx, string input)
+    {
+        try { return Run(rx, input); }
+        catch (RegexMatchTimeoutException) when (ClaimFirstTimeoutRetry(rx)) { return Run(rx, input); }
+
+        static MatchCollection Run(Regex rx, string input)
+        {
+            var all = rx.Matches(input);
+            _ = all.Count;      // forces every match now
+            return all;
+        }
+    }
+
     /// <summary>Report a caught regex timeout for <paramref name="stage"/>.</summary>
     public static void ReportTimeout(PipelineStage stage) => TimeoutSink?.Invoke(stage);
 
