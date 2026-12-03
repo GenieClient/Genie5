@@ -37,6 +37,8 @@ public static class RestedExpGauge
         @"Rested EXP Stored:\s*(.+?)\s+Usable This Cycle:\s*(.+?)\s+Cycle Refreshes:\s*(.+)$",
         RegexOptions.Compiled);
     private static readonly Regex HmRe = new(@"^(\d+):(\d{1,2})$", RegexOptions.Compiled);
+    private static readonly Regex MinutesRe = new(@"^(\d+)\s+minutes?$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>Parse the component body (tags tolerated).</summary>
     public static bool TryParse(string? content, out RestedExpReading reading)
@@ -52,11 +54,20 @@ public static class RestedExpGauge
         return true;
     }
 
-    /// <summary>"5:03 hours" / "6 hours" / "1:39 hour" / "none" / "less than a
-    /// minute" → a duration. Anything unrecognised counts as zero.</summary>
+    /// <summary>"5:03 hours" / "6 hours" / "1:39 hour" / "59 minutes" /
+    /// "1 minute" / "none" / "less than a minute" → a duration. Anything
+    /// unrecognised counts as zero.</summary>
     public static TimeSpan ParseDuration(string? text)
     {
         var v = (text ?? "").Trim();
+
+        // Under an hour the game counts in minutes ("59 minutes", "1 minute").
+        // Read as zero, the whole last hour of a bank showed an empty gauge.
+        var min = MinutesRe.Match(v);
+        if (min.Success &&
+            int.TryParse(min.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes))
+            return TimeSpan.FromMinutes(minutes);
+
         if (v.EndsWith(" hours", StringComparison.OrdinalIgnoreCase)) v = v[..^6].TrimEnd();
         else if (v.EndsWith(" hour", StringComparison.OrdinalIgnoreCase)) v = v[..^5].TrimEnd();
 
