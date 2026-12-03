@@ -221,6 +221,154 @@ public class MapperMultiDescriptionMatchTests
         Assert.Equal(52, engine.CurrentNode?.Id);
     }
 
+    // ── description twins are "one of these", never a miss ───────────────────
+
+    [Theory]
+    [InlineData("east", "west", "north")]   // an exit the map does not have: both twins still overlap
+    [InlineData("up")]                      // nothing overlaps at all
+    public void DescriptionTwins_WhoseLiveExitsDifferFromTheMap_AreAmbiguous_NotAMiss(params string[] liveExits)
+    {
+        // Both rooms store the live text, so the room IS one of them; a door or
+        // a tide changed its exits. A miss here starts a zone hunt.
+        var zone = Zone(
+            Room(50, new[] { Night47, Day47 }, Direction.East, Direction.West),
+            Room(51, new[] { Night47, Day47 }, Direction.East, Direction.West));
+
+        var (engine, ambiguous, misses) = Resolve(zone, Day47, liveExits);
+
+        Assert.Null(engine.CurrentNode);
+        Assert.Equal(new[] { 50, 51 }, Assert.Single(ambiguous).OrderBy(i => i));
+        Assert.Equal(0, misses);
+    }
+
+    /// <summary>Record mode, standing in a distinct room with an unlinked east exit.</summary>
+    private static (AutoMapperEngine engine, FakeGameState state, MapZone zone) RecordingAtTheGate(params MapNode[] road)
+    {
+        var gate = new MapNode { Id = 10, Title = "Himineldar Shel, Gate", Descriptions = new List<string> { "A gate." } };
+        gate.Exits.Add(new MapExit { Direction = Direction.East, MoveCommand = "east" });
+        var zone = Zone(road.Prepend(gate).ToArray());
+        var state = new FakeGameState { RoomTitle = gate.Title, RoomDescription = "A gate.", Exits = new[] { "east" } };
+        var engine = new AutoMapperEngine(new MapZone { Name = "placeholder" }) { IsEnabled = true };
+        engine.Attach(state);
+        engine.LoadZone(zone);
+        Assert.Equal(10, engine.CurrentNode?.Id);
+        return (engine, state, zone);
+    }
+
+    [Fact]
+    public void RecordMode_DescriptionTwinsWithChangedExits_DoNotBecomeANewNode()
+    {
+        var (engine, state, zone) = RecordingAtTheGate(
+            Room(50, new[] { Day47 }, Direction.North, Direction.South),
+            Room(51, new[] { Day47 }, Direction.North, Direction.South));
+
+        engine.OnCommandSent("east");
+        state.RoomTitle = Road;
+        state.RoomDescription = Day47;
+        state.Exits = new[] { "north", "south", "up" };
+        state.Fire();
+
+        Assert.Null(engine.CurrentNode);
+        Assert.Equal(3, zone.Nodes.Count);
+    }
+
+    [Fact]
+    public void RecordMode_WithNoLiveText_DoesNotRecordOverRoomsThatShareAnExit()
+    {
+        // Brief mode: no description arrives, and two drawn rooms each share an
+        // exit with the live one. It may be either with its exits changed.
+        var (engine, state, zone) = RecordingAtTheGate(
+            Room(22, new[] { Night22 }, Direction.SouthEast, Direction.NorthWest),
+            Room(30, new[] { Night22 }, Direction.North, Direction.South));
+
+        engine.OnCommandSent("east");
+        state.RoomTitle = Road;
+        state.RoomDescription = "";
+        state.Exits = new[] { "north", "northwest" };
+        state.Fire();
+
+        Assert.Null(engine.CurrentNode);
+        Assert.Equal(3, zone.Nodes.Count);
+    }
+
+    [Fact]
+    public void RecordMode_WithTextNoDrawnRoomStores_StillRecordsTheNewRoom()
+    {
+        // The ordinary case on a road of same-named rooms: the text is new, so
+        // the room is new, however many neighbours share one of its exits.
+        var (engine, state, zone) = RecordingAtTheGate(
+            Room(22, new[] { Night22 }, Direction.SouthEast, Direction.NorthWest),
+            Room(30, new[] { Night22 }, Direction.North, Direction.South));
+
+        engine.OnCommandSent("east");
+        state.RoomTitle = Road;
+        state.RoomDescription = "Text the map has never seen.";
+        state.Exits = new[] { "north", "northwest" };
+        state.Fire();
+
+        Assert.Equal(4, zone.Nodes.Count);
+        Assert.NotNull(engine.CurrentNode);
+        Assert.DoesNotContain(engine.CurrentNode!.Id, new[] { 10, 22, 30 });
+    }
+
+    // ── a re-read of the same room keeps the placement ──────────────────────
+
+    /// <summary>Walk 49 → 50 by the arc, so 50 (a twin of 51) is placed by the graph.</summary>
+    private static (AutoMapperEngine engine, FakeGameState state) StandingOnTwin50()
+    {
+        var r49 = Room(49, new[] { Day22 }, Direction.East);
+        var r50 = Room(50, new[] { Night47, Day47 }, Direction.East, Direction.West);
+        var r51 = Room(51, new[] { Night47, Day47 }, Direction.East, Direction.West);
+        r49.GetExit(Direction.East)!.DestinationId = 50;
+        var state = new FakeGameState { RoomTitle = Road, RoomDescription = Day22, Exits = new[] { "east" } };
+        var engine = new AutoMapperEngine(new MapZone { Name = "placeholder" });
+        engine.Attach(state);
+        engine.LoadZone(Zone(r49, r50, r51));
+        engine.OnCommandSent("east");
+        state.RoomDescription = Day47;
+        state.Exits = new[] { "east", "west" };
+        state.Fire();
+        Assert.Equal(50, engine.CurrentNode?.Id);
+        return (engine, state);
+    }
+
+    [Fact]
+    public void Recalculate_OnATwinPlacedByWalking_KeepsThePlacement()
+    {
+        var (engine, _) = StandingOnTwin50();
+        var ambiguous = 0;
+        engine.RoomAmbiguousInZone += (_, _) => ambiguous++;
+
+        engine.Recalculate();
+
+        Assert.Equal(50, engine.CurrentNode?.Id);
+        Assert.Equal(0, ambiguous);
+    }
+
+    [Fact]
+    public void ADayNightTextChange_OnATwin_KeepsThePlacement()
+    {
+        var (engine, state) = StandingOnTwin50();
+
+        state.RoomDescription = Night47;
+        state.Fire();
+
+        Assert.Equal(50, engine.CurrentNode?.Id);
+    }
+
+    [Fact]
+    public void ANewServerRoom_OnATwin_DoesNotKeepThePlacement()
+    {
+        // The game says the character is somewhere else now, although no move
+        // was sent (dragged, following): the old placement proves nothing.
+        var (engine, state) = StandingOnTwin50();
+
+        state.ServerRoomId = "70051";
+        state.Fire();
+
+        Assert.Null(engine.CurrentNode);
+    }
+
     [Fact]
     public void AKnownPreviousRoom_StillResolvesTwinsByTheArcWalked()
     {

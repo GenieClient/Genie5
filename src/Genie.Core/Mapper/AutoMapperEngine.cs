@@ -75,6 +75,11 @@ public sealed class AutoMapperEngine
     private string _staleTrackSrvid = string.Empty;
     private bool   _serverIdStale;
 
+    // The server room id the game was reporting when CurrentNode was last
+    // placed by the resolver. A re-resolve that finds the placed node among
+    // several equal candidates keeps it only while this has not moved on.
+    private string _placedServerRoomId = string.Empty;
+
     // Deferred-record context: the last unmatched room record mode DECLINED to
     // create because the arrival carried no walk evidence (the teleport gate in
     // OnRoomChanged). Consumed by RecordDeferredRoom() when the host's
@@ -457,6 +462,7 @@ public sealed class AutoMapperEngine
 
         _deferredTitle = string.Empty;
         CurrentNode = node;
+        _placedServerRoomId = _state?.ServerRoomId ?? string.Empty;
         Diagnostics?.Invoke(
             $"[mapper]   -> (deferred) => #{node.Id} via new-node " +
             "(host confirmed: no other zone claims this room)");
@@ -1081,6 +1087,7 @@ public sealed class AutoMapperEngine
                 .Where(d => d != Direction.None)
                 .ToHashSet();
             bool exitsKnown = liveDirs.Count > 0;
+            List<MapNode>? descTwins = null;
 
             // (e) Description tiebreaker: the one same-title room that stores
             //     the live text among ANY of its descriptions (public #407 —
@@ -1104,6 +1111,15 @@ public sealed class AutoMapperEngine
                         node = narrowed[0];
                         tier = "e:desc+exits";
                     }
+                    else
+                    {
+                        // Several rooms store this very text. The live room is
+                        // one of them whatever its exits look like right now
+                        // (a closed door, a tide), so from here on the answer
+                        // is one of these or "ambiguous" — never a miss, which
+                        // would start a zone hunt or record a duplicate node.
+                        descTwins = narrowed.Count > 1 ? narrowed : byDesc;
+                    }
                 }
             }
 
@@ -1119,10 +1135,14 @@ public sealed class AutoMapperEngine
             //     47 east/northwest resolved to room 22 southeast/northwest).
             if (node is null)
             {
-                var exact = sameTitle.Where(c => CompassDirs(c).SetEquals(liveDirs)).ToList();
+                // When the description already narrowed the room to a set of
+                // twins, only those are candidates: a room with the right exits
+                // and the wrong text is not a better answer than they are.
+                var fuzzy = descTwins ?? sameTitle;
+                var exact = fuzzy.Where(c => CompassDirs(c).SetEquals(liveDirs)).ToList();
                 var pool  = exact.Count > 0 ? exact
-                          : exitsKnown      ? sameTitle.Where(c => CompassDirs(c).Overlaps(liveDirs)).ToList()
-                          : sameTitle;
+                          : exitsKnown      ? fuzzy.Where(c => CompassDirs(c).Overlaps(liveDirs)).ToList()
+                          : fuzzy;
 
                 if (pool.Count > 1)
                 {
@@ -1142,15 +1162,41 @@ public sealed class AutoMapperEngine
                     // this map, we just cannot say which one it is.
                     ambiguous = pool;
                 }
-                else if (pool.Count > 1)
+                else if (pool.Count > 1 && descTwins is null)
                 {
-                    // Several partial overlaps and no exact one: nothing here
-                    // is a real match. Treated as a miss (below), not a guess.
-                    ambiguous = null;
-                    Diagnostics?.Invoke(
-                        $"[mapper]   {pool.Count} same-title rooms share an exit but none has this exit set " +
-                        $"({string.Join(", ", pool.Take(8).Select(c => "#" + c.Id))}); not guessing");
+                    // Several partial overlaps and no exact one. In lookup mode
+                    // nothing here is a real match: a miss (below), not a guess.
+                    //
+                    // Record mode would turn that miss into a NEW node, which is
+                    // right only when the text can tell the live room from the
+                    // rooms already drawn. It cannot when there is no live text
+                    // (brief mode) or a candidate has none stored: the room may
+                    // be one of those with its exits changed, and a second node
+                    // for it is a duplicate. Left unknown instead; "Allow
+                    // Duplicate" still records it when it really is new.
+                    var undecided = IsEnabled
+                        ? pool.Where(c => string.IsNullOrEmpty(description) ||
+                                          !c.Descriptions.Any(d => !string.IsNullOrEmpty(d))).ToList()
+                        : new List<MapNode>();
+                    if (undecided.Count > 0)
+                    {
+                        ambiguous = undecided;
+                        Diagnostics?.Invoke(
+                            $"[mapper]   {undecided.Count} same-title room(s) share an exit and no text tells them " +
+                            "from this room; not recording a new one (turn on Allow Duplicate to force it)");
+                    }
+                    else
+                    {
+                        ambiguous = null;
+                        Diagnostics?.Invoke(
+                            $"[mapper]   {pool.Count} same-title rooms share an exit but none has this exit set " +
+                            $"({string.Join(", ", pool.Take(8).Select(c => "#" + c.Id))}); not guessing");
+                    }
                 }
+
+                // Description twins that the exits could not narrow to one.
+                if (node is null && descTwins is not null)
+                    ambiguous = pool.Count > 1 ? pool : descTwins;
             }
         }
 
@@ -1159,6 +1205,23 @@ public sealed class AutoMapperEngine
         // wrong room is worse than none — #goto routes from it and scripts act
         // on $roomid (#407: automapper took the ice skates off mid-road). No
         // zone lookup and no new node either: the room is not missing.
+        //
+        // One exception, "stay put": the character has not moved (no move was
+        // pending and the game reports the same server room as when the node
+        // was placed) and the node it stands on is one of the candidates. The
+        // room block was only re-read — Recalculate, a day/night text change,
+        // a door opening — and the earlier placement, usually made by walking
+        // the graph, knows more than this from-scratch match does.
+        if (node is null && ambiguous is not null && prevNode is not null &&
+            usedDir == Direction.None && usedVerbDir == Direction.None &&
+            string.IsNullOrEmpty(usedMoveCommand) &&
+            string.Equals(_state?.ServerRoomId ?? string.Empty, _placedServerRoomId, StringComparison.Ordinal) &&
+            ambiguous.Any(c => c.Id == prevNode.Id))
+        {
+            node = prevNode;
+            tier = "stay-put";
+        }
+
         if (node is null && ambiguous is not null)
         {
             var ids = ambiguous.Select(c => c.Id).ToList();
@@ -1196,7 +1259,7 @@ public sealed class AutoMapperEngine
                 // later match (the Crossing's two "The Strand, Sandy Path" rooms swapped ids), and
                 // a stale id belongs to the PREVIOUS room.
                 if (!string.IsNullOrEmpty(serverRoomId) && string.IsNullOrEmpty(node.ServerRoomId) &&
-                    tier is not ("e:desc-only" or "e:desc+exits" or "f:title+exit-overlap") && !_serverIdStale)
+                    tier is not ("e:desc-only" or "e:desc+exits" or "f:title+exit-overlap" or "stay-put") && !_serverIdStale)
                 {
                     node.ServerRoomId = serverRoomId;
                     if (_serverRoomIndex.TryAdd(serverRoomId, node.Id))
@@ -1413,6 +1476,7 @@ public sealed class AutoMapperEngine
             (prevNode is not null && prevNode.Id == node.Id ? "  [NO CHANGE]" : ""));
 
         CurrentNode = node;
+        _placedServerRoomId = _state?.ServerRoomId ?? string.Empty;
         CurrentNodeChanged?.Invoke();
         if (zoneChanged) MarkChanged();
     }
