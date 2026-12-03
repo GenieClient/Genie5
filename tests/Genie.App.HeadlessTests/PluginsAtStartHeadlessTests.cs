@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Genie.App.Highlighting;
 using Genie.App.ViewModels;
 using Genie.Core;
 using Genie.Core.Aliases;
@@ -65,6 +66,11 @@ public class PluginsAtStartHeadlessTests : IDisposable
 {
     private readonly string _dir;
 
+    // A connect sets these two statics from the settings it loaded. Each test
+    // puts them back, so a setting read here cannot reach a later test class.
+    private readonly bool _linksEnabled = DefaultHighlights.LinksEnabled;
+    private readonly bool _monsterBoldEnabled = DefaultHighlights.MonsterBoldEnabled;
+
     public PluginsAtStartHeadlessTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "genie_pluginsatstart_" + Guid.NewGuid().ToString("N"));
@@ -73,6 +79,8 @@ public class PluginsAtStartHeadlessTests : IDisposable
 
     public void Dispose()
     {
+        DefaultHighlights.LinksEnabled = _linksEnabled;
+        DefaultHighlights.MonsterBoldEnabled = _monsterBoldEnabled;
         try { Directory.Delete(_dir, true); } catch { }
     }
 
