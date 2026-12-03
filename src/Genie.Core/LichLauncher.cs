@@ -164,8 +164,8 @@ public static partial class LichLauncher
         //     and, for --temp, a debug-log tailer watching a directory nothing writes.
         if (LichArgs.TryFindIgnoredDirFlag(argv, out var ignored, out var fix))
             return new(LichLaunchOutcome.Failed,
-                $"[lich] Lich ignores '{ignored}' — use {fix} instead (the '=' is required, " +
-                $"and Lich's --help lists some path flags it doesn't implement). Fix #config lichargs.");
+                $"[lich] Lich ignores '{ignored}' — use {fix} instead (the '=' is required: " +
+                $"Lich does not read a space-separated path). Fix #config lichargs.");
 
         // 3. Launch ruby <lichPath> <arguments> and keep the PID + start time for
         //    ownership / debug-log tailing. Progress is best-effort and must NEVER

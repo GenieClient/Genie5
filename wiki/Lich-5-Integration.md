@@ -2,7 +2,7 @@
 
 [Lich 5](https://github.com/elanthia-online/lich-5) is a Ruby proxy engine for Simutronics games. It runs *on top of* a front-end client like Genie — it is not a competing client. Genie 5 is designed to work cleanly behind Lich, so your Lich scripts and Genie's own features coexist.
 
-> Genie 5 and Lich 5 are both **GPL-3.0**, deliberately aligning Genie with the broader DragonRealms tooling ecosystem.
+> Genie 5 is licensed under **GPL-3.0**; Lich 5 is licensed under the **BSD 3-Clause** license. They are separate programs that talk over a local socket.
 
 ## Connection modes with Lich
 
@@ -10,11 +10,15 @@
 
 Lich authenticates and connects to DragonRealms, then exposes a local game stream that Genie connects to.
 
-1. **Start Lich 5** the way you normally do, so it logs in and listens locally (its default is `127.0.0.1:8000`).
+1. **Start Lich 5 headless** so it logs in and waits for a front end on a local port, for example
+   `ruby lich.rbw --login YourCharacter --dragonrealms --genie --headless 8000`
+   (any free port works; `--headless auto` lets the OS pick one and Lich prints it). `--headless` needs Lich 5.17.0 or newer. A normal Lich login without `--headless` starts its own front end on a random port, so Genie has nothing to attach to. Or let Genie start Lich for you (see auto-launch below).
 2. In Genie, **File → Connect…** and set **Mode** to **Lich proxy (local)**.
-3. Point it at Lich's host/port (`127.0.0.1:8000` by default), pick the **Instance** Lich is logged into, and connect. The instance is what scripts read as `$game`; once connected, the server's own identity tag corrects `$game` automatically if the pick was wrong.
+3. Point it at the host and port you gave `--headless` (`127.0.0.1` and the port above; Genie's Connect dialog starts at port 8000, which is Genie's default, not Lich's), pick the **Instance** Lich is logged into, and connect. The instance is what scripts read as `$game`; once connected, the server's own identity tag corrects `$game` automatically if the pick was wrong.
 
-Genie receives a clean DragonRealms stream and renders it normally. Your **Lich Ruby scripts keep running** underneath — Genie simply sees their output as ordinary game text. You get Lich's automation plus Genie's UI, mapper, highlights, and `.cmd` scripts at the same time.
+Lich commands use the `,` prefix under Genie (for example `,repository` or `,go2`); `;` also works.
+
+Genie receives the DragonRealms stream through Lich and renders it normally. Your **Lich scripts keep running** underneath, and their output shows up as game text. You get Lich's automation plus Genie's UI, mapper, highlights, and `.cmd` scripts at the same time. Lich makes a few small Genie-specific changes to the stream: the room number is removed from the Room window title, script output sent to `familiar`, `thoughts` or `combat` goes to those windows (`speech` lands in the main window with a `[speech]` prefix), and Lich's exp-gain display is off by default.
 
 ### 2. Direct login (no Lich in the stream)
 
@@ -27,7 +31,7 @@ Genie 5 is built so all three of DragonRealms' scripting worlds coexist:
 | Ecosystem | Language | How Genie sees it |
 | --- | --- | --- |
 | **Native scripts** | Genie `.cmd` (Wizard dialect) | Run directly by Genie's [script engine](Scripting). |
-| **Lich scripts** | Ruby (`.rb`) | Run by Lich behind the proxy; transparent to Genie. |
+| **Lich scripts** | Ruby (`.lic`, also `.rb`) | Run by Lich behind the proxy; Genie sees their output as game text. |
 | **Plugins** | .NET DLLs | Loaded by Genie's [plugin host](Plugins). |
 
 You can mix them: a Lich script can be doing one thing while a Genie `.cmd` script and a highlight rule do others.
@@ -53,14 +57,14 @@ You can mix them: a Lich script can be doing one thing while a Genie `.cmd` scri
 
   Backslashes are literal (so Windows paths like `--temp=C:\lich\temp` work as-is); there is no escape character. A quote you never close aborts the connect with `[lich] unterminated " quote in the Lich arguments…` rather than starting Lich with a mangled argument list.
 
-  **Lich's path flags require the `=` form.** `lich.rbw` matches `--temp=PATH`, `--home=PATH`, `--scripts=PATH`, `--data=PATH` and friends; it does *not* read a space-separated value, and it silently ignores anything it doesn't match. Note that `lich --help` currently advertises `--temp-dir=`, `--script-dir=` and `--data-dir=`, none of which are implemented — use `--temp=`, `--scripts=` and `--data=` instead. Rather than start Lich with an argument it would throw away, Genie aborts the connect and says so:
+  **Lich's path flags require the `=` form.** `lich.rbw` reads `--home=PATH`, `--temp=PATH` (or `--temp-dir=`), `--scripts=` (`--script-dir=`), `--data=` (`--data-dir=`), `--maps=` (`--map-dir=`), `--logs=` (`--log-dir=`), `--backup=` (`--backup-dir=`), `--lib=` (`--lib-dir=`) and `--active-session-dir=`. It does *not* read a space-separated value, and it silently ignores anything it doesn't match. The `-dir` spellings need Lich 5.20.0 or newer; an older Lich ignores them, so use the short forms there. Rather than start Lich with an argument it would throw away, Genie aborts the connect and says so:
 
   ```text
-  [lich] Lich ignores '--temp-dir=/tmp/lich' — use --temp=PATH instead (the '=' is
-  required, and Lich's --help lists some path flags it doesn't implement).
+  [lich] Lich ignores '--temp' — use --temp=PATH instead (the '=' is required:
+  Lich does not read a space-separated path).
   ```
 - **Auto-launched Lich lifecycle.** When Genie starts Lich (outcome `Launched`), it owns that process and stops it on manual disconnect, final session end (no auto-reconnect), or character/port change. If Lich was already running and Genie only attached, Genie never kills it. Transient drops that arm auto-reconnect leave the owned Lich up so Genie can reattach.
-- **`#config lichdebug` + owned Lich.** With auto-launch ownership and `lichdebug` on, Genie tails that session's Lich `temp/debug-*.log` into the game window as `[lich-debug]` lines (ignores older leftover debug files from prior runs). Genie resolves the directory the same way Lich does — `--temp=PATH`, else `{--home=PATH}/temp`, else the `temp` folder beside `lich.rbw` — and reports `[lich-debug] no debug-*.log in …` if nothing appears there within 15s, rather than watching an empty path in silence. Independent of `#config conndebug` (Genie-side connection trace) — enable both for a full Lich-proxy connection diagnosis.
+- **`#config lichdebug` + owned Lich.** With auto-launch ownership and `lichdebug` on, Genie tails that session's Lich `temp/debug-*.log` into the game window as `[lich-debug]` lines (ignores older leftover debug files from prior runs). Genie resolves the directory the same way Lich does — `--temp=PATH` (or `--temp-dir=PATH`), else `{--home=PATH}/temp`, else the `temp` folder beside `lich.rbw` — and reports `[lich-debug] no debug-*.log in …` if nothing appears there within 15s, rather than watching an empty path in silence. Independent of `#config conndebug` (Genie-side connection trace) — enable both for a full Lich-proxy connection diagnosis.
 - **Policy still applies.** Running behind Lich doesn't change DragonRealms' [Scripting Policy](https://elanthipedia.play.net/Policy:Scripting_policy). The responsiveness expectation in [Policy Compliance](Policy-Compliance) applies to whatever automation you run, in either tool.
 
 ## Related
