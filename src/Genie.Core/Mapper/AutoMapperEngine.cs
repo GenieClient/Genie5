@@ -1150,8 +1150,16 @@ public sealed class AutoMapperEngine
                 // and the wrong text is not a better answer than they are.
                 var fuzzy = descTwins ?? sameTitle;
                 var exact = fuzzy.Where(c => CompassDirs(c).SetEquals(liveDirs)).ToList();
-                var pool  = exact.Count > 0 ? exact
-                          : exitsKnown      ? fuzzy.Where(c => CompassDirs(c).Overlaps(liveDirs)).ToList()
+                // Next best: a room that has every live exit and more — the
+                // extra ones behind a closed door. A room missing a live exit
+                // fits worse, so exactly ONE such room is taken over a pool of
+                // partial overlaps; several stay undecided as before.
+                var withAllLive = exact.Count == 0 && exitsKnown
+                    ? fuzzy.Where(c => CompassDirs(c).IsSupersetOf(liveDirs)).ToList()
+                    : new List<MapNode>();
+                var pool  = exact.Count > 0       ? exact
+                          : withAllLive.Count == 1 ? withAllLive
+                          : exitsKnown             ? fuzzy.Where(c => CompassDirs(c).Overlaps(liveDirs)).ToList()
                           : fuzzy;
 
                 if (pool.Count > 1)
