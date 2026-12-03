@@ -7,7 +7,7 @@ What is in it: `#config automapper` is the mapper's on/off switch again, as in
 Genie 4, so travel scripts stop turning Record on. A script that sends a line holding
 a `$variable` inside another variable sends its value. `#save` and `#load` are back,
 `#save all` leaves the rules you share between characters where they are, and a saved
-rule with `\"` and braces in it is no longer cut short by a save followed by a load.
+rule with quotes and braces in it is no longer cut short by saving and loading it.
 On Linux, memory no longer grows when a window is set to a font that is not installed.
 On Linux and macOS, the file that holds your saved logins is readable by you only.
 Map, script and plugin updates download from GitHub over HTTPS and nowhere else.
@@ -96,17 +96,20 @@ your settings.
   limited to a window still loses the window when it is saved by a typed save; that
   is not fixed here. Thanks @syntaki
   ([#446](https://github.com/GenieClient/Genie5/issues/446)).
-- **A saved rule with `\"` and braces in it reads back whole** — a trigger, alias,
-  macro or variable whose text held both a brace and `\"`, such as the action
-  `#if {$guild = Paladin} \"#send glyph ward $1\"`, was written to its `.cfg` file
-  in a form that did not read back. After a save and the next load the action
-  stopped at the first `\"`, the words after it became the trigger's class, sound
-  and speak fields, and the Classes list gained those words as classes. A value is
-  now written in braces as it is, which reads back unchanged. **This build does not
-  repair a rule that was already cut short.** Look through your triggers, aliases
-  and macros for an action that ends early; in the `.cfg` file such a line has a
-  quoted action ending in `\\` and a word, as in `"#if {$guild = Paladin} \\#send"`.
-  Enter the action again, or copy the line from a backup.
+- **A saved rule with quotes and braces in it reads back whole** — a trigger, alias,
+  macro or variable whose text held both a brace and a quote, such as the Genie 4
+  action `#if {$guild = Paladin} "#send glyph ward $1"`, was written to its `.cfg`
+  file in a form that did not read back the same: each save put a backslash before
+  every quote. After the first save and load the action came back whole, with `\"`
+  where you wrote `"`. After the second it stopped at the first quote, the words
+  after it became the trigger's class, sound and speak fields, and the Classes list
+  gained those words as classes. A value is now written in braces as it is, which
+  reads back unchanged. **This release does not repair a rule that was already
+  changed.** Look through your triggers, aliases and macros for an action with `\"`
+  where you wrote `"`, or one that ends early; in the `.cfg` file a line that was cut
+  short has a quoted action ending in `\\` and a word, as in
+  `"#if {$guild = Paladin} \\#send"`. Enter the action again, or copy the line from
+  a backup or from your Genie 4 `triggers.cfg`.
 - **Linux: memory no longer grows when a font is not installed** — a window set to a
   font the machine does not have (usually `Cascadia Mono`, `Consolas`, `Menlo` or
   `Segoe UI`, in settings brought over from Windows or macOS) made memory grow with
