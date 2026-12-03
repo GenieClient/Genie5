@@ -1773,12 +1773,21 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         Scripts.OnConnectionState(value == "1");   // scripts pace their sends on a live link only
         Scripts.Globals["connected"] = value;
         Plugins.DispatchVariableChanged("connected", value);
-        if (current != "1") return;     // was not up: nothing has ended
-        var stamp = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-        var line  = e.Kind == ConnectionEventKind.Error
-            ? $"[{stamp}] Connection lost. ({(string.IsNullOrWhiteSpace(e.Message) ? "Unknown" : e.Message.Trim())})"
-            : $"[{stamp}] Connection closed.";
-        RunOnLoop(() => InjectParsedLine(line));
+        if (current == "1")             // was up: a connection has ended
+        {
+            var stamp = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            var line  = e.Kind == ConnectionEventKind.Error
+                ? $"[{stamp}] Connection lost. ({(string.IsNullOrWhiteSpace(e.Message) ? "Unknown" : e.Message.Trim())})"
+                : $"[{stamp}] Connection closed.";
+            // Guarded like every other leg of the line pipeline: this runs inside
+            // the connection-state subscriber, ahead of the host's own. A script,
+            // trigger or plugin that throws here must not keep the Disconnected
+            // event from reaching the host (window marker, auto-reconnect, Lich).
+            RunOnLoop(() => Guard("scripts", () => InjectParsedLine(line)));
+        }
+        // The send count was just cleared: run the scripts now, so one held at
+        // the gate goes on at once and does not wait for the next heartbeat.
+        RunOnLoop(() => Guard("scripts", () => Scripts.Tick()));
     }
 
     private void OnConnectReady(DrXmlParser? lichAttachParser = null)
