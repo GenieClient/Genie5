@@ -766,11 +766,35 @@ public partial class MapperViewModel : ReactiveObject
     public string? ReloadForReset()
     {
         if (_engine is null || string.IsNullOrEmpty(SelectedZoneFile)) return null;
-        if (!_engine.IsEnabled) { ReloadActiveZone(); return null; }
+        if (!_engine.IsEnabled) { ReloadActiveZone(); FindCharacterAfterReset(); return null; }
         if (IsZoneDirty || _engine.HasUnsavedChanges)
             return "[mapper] Record mode is on and the zone has unsaved changes — not reloaded. #mapper save, then #mapper load to reload from disk.";
         var name = ReloadActiveZone();
+        FindCharacterAfterReset();
         return $"[mapper] Reloaded {name} from disk (Record mode is on, nothing unsaved to lose).";
+    }
+
+    /// <summary>
+    /// <c>#mapper reset</c> also means "find me" (Genie 4 parity, public #459):
+    /// when the map on screen is not the one the character is in, look for the
+    /// zone that holds the current room and load it. The reload above counts as
+    /// a load the user asked for, so it mutes the room miss and holds the view
+    /// on the map being browsed; a typed reset must not be held back by either,
+    /// nor by the "already tried this room" memory of the zone search.
+    /// </summary>
+    private void FindCharacterAfterReset()
+    {
+        if (_engine is null) return;
+        if (_engine.CurrentNode is not null && !BrowsingZone) return;   // placed on this map
+
+        BrowsingZone          = false;
+        _browseHoldRoomId     = null;
+        _engine.ViewIsBrowsing = false;
+        _lastAutoLoadAttempt  = null;
+        _audit?.Note("RESET", $"#mapper reset: character not on '{_engine.ActiveZone?.Name}' — looking for its zone");
+        // Re-resolve with the hold gone: a miss now reaches OnRoomNotFoundInZone
+        // and the zone search, and a match on this map places the character.
+        _engine.Recalculate();
     }
 
     /// <summary>Clear the active zone's rooms + labels in memory, keeping its
@@ -1745,8 +1769,11 @@ public partial class MapperViewModel : ReactiveObject
     {
         RefreshAvailableZones();
         _lastAutoLoadAttempt = null;
-        _ = RebuildServerIdIndexAsync();
+        ZoneIndexTask = RebuildServerIdIndexAsync();
     }
+
+    /// <summary>The latest background build of the room-to-zone index.</summary>
+    internal Task ZoneIndexTask { get; private set; } = Task.CompletedTask;
 
     private async Task RebuildServerIdIndexAsync()
     {
