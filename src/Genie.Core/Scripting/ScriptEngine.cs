@@ -3790,6 +3790,10 @@ public sealed class ScriptEngine
     /// a pseudo-variable like <c>%timer</c>. The output is the resolved
     /// value (possibly an empty string if the var was set explicitly empty).
     /// </summary>
+    private static readonly Regex SpellTimerVarRe = new(
+        @"^SpellTimer\.[^.\s]+\.(?:active|duration|charge)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private bool TryResolveVar(string name, char prefix, ScriptInstance inst, out string value)
     {
         value = string.Empty;
@@ -3901,6 +3905,16 @@ public sealed class ScriptEngine
             // final fallback so a user var of the same name can still shadow.
             if (TryClockVar(name, out var clock))
             { value = clock; return true; }
+            // $SpellTimer.<Spell>.active / .duration / .charge for a spell the
+            // Spell Timer has not published yet read as 0 (public #448). The
+            // built-in sets them the first time a spell shows in Active Spells;
+            // Genie 4's plugin kept them in the saved variables, so they were
+            // there, as 0, from the first line of the first script. Without
+            // this `if ($SpellTimer.SwirlingWinds.duration = 0)` compares the
+            // literal name with 0 and "is it down? then cast it" never runs.
+            // Last of all, so a published value or a #var always wins.
+            if (SpellTimerVarRe.IsMatch(name))
+            { value = "0"; return true; }
             return false;
         }
 
