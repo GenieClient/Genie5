@@ -262,8 +262,6 @@ current set:
   ([#424](https://github.com/GenieClient/Genie5/issues/424)).
 - Linux: memory grows when a configured font is not installed
   ([#393](https://github.com/GenieClient/Genie5/issues/393)).
-- Maps ▸ Update and Repair Maps give no notice of success or failure
-  ([#423](https://github.com/GenieClient/Genie5/issues/423)).
 
 ### Track E — In-app script editor ✅ *shipped in beta.9.7*
 

@@ -1,3 +1,15 @@
+# Genie 5 — next release
+
+## 🐛 Fixes
+- **Update and Repair Maps say what they did, as in Genie 4** — **Maps ▸ Update
+  from Official Repo…** and **Repair Maps** ran without a word: no sign they had
+  started, and no result. Now the game window gets a `[mapper]` line when one
+  starts and another when it ends, with the zones new, merged and already current.
+  If a zone fails, the line says the update finished with errors and lists them; if
+  the map repository can't be reached and nothing was written, it says the maps were
+  not updated. Thanks @dylb0t
+  ([#423](https://github.com/GenieClient/Genie5/issues/423)).
+
 # Genie 5 — v5.0.1
 
 **"Safe Keeping"** — a fixes release, with one addition. Installs on the stable and
@@ -35,13 +47,6 @@ your settings.
   is remembered ([#450](https://github.com/GenieClient/Genie5/issues/450)).
 
 ## 🐛 Fixes
-- **Update and Repair Maps say what they did, as in Genie 4** — **Maps ▸ Update
-  from Official Repo…** and **Repair Maps** ran without a word: no sign they had
-  started, and no result. Now the game window gets a `[mapper]` line when one
-  starts and another when it ends, with the zones new, merged and already current.
-  If the map repository can't be reached or a zone fails, the line says so and
-  lists the errors. Thanks @dylb0t
-  ([#423](https://github.com/GenieClient/Genie5/issues/423)).
 - ⚠ **Behaviour change: `#config automapper` turns the mapper on and off, as in
   Genie 4; Record is now `#config automapperrecord`** — scripts written for Genie 4,
   such as hunting scripts, run `#config automapper true` at startup to make sure the

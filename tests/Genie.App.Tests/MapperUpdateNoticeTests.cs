@@ -32,7 +32,7 @@ public class MapperUpdateNoticeTests : IAsyncLifetime
         _core   = new GenieCore(dataDirectoryOverride: _dir, gameThreadOverride: false);
         _mapper = new MapperViewModel { MapsDirectory = Path.Combine(_dir, "Maps") };
         _mapper.Attach(_core);
-        _mapper.UpdateNotice += line => { lock (_notices) _notices.Add(line); };
+        _mapper.Notice = line => { lock (_notices) _notices.Add(line); };
         return Task.CompletedTask;
     }
 
@@ -109,8 +109,35 @@ public class MapperUpdateNoticeTests : IAsyncLifetime
         await _mapper.UpdateMapsCommand.Execute();
 
         var lines = await WaitForNotices(3);
-        Assert.StartsWith("[mapper] Maps updated with errors. ", lines[1]);
+        Assert.StartsWith("[mapper] Maps not updated: nothing was written. Updated 0 zone(s)", lines[1]);
         Assert.Contains("repository unreachable", lines[2]);
+    }
+
+    [Fact]
+    public async Task A_partly_failed_update_says_it_updated_with_errors()
+    {
+        _mapper.MapsSourcesOverride = () => new IFileListSource[]
+        {
+            new FakeSource(false, ("Map1_Test.xml", ZoneXml("Test"))),
+            new FakeSource(true),
+        };
+
+        await _mapper.UpdateMapsCommand.Execute();
+
+        var lines = await WaitForNotices(3);
+        Assert.StartsWith("[mapper] Maps updated with errors. Updated 1 zone(s)", lines[1]);
+        Assert.Contains("repository unreachable", lines[2]);
+    }
+
+    [Fact]
+    public async Task A_repair_that_writes_nothing_says_the_maps_were_not_repaired()
+    {
+        _mapper.MapsSourcesOverride = () => new IFileListSource[] { new FakeSource(true) };
+
+        await _mapper.RepairMapsCommand.Execute();
+
+        var lines = await WaitForNotices(3);
+        Assert.StartsWith("[mapper] Maps not repaired: nothing was written. ", lines[1]);
     }
 
     [Fact]
@@ -140,5 +167,21 @@ public class MapperUpdateNoticeTests : IAsyncLifetime
         var lines = await WaitForNotices(2);
         Assert.StartsWith("[mapper] Updating maps in ", lines[0]);
         Assert.StartsWith("[mapper] Map update failed: ", lines[^1]);
+    }
+
+    [Fact]
+    public async Task A_repair_that_throws_is_reported_as_failed()
+    {
+        var blocked = Path.Combine(_dir, "blocked");
+        File.WriteAllText(blocked, "not a folder");
+        _mapper.MapsDirectory = blocked;
+        _mapper.MapsSourcesOverride = () => new IFileListSource[] { new FakeSource(false) };
+
+        await Assert.ThrowsAnyAsync<Exception>(async () => await _mapper.RepairMapsCommand.Execute());
+
+        var lines = await WaitForNotices(2);
+        Assert.StartsWith("[mapper] Repairing maps in ", lines[0]);
+        Assert.StartsWith("[mapper] Map repair failed: ", lines[^1]);
+        Assert.DoesNotContain(lines, l => l.StartsWith("[mapper] Maps repaired"));
     }
 }
