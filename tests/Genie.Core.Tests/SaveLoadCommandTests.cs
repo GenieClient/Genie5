@@ -93,6 +93,11 @@ public class SaveLoadCommandTests : IDisposable
     public void Several_words_save_several_lists()
     {
         var (host, engine) = NewEngine();
+        // An empty list makes no file, so each has an entry.
+        engine.ProcessInput("#var lootbag backpack");
+        engine.ProcessInput("#alias add {k} {kick}");
+        engine.ProcessInput("#class hunting on");
+        host.Echoes.Clear();
 
         engine.ProcessInput("#save vars aliases classes");
 

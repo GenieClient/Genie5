@@ -241,11 +241,47 @@ public class ListFileUnchangedTests : IDisposable
         // A rule made by a typed command is in no file yet.
         _cmd.ProcessInput("#alias add {k} {kick}");
         _cmd.ProcessInput("#alias save");
-        // And an empty list still gets its file.
-        _cmd.ProcessInput("#gag save");
 
         Assert.Contains("kick", File.ReadAllText(Path.Combine(_config.ConfigProfileDir, "aliases.cfg")));
-        Assert.True(File.Exists(Path.Combine(_config.ConfigProfileDir, "gags.cfg")));
+    }
+
+    [Fact]
+    public void With_one_folder_an_empty_list_gets_no_file()
+    {
+        Directory.CreateDirectory(_config.ConfigDir);
+
+        var said = Said(() => _cmd.ProcessInput("#save all"));
+
+        Assert.Contains("Gags Saved", said);
+        foreach (var list in new[] { "aliases", "gags", "highlights", "macros", "shunts", "substitutes", "triggers" })
+            Assert.False(File.Exists(Shared(list + ".cfg")), list + ".cfg");
+
+        // An empty .cfg is not harmless. The Configuration window rewrites a
+        // .cfg that exists beside the .json it saves, and the .cfg is the one
+        // that loads. So a gag made there afterwards, switched off:
+        var g = new GagEngine();
+        g.AddRule("noise", isEnabled: false);
+        _p.SaveGags(Shared("gags.json"), g.Rules);
+        if (File.Exists(Shared("gags.cfg")))
+            ConfigPersistence.WriteLines(Shared("gags.cfg"), CfgFormat.GagLines(g.Rules));
+
+        Assert.False(LayeredRuleLoad.BuildEffectiveScope(_config.ConfigDir, _p).Gags.Rules.Single().IsEnabled);
+    }
+
+    [Fact]
+    public void With_one_folder_a_list_emptied_by_a_typed_command_is_still_written()
+    {
+        Directory.CreateDirectory(_config.ConfigDir);
+        var g = new GagEngine();
+        g.AddRule("noise");
+        _p.SaveGags(Shared("gags.json"), g.Rules);
+        LayeredRuleLoad.ApplyLayered(LayeredRuleLoad.BuildEffectiveScope(_config.ConfigDir, _p), null, gags: _gags);
+
+        _cmd.ProcessInput("#gag clear");
+        _cmd.ProcessInput("#save all");
+
+        // Without the empty .cfg the gag would be back from the .json.
+        Assert.Empty(LayeredRuleLoad.BuildEffectiveScope(_config.ConfigDir, _p).Gags.Rules);
     }
 
     /// <summary>Records what the engine echoes.</summary>

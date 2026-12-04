@@ -1147,7 +1147,8 @@ public sealed class CommandEngine
     ///
     /// <para>Nor is a file made for a list whose entries are what the
     /// folder's <c>.json</c> already gives (<paramref name="held"/>), with
-    /// one folder or two. A
+    /// one folder or two; an empty list in a folder that holds nothing for
+    /// it is one of these. A
     /// <c>.cfg</c> beside a <c>.json</c> is the one that loads from then on,
     /// and its lines have no place for Enabled, case sensitivity or a
     /// highlight's windows: a rule switched off in the Configuration window
@@ -1158,7 +1159,7 @@ public sealed class CommandEngine
         var path = Path.Combine(_config.ConfigProfileDir, fileName);
         var own  = lines.ToList();
         var write = own.Count > 0 || !HasSharedLayer || File.Exists(path);
-        if (write && own.Count > 0 && held is not null && !File.Exists(path)
+        if (write && held is not null && !File.Exists(path)
             && own.SequenceEqual(held(FolderAsSaved())))
             write = false;
         if (write && !ConfigPersistence.WriteLines(path, own))
