@@ -1617,6 +1617,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // When the selected profile matches the connected one, edits go
             // straight to the live engines; otherwise edits act on draft
             // engines loaded from that profile's directory.
+            RefreshProfiles();
             var cfgVm = new ConfigurationViewModel(_core, _configDir, Profiles, ConnectedProfile, WindowSettings, Display, _displayPath,
                                                    GetProfileConfigDir);
             // TTS hooks for the Text-to-Speech tab — this VM owns the TtsService.
@@ -1839,6 +1840,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // show the dialog, then refresh the Load menu since the set may change.
         ManageLayoutsCommand = ReactiveCommand.CreateFromTask(async () =>
         {
+            RefreshProfiles();
             var vm = new ManageLayoutsViewModel(
                 _globalLayouts,
                 _profileLayouts,
@@ -2497,10 +2499,17 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // Save is atomic and non-throwing; a false return means the profile the
         // user just entered did NOT reach disk. Silently dropping that would
         // have them discover it at the next launch.
-        if (!Profiles.Save(_profilesPath))
+        if (!Profiles.Save(_profilesPath, ConnectedProfile?.Id))
             ErrorLog.Log("ProfileStore.Save",
-                new IOException($"could not write {_profilesPath} — profile changes were not saved."));
+                new IOException($"could not write {_profilesPath} — profile changes were not saved ({Profiles.LastSaveError})."));
     }
+
+    /// <summary>
+    /// Take in the profiles other running copies of the app have saved since
+    /// this one read the file. Called before a profile list is shown, so a
+    /// profile made in another window is there to pick, and is not made twice.
+    /// </summary>
+    public void RefreshProfiles() => Profiles.Refresh(_profilesPath, ConnectedProfile?.Id);
 
     /// <summary>
     /// File → Maps Directory... Opens a native folder picker, persists the
