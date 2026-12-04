@@ -8,6 +8,7 @@ Plugins extend Genie 5 with compiled .NET code — drop a plugin in your `Plugin
 
 - Place a plugin DLL in `{AppData}/Genie5/Plugins/` (see [Application Folders](Application-Folders)).
 - Plugins load when Genie starts. The one exception: if a saved profile has a data folder of its own, they load at the first connect or the first typed command, and a line in the game window says so.
+- The folder Genie works from is fixed once plugins have loaded. If you give a profile a **Data folder** of its own after such a start, restart Genie before connecting with it; a connect before the restart runs from the default folder, and a `[data]` line in the game window says a restart is needed.
 - Manage it from the **Plugins menu** — **Open Plugins Folder**, **Reload Plugins**, **Load** (individual DLLs found in the folder), **Enable / Disable** per plugin, and **Unload**. Panels a plugin opens appear under **Window → Plugin Windows**.
 - Or from the command bar (these need a live session — while disconnected, `#plugin` answers `[plugin] connect first.`):
 
