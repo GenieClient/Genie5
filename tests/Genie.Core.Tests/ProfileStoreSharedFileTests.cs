@@ -271,6 +271,649 @@ public class ProfileStoreSharedFileTests
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Fact]
+    public void A_profile_removed_in_another_window_but_given_a_new_password_here_is_kept()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            var bravo = Named(one, "Bravo");
+            one.Update(bravo.Id, bravo.Name, bravo.IsSimutronics, bravo.GameCode, bravo.CharacterName,
+                       bravo.Host, bravo.Port, bravo.AccountName, "a-new-password");
+            Assert.True(one.Save(path));
+
+            var onDisk = Open(path);
+            Assert.Equal("a-new-password", onDisk.GetPassword(Named(onDisk, "Bravo")));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void Removing_the_last_profile_empties_the_list_in_both_windows()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            var seed = new ProfileStore();
+            seed.Add("Only", "h", 1, "acct1", "pw", characterName: "Only");
+            Assert.True(seed.Save(path));
+            var one = Open(path);
+            var two = Open(path);
+
+            one.Remove(Named(one, "Only").Id);
+            Assert.True(one.Save(path));
+            Assert.True(two.Save(path));
+
+            Assert.Empty(two.Profiles);
+            Assert.Empty(Open(path).Profiles);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_profile_written_back_comes_off_the_deleted_list()
+    {
+        // Left on it, the Id would take the profile from a window later, when
+        // an older build drops it from the file.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var bravo = Named(two, "Bravo").Id;
+
+            two.Remove(bravo);
+            Assert.True(two.Save(path));
+            Assert.Contains(bravo.ToString(), File.ReadAllText(path + ".deleted"));
+
+            Named(one, "Bravo").DefaultLayoutName = "bravo-layout";   // changed here, so it is kept
+            Assert.True(one.Save(path));
+
+            Assert.False(File.Exists(path + ".deleted"));
+            Assert.Equal(new[] { path }, Directory.GetFiles(dir));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_damaged_deleted_list_takes_no_profile_away()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            File.WriteAllText(path + ".deleted", "{ not a list");
+            Assert.True(one.Save(path));
+
+            Assert.Contains(one.Profiles, p => p.Name == "Bravo");
+            Assert.Contains(Open(path).Profiles, p => p.Name == "Bravo");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_deleted_list_that_cannot_be_opened_fails_the_save_and_keeps_its_entries()
+    {
+        // Written over, it would lose Bravo's entry, and a window that still
+        // holds Bravo would write the profile back.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var three = Open(path);
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            var list = File.ReadAllText(path + ".deleted");
+            var before = File.ReadAllBytes(path);
+
+            three.Remove(Named(three, "Carol").Id);
+            using (new FileStream(path + ".deleted", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.False(three.Save(path));
+            }
+            Assert.Equal(list, File.ReadAllText(path + ".deleted"));
+            Assert.Equal(before, File.ReadAllBytes(path));
+
+            Assert.True(three.Save(path));
+            Assert.True(one.Save(path));
+            Assert.Equal(new[] { "Alpha" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void Deletions_from_two_windows_are_both_on_the_list()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var three = Open(path);
+            var bravo = Named(one, "Bravo").Id;
+            var carol = Named(one, "Carol").Id;
+
+            two.Remove(bravo);
+            Assert.True(two.Save(path));
+            three.Remove(carol);
+            Assert.True(three.Save(path));
+            Assert.True(one.Save(path));
+
+            var list = File.ReadAllText(path + ".deleted");
+            Assert.Contains(bravo.ToString(), list);
+            Assert.Contains(carol.ToString(), list);
+            Assert.Equal(new[] { "Alpha" }, one.Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(new[] { "Alpha" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_that_failed_takes_its_deletion_back_off_the_list()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var bravo = Named(one, "Bravo").Id;
+            one.Remove(bravo);
+
+            // A folder where the temp file goes: the write fails.
+            Directory.CreateDirectory(path + ".tmp");
+            Assert.False(one.Save(path));
+            Directory.Delete(path + ".tmp");
+            Assert.False(File.Exists(path + ".deleted"));
+            Assert.Contains(Open(path).Profiles, p => p.Name == "Bravo");
+
+            Assert.True(one.Save(path));
+            Assert.Contains(bravo.ToString(), File.ReadAllText(path + ".deleted"));
+            Assert.Equal(new[] { "Alpha", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_that_failed_leaves_a_deleted_profile_on_the_list()
+    {
+        // One changed it here, so its save would write the profile back and
+        // take it off the list. That save fails: the delete still holds.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var three = Open(path);
+            var bravo = Named(two, "Bravo").Id;
+
+            two.Remove(bravo);
+            Assert.True(two.Save(path));
+
+            Named(one, "Bravo").DefaultLayoutName = "bravo-layout";
+            Directory.CreateDirectory(path + ".tmp");
+            Assert.False(one.Save(path));
+            Directory.Delete(path + ".tmp");
+
+            Assert.Contains(bravo.ToString(), File.ReadAllText(path + ".deleted"));
+            Assert.True(three.Save(path));
+            Assert.Equal(new[] { "Alpha", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_that_failed_leaves_the_deleted_list_as_it_was()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            var list = File.ReadAllText(path + ".deleted");
+
+            one.Remove(Named(one, "Carol").Id);
+            Directory.CreateDirectory(path + ".tmp");
+            Assert.False(one.Save(path));
+            Directory.Delete(path + ".tmp");
+
+            Assert.Equal(list, File.ReadAllText(path + ".deleted"));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_that_cannot_take_a_profile_off_the_deleted_list_does_not_write_it_back()
+    {
+        // Written back and still on the list, the profile would go from this
+        // window too the next time an older build drops it from the file.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var carol = Named(two, "Carol").Id;
+
+            two.Remove(Named(two, "Bravo").Id);
+            two.Remove(carol);
+            Assert.True(two.Save(path));
+            var before = File.ReadAllBytes(path);
+
+            Named(one, "Bravo").DefaultLayoutName = "bravo-layout";   // changed here, so it is kept
+            // A folder where the list's temp file goes.
+            Directory.CreateDirectory(path + ".deleted.tmp");
+            Assert.False(one.Save(path));
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Directory.Delete(path + ".deleted.tmp");
+
+            Assert.True(one.Save(path));
+            Assert.Equal(new[] { "Alpha", "Bravo" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal($"[\"{carol}\"]", File.ReadAllText(path + ".deleted").Replace(" ", "").Replace("\n", "").Replace("\r", ""));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_profile_goes_on_the_deleted_list_as_another_comes_off_it()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var carol = Named(one, "Carol").Id;
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+
+            Named(one, "Bravo").DefaultLayoutName = "bravo-layout";   // changed here, so it is kept
+            one.Remove(carol);
+            Assert.True(one.Save(path));
+
+            Assert.Equal($"[\"{carol}\"]", File.ReadAllText(path + ".deleted").Replace(" ", "").Replace("\n", "").Replace("\r", ""));
+            Assert.Equal(new[] { "Alpha", "Bravo" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_that_could_not_write_the_deleted_list_does_not_make_the_next_one_undo_another_window()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            Named(two, "Alpha").DefaultLayoutName = "first";
+            Assert.True(two.Save(path));
+
+            one.Remove(Named(one, "Carol").Id);
+            // A folder where the list's temp file goes: the merge runs, the save fails.
+            Directory.CreateDirectory(path + ".deleted.tmp");
+            Assert.False(one.Save(path));
+            Directory.Delete(path + ".deleted.tmp");
+
+            Named(two, "Alpha").DefaultLayoutName = "second";
+            Assert.True(two.Save(path));
+            Assert.True(one.Save(path));
+
+            var onDisk = Open(path);
+            Assert.Equal("second", Named(onDisk, "Alpha").DefaultLayoutName);
+            Assert.Equal(new[] { "Alpha", "Bravo" }, onDisk.Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_that_cannot_write_the_deleted_list_changes_nothing()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var bravo = Named(one, "Bravo").Id;
+            one.Remove(bravo);
+            var before = File.ReadAllBytes(path);
+
+            // A folder where the list goes.
+            Directory.CreateDirectory(path + ".deleted");
+            Assert.False(one.Save(path));
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Equal(new[] { path }, Directory.GetFiles(dir));
+            Directory.Delete(path + ".deleted");
+
+            Assert.True(one.Save(path));
+            Assert.Contains(bravo.ToString(), File.ReadAllText(path + ".deleted"));
+            Assert.Equal(new[] { "Alpha", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    // ── a build from before the merge is still running ───────────────────────
+
+    /// <summary>What a build from before the merge does at a save: it writes
+    /// the list it holds, whatever the file has.</summary>
+    private static void OlderBuildSaves(ProfileStore held, string path)
+        => File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(held.Profiles));
+
+    [Fact]
+    public void A_profile_an_older_build_dropped_from_the_file_is_kept_and_written_back()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var older = Open(path);
+
+            var mine = Open(path);
+            mine.Add("Delta", "h", 1, "acct4", "secret", characterName: "Delta");
+            Assert.True(mine.Save(path));
+            var deltaPassword = Named(mine, "Delta").EncryptedPassword;
+
+            OlderBuildSaves(older, path);
+            Named(mine, "Alpha").DefaultLayoutName = "alpha-layout";
+            Assert.True(mine.Save(path));
+
+            Assert.Contains(mine.Profiles, p => p.Name == "Delta");
+            var onDisk = Open(path);
+            Assert.Equal(new[] { "Alpha", "Bravo", "Carol", "Delta" },
+                         onDisk.Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(deltaPassword, Named(onDisk, "Delta").EncryptedPassword);
+            Assert.Equal("alpha-layout", Named(onDisk, "Alpha").DefaultLayoutName);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void It_is_kept_also_when_a_window_opened_since_has_saved_the_shorter_list()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var older = Open(path);
+
+            var mine = Open(path);
+            mine.Add("Delta", "h", 1, "acct4", "secret", characterName: "Delta");
+            Assert.True(mine.Save(path));
+            var deltaPassword = Named(mine, "Delta").EncryptedPassword;
+
+            OlderBuildSaves(older, path);
+            // Started after that, so it never held Delta, and it merges.
+            var opened = Open(path);
+            Named(opened, "Carol").DefaultLayoutName = "carol-layout";
+            Assert.True(opened.Save(path));
+
+            Assert.True(mine.Save(path));
+
+            var onDisk = Open(path);
+            Assert.Equal(new[] { "Alpha", "Bravo", "Carol", "Delta" },
+                         onDisk.Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(deltaPassword, Named(onDisk, "Delta").EncryptedPassword);
+            Assert.Equal("carol-layout", Named(onDisk, "Carol").DefaultLayoutName);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_profile_kept_through_a_refresh_still_goes_when_another_window_deletes_it()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var older = Open(path);
+            var mine = Open(path);
+            mine.Add("Delta", "h", 1, "acct4", "pw", characterName: "Delta");
+            Assert.True(mine.Save(path));
+            var other = Open(path);
+
+            OlderBuildSaves(older, path);
+            mine.Refresh(path);
+            Assert.Contains(mine.Profiles, p => p.Name == "Delta");
+
+            other.Remove(Named(other, "Delta").Id);
+            Assert.True(other.Save(path));
+            Assert.True(mine.Save(path));
+
+            Assert.DoesNotContain(mine.Profiles, p => p.Name == "Delta");
+            Assert.Equal(new[] { "Alpha", "Bravo", "Carol" },
+                         Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_deleted_profile_an_older_build_wrote_back_comes_in_again()
+    {
+        // It held the profile from before the delete. Back in the file, the
+        // profile is one to take in, not one this window removed.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var older = Open(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            one.Refresh(path);
+            Assert.DoesNotContain(one.Profiles, p => p.Name == "Bravo");
+
+            OlderBuildSaves(older, path);
+            one.Refresh(path);
+            Assert.True(one.Save(path));
+
+            Assert.Contains(one.Profiles, p => p.Name == "Bravo");
+            Assert.Equal(new[] { "Alpha", "Bravo", "Carol" },
+                         Open(path).Profiles.Select(p => p.Name).ToArray());
+            Assert.False(File.Exists(path + ".deleted"));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    // ── the connected profile ────────────────────────────────────────────────
+
+    [Fact]
+    public void The_connected_profile_stays_when_another_window_deletes_it()
+    {
+        // Opening a dialog refreshes. Without this the profile left the list
+        // and a later edit of it was saved to nothing.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+
+            one.Refresh(path, connected.Id);
+            Assert.Same(connected, Named(one, "Bravo"));
+            connected.DefaultLayoutName = "bravo-layout";
+            Assert.True(one.Save(path, connected.Id));
+
+            Assert.Equal("bravo-layout", Named(Open(path), "Bravo").DefaultLayoutName);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_keeps_the_connected_profile_another_window_deleted_also_unchanged()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            Named(one, "Alpha").DefaultLayoutName = "alpha-layout";
+            Assert.True(one.Save(path, connected.Id));
+
+            Assert.Same(connected, Named(one, "Bravo"));
+            Assert.Equal(new[] { "Alpha", "Carol", "Bravo" },
+                         Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_profile_this_window_is_not_connected_on_goes_at_a_refresh()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            one.Refresh(path, Named(one, "Alpha").Id);
+
+            Assert.Equal(new[] { "Alpha", "Carol" }, one.Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    // ── a profile saved again, and a save that failed ────────────────────────
+
+    [Fact]
+    public void Saving_a_profile_again_with_the_password_it_has_keeps_one_set_in_another_window()
+    {
+        // The Connect dialog fills in the stored password and hands it back
+        // at every save.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            var theirs = Named(two, "Alpha");
+            two.Update(theirs.Id, theirs.Name, theirs.IsSimutronics, theirs.GameCode, theirs.CharacterName,
+                       theirs.Host, theirs.Port, theirs.AccountName, "a-new-password");
+            Assert.True(two.Save(path));
+
+            var mine = Named(one, "Alpha");
+            var stored = mine.EncryptedPassword;
+            one.Update(mine.Id, mine.Name, mine.IsSimutronics, mine.GameCode, mine.CharacterName,
+                       mine.Host, mine.Port, mine.AccountName, one.GetPassword(mine));
+            Assert.Equal(stored, mine.EncryptedPassword);
+            Assert.True(one.Save(path));
+
+            var onDisk = Open(path);
+            Assert.Equal("a-new-password", onDisk.GetPassword(Named(onDisk, "Alpha")));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_that_failed_does_not_make_the_next_one_undo_another_window()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            Named(two, "Alpha").DefaultLayoutName = "first";
+            Assert.True(two.Save(path));
+
+            // A folder where the temp file goes: the merge runs, the write fails.
+            Directory.CreateDirectory(path + ".tmp");
+            Assert.False(one.Save(path));
+            Directory.Delete(path + ".tmp");
+
+            Named(two, "Alpha").DefaultLayoutName = "second";
+            Assert.True(two.Save(path));
+            Assert.True(one.Save(path));
+
+            Assert.Equal("second", Named(Open(path), "Alpha").DefaultLayoutName);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_change_saved_here_is_not_written_again_over_another_windows_later_change()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            Named(one, "Alpha").DefaultLayoutName = "from-one";
+            Assert.True(one.Save(path));
+            Named(two, "Alpha").DefaultLayoutName = "from-two";
+            Assert.True(two.Save(path));
+            Named(one, "Bravo").DefaultLayoutName = "bravo-layout";
+            Assert.True(one.Save(path));
+
+            var onDisk = Open(path);
+            Assert.Equal("from-two", Named(onDisk, "Alpha").DefaultLayoutName);
+            Assert.Equal("bravo-layout", Named(onDisk, "Bravo").DefaultLayoutName);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     // ── what the window holds afterwards ─────────────────────────────────────
 
     [Fact]
@@ -354,6 +997,29 @@ public class ProfileStoreSharedFileTests
     }
 
     [Fact]
+    public void What_a_refresh_took_in_is_not_written_over_another_windows_later_change()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            Named(two, "Alpha").DefaultLayoutName = "first";
+            Assert.True(two.Save(path));
+            one.Refresh(path);
+            Named(two, "Alpha").DefaultLayoutName = "second";
+            Assert.True(two.Save(path));
+            Assert.True(one.Save(path));
+
+            Assert.Equal("second", Named(Open(path), "Alpha").DefaultLayoutName);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
     public void Refresh_with_no_file_keeps_the_list()
     {
         var dir = TempDir();
@@ -390,6 +1056,31 @@ public class ProfileStoreSharedFileTests
             Assert.Equal(new[] { "Alpha", "Bravo" }, onDisk.Profiles.Select(p => p.Name).ToArray());
             Assert.Equal("alpha-layout", Named(onDisk, "Alpha").DefaultLayoutName);
             Assert.False(File.Exists(path + ".corrupt"));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_file_that_could_not_be_loaded_does_not_make_a_later_save_delete_its_profiles()
+    {
+        // A good entry, then one that stops the load: nothing of the first
+        // may be left behind to pass for a profile removed here.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var healthy = File.ReadAllText(path);
+            File.WriteAllText(path, healthy.TrimEnd().TrimEnd(']') + ", null]");
+            var store = Open(path);
+            Assert.NotNull(store.LastLoadError);
+            Assert.Empty(store.Profiles);
+
+            File.WriteAllText(path, healthy);   // put right again, by hand or by another window
+            Assert.True(store.Save(path));
+
+            Assert.Equal(new[] { "Alpha", "Bravo", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+            Assert.False(File.Exists(path + ".deleted"));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

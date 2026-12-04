@@ -79,6 +79,7 @@ public sealed class ProfileStore
             // not just malformed JSON — a locked or unreadable file must not
             // block startup either.
             _profiles.Clear();   // a partial AddRange before the throw would be worse than none
+            _baseline.Clear();   // or a later save would take what is left in it as removed here
             var quarantine = path + ".corrupt";
             try
             {
@@ -104,6 +105,12 @@ public sealed class ProfileStore
     /// may have written the file since; writing the list as held here would
     /// undo that, and drop a profile it added along with its saved password.</para>
     ///
+    /// <para><paramref name="inUse"/> is the profile this copy last connected
+    /// with. It stays in the list even when another copy deleted it, because
+    /// the window still saves to it. The deleted list beside the file is
+    /// brought up to date before the profiles are written. When that write
+    /// fails the list is put back, which can itself fail.</para>
+    ///
     /// <para>Writes a sibling temp file and swaps it in, so an interrupted write
     /// (crash, power loss, full disk) leaves the previous good file untouched
     /// rather than a half-serialized one. Same idiom as the analytics rollup.</para>
@@ -115,7 +122,7 @@ public sealed class ProfileStore
     /// swap is a rename, which keeps the temp file's mode. On Windows the
     /// per-user profile ACL already does this job.</para>
     /// </summary>
-    public bool Save(string path)
+    public bool Save(string path, Guid? inUse = null)
     {
         var tmp = path + ".tmp";
         LastSaveError = null;
@@ -128,14 +135,30 @@ public sealed class ProfileStore
             LastSaveError = "another running copy of the app was saving the profile list";
             return false;
         }
+        HashSet<Guid>? deleted = null;
+        var listChanged = false;
         try
         {
+            deleted = ReadDeleted(path);
+            // In the baseline and gone from the list: removed here.
+            var removedHere = _baseline.Keys.Where(id => _profiles.All(p => p.Id != id)).ToList();
+
             if (File.Exists(path))
             {
-                if (ReadEntries(path) is { } onDisk) MergeWith(onDisk);
+                if (ReadEntries(path) is { } onDisk)
+                {
+                    // Moved now, not after the write: if the write fails, what
+                    // the file gave must not read as changed here next time.
+                    if (MergeWith(onDisk, deleted, inUse)) RememberBaseline(onDisk);
+                }
                 // Unreadable, so nothing to merge with. Keep its bytes, as Load does.
                 else try { File.Copy(path, path + ".corrupt", overwrite: true); RestrictToOwner(path + ".corrupt"); } catch { /* best effort */ }
             }
+
+            // The list first: a deletion is on it before the profile leaves
+            // the file. A profile about to be written is not a deleted one.
+            var nowDeleted = deleted.Union(removedHere).Except(_profiles.Select(p => p.Id)).ToHashSet();
+            if (!nowDeleted.SetEquals(deleted)) { WriteDeleted(path, nowDeleted); listChanged = true; }
 
             // A temp left by a crashed run could carry a wider mode, and the
             // create mode below only applies to a file that does not exist yet.
@@ -164,6 +187,9 @@ public sealed class ProfileStore
             LastSaveError = ex.Message;
             // Never leave the temp behind to be mistaken for real state.
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* best effort */ }
+            // The profiles were not written, so the list goes back as it was.
+            if (listChanged) try { WriteDeleted(path, deleted!); } catch { /* best effort */ }
+            try { File.Delete(DeletedPath(path) + ".tmp"); } catch { /* best effort */ }
             return false;
         }
         finally
@@ -179,17 +205,16 @@ public sealed class ProfileStore
     /// <summary>Take in what other running copies have written since this store
     /// last read the file, keeping anything changed here and not yet saved.
     /// Writes nothing. Call it before showing the list. A missing or unreadable
-    /// file changes nothing.</summary>
-    public void Refresh(string path)
+    /// file changes nothing. <paramref name="inUse"/> is as for
+    /// <see cref="Save"/>.</summary>
+    public void Refresh(string path, Guid? inUse = null)
     {
         try
         {
             if (!File.Exists(path) || ReadEntries(path) is not { } onDisk) return;
-            if (!MergeWith(onDisk)) return;
             // The file is the baseline now; an unsaved change made here still
             // differs from it, so the next Save carries it.
-            _baseline.Clear();
-            foreach (var e in onDisk) _baseline[e.Id!.Value] = ToEntry(e.Profile);
+            if (MergeWith(onDisk, ReadDeleted(path), inUse)) RememberBaseline(onDisk);
         }
         catch { /* an old list is better than none */ }
     }
@@ -201,15 +226,18 @@ public sealed class ProfileStore
     /// takes the file's;</item>
     /// <item>only in the file: another copy added it, so it comes in, unless it
     /// was removed here;</item>
-    /// <item>only in memory: added here, so it stays. One the file used to have,
-    /// unchanged here, was deleted by another copy and goes.</item>
+    /// <item>only in memory: added here, so it stays. One the file used to have
+    /// stays too and is written back, because a build from before the merge
+    /// writes its whole list and drops what it never read. It goes only when
+    /// it is on the <paramref name="deleted"/> list, unchanged here and not
+    /// <paramref name="inUse"/>.</item>
     /// </list>
     /// Profiles already in memory are updated in place, because the connected
     /// profile and open dialogs hold on to them. The list takes the file's
     /// order, with profiles added here last. Returns false and changes nothing
     /// when Ids are missing or repeated, so profiles cannot be matched.
     /// </summary>
-    private bool MergeWith(List<FileEntry> onDisk)
+    private bool MergeWith(List<FileEntry> onDisk, HashSet<Guid> deleted, Guid? inUse)
     {
         if (onDisk.Any(e => e.Id is null)
             || onDisk.Select(e => e.Id).Distinct().Count() != onDisk.Count
@@ -245,9 +273,12 @@ public sealed class ProfileStore
         foreach (var profile in _profiles)
         {
             if (onDiskIds.Contains(profile.Id)) continue;
-            var deletedElsewhere = _baseline.TryGetValue(profile.Id, out var before)
+            var deletedElsewhere = profile.Id != inUse
+                                   && deleted.Contains(profile.Id)
+                                   && _baseline.TryGetValue(profile.Id, out var before)
                                    && JsonNode.DeepEquals(ToEntry(profile), before);
-            if (!deletedElsewhere) merged.Add(profile);       // added, or changed, here
+            if (deletedElsewhere) _baseline.Remove(profile.Id);
+            else merged.Add(profile);       // added, changed or connected here, or dropped by an older build
         }
 
         _profiles.Clear();
@@ -289,6 +320,40 @@ public sealed class ProfileStore
     {
         _baseline.Clear();
         foreach (var profile in _profiles) _baseline[profile.Id] = ToEntry(profile);
+    }
+
+    // The file as just read is the baseline. A profile kept though the file
+    // lacks it keeps its entry, which tells it from one added here.
+    private void RememberBaseline(List<FileEntry> onDisk)
+    {
+        foreach (var e in onDisk) _baseline[e.Id!.Value] = ToEntry(e.Profile);
+    }
+
+    // A profile missing from the file is not proof that it was deleted, so a
+    // copy that deletes one lists its Id beside the file. The Id stays until
+    // the profile is written again: a window can hold a deleted profile for as
+    // long as it is open.
+    private static string DeletedPath(string path) => path + ".deleted";
+
+    /// <summary>The Ids on the deleted list. Empty when there is no list, or
+    /// the file is not one; no profile is taken away then. A list that cannot
+    /// be opened throws: a save over it would lose the deletions it holds.</summary>
+    private static HashSet<Guid> ReadDeleted(string path)
+    {
+        var file = DeletedPath(path);
+        if (!File.Exists(file)) return new();
+        var text = File.ReadAllText(file);
+        try { return JsonSerializer.Deserialize<HashSet<Guid>>(text) ?? new(); }
+        catch (JsonException) { return new(); }
+    }
+
+    private void WriteDeleted(string path, HashSet<Guid> ids)
+    {
+        var file = DeletedPath(path);
+        if (ids.Count == 0) { File.Delete(file); return; }
+        var tmp = file + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(ids.Order(), _json));
+        File.Move(tmp, file, overwrite: true);
     }
 
     /// <summary>A lock on this file's saves that the other running copies see.
@@ -390,7 +455,9 @@ public sealed class ProfileStore
         p.Port          = port;
         p.AccountName   = accountName;
         p.Mode          = mode;
-        if (!string.IsNullOrEmpty(plainPassword))
+        // Encrypting gives new bytes each time. The same password encrypted
+        // again would read as changed here and undo one set in another copy.
+        if (!string.IsNullOrEmpty(plainPassword) && plainPassword != GetPassword(p))
             p.EncryptedPassword = ProfileCrypto.Encrypt(plainPassword);
         if (autoConnect)
             foreach (var other in _profiles)
