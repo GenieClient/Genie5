@@ -1691,9 +1691,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         {
             // Genie 4's Save Layout As opened with the loaded layout's name.
             var prompt = new LayoutSavePrompt(
-                DefaultName:      string.IsNullOrWhiteSpace(_loadedLayoutName)
-                                      ? $"Layout {DateTime.Now:yyyy-MM-dd}"
-                                      : _loadedLayoutName,
+                DefaultName:      LoadedLayoutName() is { Length: > 0 } loaded
+                                      ? loaded
+                                      : $"Layout {DateTime.Now:yyyy-MM-dd}",
                 ProfileAvailable: _profileLayouts is not null,
                 ProfileNames:     _profileLayouts?.List() ?? Array.Empty<string>(),
                 GlobalNames:      _globalLayouts.List());
@@ -1726,14 +1726,26 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             var layout  = CaptureCurrentLayout();
             layout.Name = name;
             store.Save(layout);
-            _loadedLayoutName = layout.Name;
+            RememberLoadedLayout(layout.Name);
             RefreshSavedLayoutList();
             GameText.AddSystemLine(
                 $"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
         });
 
-        // Save Default Layout: Genie 4's item of that name. No dialog.
-        SaveDefaultLayoutCommand = ReactiveCommand.Create(SaveDefaultLayout);
+        // Save Default Layout: Genie 4's item of that name. No dialog while the
+        // window has a saved profile (the one it is, or was last, connected on).
+        // With none, it writes the default every profile without its own starts
+        // with, so the menu asks first; the typed command is a deliberate act
+        // and does not.
+        SaveDefaultLayoutCommand = ReactiveCommand.CreateFromTask(async () =>
+        {
+            if (!DefaultLayoutGoesToProfile && !await ConfirmLayoutOverwrite.Handle(
+                    new LayoutOverwriteQuestion("Save Default Layout",
+                        "This window has no saved profile, so this sets the global default layout, " +
+                        "which every profile without a default of its own starts with. Save it?")))
+                return;
+            SaveDefaultLayout();
+        });
         SaveDefaultLayoutCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutCommand", ex));
 
         // ── Edit → Theme commands (#20) ───────────────────────────────────
@@ -6750,7 +6762,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             RefreshVisibilityBools();
         }
 
-        _loadedLayoutName = layout.Name;
+        RememberLoadedLayout(layout.Name);
     }
 
     /// <summary>
@@ -7281,7 +7293,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         var layout  = CaptureCurrentLayout();
         layout.Name = name.Trim();
         store.Save(layout);
-        _loadedLayoutName = layout.Name;
+        RememberLoadedLayout(layout.Name);
         RefreshSavedLayoutList();
         GameText.AddSystemLine($"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
     }
@@ -7302,7 +7314,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         if (ConnectedProfile is { } profile && _profileLayouts is { } own)
         {
-            layout.Name = NameForDefaultLayout(profile.DefaultLayoutName);
+            layout.Name = NameForDefaultLayout(profile.DefaultLayoutName, own);
             own.Save(layout);
             profile.DefaultLayoutName = layout.Name;
             SaveProfiles();
@@ -7310,28 +7322,62 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         }
         else
         {
-            layout.Name = NameForDefaultLayout(Display.GlobalDefaultLayout);
+            layout.Name = NameForDefaultLayout(Display.GlobalDefaultLayout, _globalLayouts);
             _globalLayouts.Save(layout);
             Display.GlobalDefaultLayout = layout.Name;
             Display.Save(_displayPath);
             GameText.AddSystemLine($"[layout] no profile connected — saved '{layout.Name}' as the global default.");
         }
 
-        _loadedLayoutName = layout.Name;
+        RememberLoadedLayout(layout.Name);
         RefreshSavedLayoutList();
     }
+
+    /// <summary>True when Save Default Layout writes to the connected profile,
+    /// false when it writes the global default.</summary>
+    private bool DefaultLayoutGoesToProfile => ConnectedProfile is not null && _profileLayouts is not null;
 
     /// <summary>The layout on screen keeps its name; with none loaded, the
     /// current default is saved over; with neither, a new one is made. A
     /// shipped layout's name is passed over, so the save never hides a
-    /// built-in behind a different arrangement.</summary>
-    private string NameForDefaultLayout(string? currentDefault)
+    /// built-in behind a different arrangement. The new one is "Default", or
+    /// "Default 2" and so on when <paramref name="store"/> already holds a
+    /// layout of that name: that one was not asked for and is left alone.</summary>
+    private string NameForDefaultLayout(string? currentDefault, Settings.LayoutStore store)
     {
-        foreach (var name in new[] { _loadedLayoutName, currentDefault })
+        foreach (var name in new[] { LoadedLayoutName(), currentDefault })
             if (!string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name))
                 return name;
-        return DefaultLayoutSaveName;
+
+        var fresh = DefaultLayoutSaveName;
+        for (var n = 2; store.Exists(fresh); n++)
+            fresh = $"{DefaultLayoutSaveName} {n}";
+        return fresh;
     }
+
+    /// <summary>True when a store held the loaded layout at the time it was
+    /// loaded or saved. One applied from elsewhere is in no store.</summary>
+    private bool _loadedLayoutWasStored;
+
+    private void RememberLoadedLayout(string? name)
+    {
+        _loadedLayoutName      = name;
+        _loadedLayoutWasStored = LoadedLayoutIsInAStore();
+    }
+
+    /// <summary>The loaded layout's name, unless that layout was in a store and
+    /// no store holds it any more: deleted or renamed here, in Manage Layouts
+    /// or by another window. Then the name is forgotten, so the layout is not
+    /// written back under it.</summary>
+    private string? LoadedLayoutName()
+    {
+        if (_loadedLayoutWasStored && !LoadedLayoutIsInAStore()) _loadedLayoutName = null;
+        return _loadedLayoutName;
+    }
+
+    private bool LoadedLayoutIsInAStore() =>
+        _loadedLayoutName is { Length: > 0 } name
+        && ((_profileLayouts?.Exists(name) ?? false) || _globalLayouts.Exists(name));
 
     private void LayoutCmdSetDefault(string name)
     {
