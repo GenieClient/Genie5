@@ -9,3 +9,5 @@ using System.Runtime.CompilerServices;
 // StreamTabsViewModel tests can drive the real GameEvents relay without
 // reflecting into a private field. Test-only; no effect on shipped behavior.
 [assembly: InternalsVisibleTo("Genie.App.Tests")]
+// The same hook for the headless tests, where the UI thread is a real one.
+[assembly: InternalsVisibleTo("Genie.App.HeadlessTests")]

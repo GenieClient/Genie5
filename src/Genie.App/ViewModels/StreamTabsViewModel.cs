@@ -135,9 +135,12 @@ public class StreamTabsViewModel : ReactiveObject
         foreach (var buf in All)
             buf.Names = core.NameHighlights;
 
-        core.GameEvents.OfType<TextEvent>()
-            .Where(e => e.Stream != "main")
-            .ObserveOn(RxApp.MainThreadScheduler)
+        // Through the main window's queue when there is one, so a line copied
+        // into Main keeps its place among Main's own lines (public #452).
+        var streamText = core.GameEvents.OfType<TextEvent>()
+            .Where(e => e.Stream != "main");
+        (main is null ? streamText.ObserveOn(RxApp.MainThreadScheduler)
+                      : streamText.InTurn(main.UiQueue))
             .Subscribe(e =>
             {
                 var buf = e.Stream switch

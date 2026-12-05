@@ -47,6 +47,14 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
     private bool _stKneeling, _stSitting, _stProne, _stStunned, _stHidden,
                  _stInvisible, _stWebbed, _stBleeding, _stJoined, _stDead;
 
+    // Game text, prompts, indicators and echoes reach the UI thread through
+    // this one queue, so they are shown in the order the core raised them.
+    // With a queue per kind, a busy UI thread showed a script's commands
+    // together and the game's replies after them (public #452). Stream
+    // windows use it too, for the lines they copy into this window.
+    private UiQueue? _uiQueue;
+    public UiQueue UiQueue => _uiQueue ??= new UiQueue();
+
     public ObservableCollection<TextLine> Lines { get; } = [];
 
     /// <summary>Live per-window settings for the main game window ("game-text"),
@@ -156,7 +164,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
         core.GameEvents
             .OfType<TextEvent>()
             .Where(e => e.Stream == "main")
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(e =>
             {
                 // DR's bare re-send of a talk/whispers line already shown via
@@ -217,7 +225,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
         // Read live so #config prompt / promptbreak / promptforce apply at once.
         core.GameEvents
             .OfType<PromptEvent>()
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(e =>
             {
                 if (DisplaySettings?.ShowGameText == false) return;
@@ -238,7 +246,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
         // rather than project the HashSet on every prompt.
         core.GameEvents
             .OfType<IndicatorEvent>()
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(e =>
             {
                 switch (e.IndicatorId.ToUpperInvariant())
@@ -269,7 +277,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
                 rx => (t, k) => rx((t, k)),
                 h => core.ClassifiedEchoLine += h,
                 h => core.ClassifiedEchoLine -= h)
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(t =>
             {
                 var scriptLine = t.Kind is EchoKind.ScriptCommand or EchoKind.ScriptEcho
@@ -288,7 +296,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
                 rx => (t, c, m) => rx((t, c, m)),
                 h => core.EchoStyledLine += h,
                 h => core.EchoStyledLine -= h)
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(t =>
             {
                 if (DisplaySettings?.ShowEchoText == false) return;
