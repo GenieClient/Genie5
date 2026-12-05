@@ -3188,7 +3188,20 @@ public sealed class ScriptEngine
             // run and it read as an error (smoke 2026-08-03 finding #10). The
             // diagnostic survives at debuglevel ≥3 for authors chasing a
             // remove that genuinely should have matched.
-            var pat = SubstituteVars(trimmed[7..].Trim(), inst);
+            //
+            // An evaluated action is the exception. It is stored as its bare
+            // expression with the variables left in (they are read afresh every
+            // time it is checked), so `action remove eval <expr>` has to be
+            // matched the same way: the word "eval" comes off and nothing is
+            // substituted. Genie 4 does both (Script.cs EvalAction skips
+            // ParseVariables for an eval trigger; ClassActionList.Remove strips
+            // "eval "). Comparing "eval <values>" with "<expression>" never
+            // matched, so the action stayed on after the script had unloaded
+            // it, and the usual remove-then-register left two of it.
+            var arg = trimmed[7..].Trim();
+            var pat = arg.StartsWith("eval ", StringComparison.OrdinalIgnoreCase)
+                ? arg[5..].Trim()
+                : SubstituteVars(arg, inst);
             int n = inst.Actions.RemoveAll(a =>
                 string.Equals(a.Pattern, pat, StringComparison.OrdinalIgnoreCase));
             if (n == 0) DbgEcho(inst, 3, $"action remove: no trigger matched '{pat}'");
@@ -3250,20 +3263,39 @@ public sealed class ScriptEngine
         }
         bool isRegex = !isEval;
 
+        // One action per trigger, as in Genie 4. There a script's actions live
+        // in a list keyed by the trigger (ClassActionList : SortedList in
+        // Script.cs), and registering a trigger that is already present
+        // REPLACES that action: command, label and on/off state. Scripts
+        // written for Genie 4 lean on it. They run the same `action` lines
+        // again each time they pass through their set-up code, and a long-
+        // running one does that all day. Appending instead kept one more copy
+        // per pass: each with its own compiled regex, each tried against every
+        // game line, each running its command again on a match.
+        int existing = inst.Actions.FindIndex(a =>
+            string.Equals(a.Pattern, pattern, StringComparison.Ordinal));
+
         // Pre-compile so the per-line FireActions hot path doesn't pay the
         // regex compile cost on every game line for every registered action
         // (travel.cmd alone registers ~30 of them).
         Regex? compiled = null;
         if (isRegex)
         {
-            // Built with the RegexSafety match-timeout (deep-dive Phase 0): a
-            // catastrophic-backtracking action pattern must throw (caught at the
-            // match site) instead of wedging the pipeline for good.
-            try { compiled = Diagnostics.RegexSafety.Build(pattern, RegexOptions.Compiled, safe: true); }
-            catch (ArgumentException) { /* bad regex — TryMatch will return false */ }
+            // The same trigger text is the same regex: keep the one already
+            // compiled rather than compiling it again on every re-registration.
+            if (existing >= 0 && inst.Actions[existing] is { IsRegex: true, CompiledRegex: not null } old)
+                compiled = old.CompiledRegex;
+            else
+            {
+                // Built with the RegexSafety match-timeout (deep-dive Phase 0): a
+                // catastrophic-backtracking action pattern must throw (caught at the
+                // match site) instead of wedging the pipeline for good.
+                try { compiled = Diagnostics.RegexSafety.Build(pattern, RegexOptions.Compiled, safe: true); }
+                catch (ArgumentException) { /* bad regex — TryMatch will return false */ }
+            }
         }
 
-        inst.Actions.Add(new ScriptAction
+        var action = new ScriptAction
         {
             Label         = label,
             Command       = cmd,
@@ -3272,8 +3304,12 @@ public sealed class ScriptEngine
             IsEval        = isEval,
             Enabled       = true,
             CompiledRegex = compiled,
-        });
-        DbgEcho(inst, 5, $"action registered: cmd=\"{cmd}\" " +
+        };
+        // Replaced where it stands, so the order in which actions are tried
+        // stays the order in which their triggers were first registered.
+        if (existing >= 0) inst.Actions[existing] = action;
+        else               inst.Actions.Add(action);
+        DbgEcho(inst, 5, $"action {(existing >= 0 ? "replaced" : "registered")}: cmd=\"{cmd}\" " +
             (isEval ? "when eval" : isRegex ? "whenre" : "when") +
             $" \"{pattern}\"" + (label.Length > 0 ? $" label=({label})" : ""));
     }
