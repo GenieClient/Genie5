@@ -183,6 +183,20 @@ Some things behave differently, most of them to match Genie 4. Each is marked
   once, on the text sent to the game; a typed `#` command does not reach them, and an
   alias fires them on what it expands to. Script actions already ran once and are
   unchanged. Thanks @syntaki for spotting it.
+- **Two Genie windows no longer undo each other's saved profiles** — each window used
+  to write its whole profile list at every save. A profile added in one window, saved
+  password included, was dropped by the next save in another, and a startup layout set
+  in one was undone by the other. A save now reads the file again and adds only what
+  that window changed, and the Connect, Manage Layouts and Configuration windows show
+  profiles made in another window. A profile deleted in one window goes from the
+  others too. A window that is connected on it keeps it while it is connected, and
+  a save from that window during that time puts the profile back in the file.
+  Deletions are noted in a small file beside the list,
+  `Config/profiles.json.deleted`. **Close every Genie window when you update**: a
+  window still running an older version saves the old way. It can undo changes made in
+  the others until it is closed, and a profile deleted in the older window is written
+  back by a newer one, because nothing records that it was deleted
+  ([#443](https://github.com/GenieClient/Genie5/issues/443)).
 
 # Genie 5 — v5.0.1
 

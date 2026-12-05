@@ -1209,7 +1209,7 @@ public class ProfileStoreSharedFileTests
 
             using (new OtherCopySaving(path))
             {
-                mine.Save(path);
+                Assert.False(mine.Save(path));
                 // ... and now writes what it read, with its own profile.
                 File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(other.Profiles));
             }

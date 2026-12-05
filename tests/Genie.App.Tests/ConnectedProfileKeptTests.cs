@@ -11,6 +11,7 @@ namespace Genie.App.Tests;
 /// The window tells the profile store which profile it is connected on, so
 /// that profile stays in its list when another window deletes it. Without
 /// that a later edit of it, a startup layout for instance, was saved to nothing.
+/// Once the connection is over the deletion goes through here as well.
 /// </summary>
 public class ConnectedProfileKeptTests
 {
@@ -30,9 +31,24 @@ public class ConnectedProfileKeptTests
             Connected = Vm.Profiles.Add("Bravo", "h", 1, "acct2", "pw", characterName: "Bravo");
             Vm.SaveProfiles();
             ProfilesPath = Directory.GetFiles(_dir, "profiles.json", SearchOption.AllDirectories).Single();
-            // A connect sets it; there is no game to connect to here.
+            // A connect sets both; there is no game to connect to here.
             typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.ConnectedProfile))!
                 .SetValue(Vm, Connected);
+            SetConnected(true);
+        }
+
+        /// <summary>What the connection's state events set. The profile stays
+        /// set after a disconnect, as in the app.</summary>
+        public void SetConnected(bool connected) =>
+            typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.IsConnected))!
+                .SetValue(Vm, connected);
+
+        public Guid[] DeletedListOnDisk()
+        {
+            var list = ProfilesPath + ".deleted";
+            return File.Exists(list)
+                ? System.Text.Json.JsonSerializer.Deserialize<Guid[]>(File.ReadAllText(list)) ?? Array.Empty<Guid>()
+                : Array.Empty<Guid>();
         }
 
         /// <summary>Another window deletes the profile this one is connected on.</summary>
@@ -79,5 +95,46 @@ public class ConnectedProfileKeptTests
 
         Assert.Contains(h.Connected, h.Vm.Profiles.Profiles);
         Assert.Equal(new[] { "Alpha", "Bravo" }, h.NamesOnDisk());
+    }
+
+    [Fact]
+    public void After_the_connection_ended_a_refresh_lets_the_deleted_profile_go()
+    {
+        using var h = new Harness();
+        h.SetConnected(false);
+        h.DeleteItElsewhere();
+
+        h.Vm.RefreshProfiles();
+
+        Assert.DoesNotContain(h.Connected, h.Vm.Profiles.Profiles);
+    }
+
+    [Fact]
+    public void After_the_connection_ended_a_save_does_not_write_the_deleted_profile_back()
+    {
+        using var h = new Harness();
+        h.SetConnected(false);
+        h.DeleteItElsewhere();
+
+        h.Vm.SaveProfiles();
+
+        Assert.DoesNotContain(h.Connected, h.Vm.Profiles.Profiles);
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
+        Assert.Contains(h.Connected.Id, h.DeletedListOnDisk());
+    }
+
+    [Fact]
+    public void A_profile_deleted_while_connected_goes_once_the_connection_has_ended()
+    {
+        using var h = new Harness();
+        h.DeleteItElsewhere();
+        h.Vm.RefreshProfiles();                       // connected: kept
+        Assert.Contains(h.Connected, h.Vm.Profiles.Profiles);
+
+        h.SetConnected(false);
+        h.Vm.RefreshProfiles();
+
+        Assert.DoesNotContain(h.Connected, h.Vm.Profiles.Profiles);
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
     }
 }

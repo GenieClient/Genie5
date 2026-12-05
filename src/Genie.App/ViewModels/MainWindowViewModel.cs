@@ -2581,7 +2581,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // Save is atomic and non-throwing; a false return means the profile the
         // user just entered did NOT reach disk. Silently dropping that would
         // have them discover it at the next launch.
-        if (!Profiles.Save(_profilesPath, ConnectedProfile?.Id))
+        if (!Profiles.Save(_profilesPath, ProfileInUse))
             ErrorLog.Log("ProfileStore.Save",
                 new IOException($"could not write {_profilesPath} — profile changes were not saved ({Profiles.LastSaveError})."));
         UpdateWindowTitle();   // the only saved profile is named in the title
@@ -2592,7 +2592,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// this one read the file. Called before a profile list is shown, so a
     /// profile made in another window is there to pick, and is not made twice.
     /// </summary>
-    public void RefreshProfiles() => Profiles.Refresh(_profilesPath, ConnectedProfile?.Id);
+    public void RefreshProfiles() => Profiles.Refresh(_profilesPath, ProfileInUse);
+
+    /// <summary>The profile a save or refresh keeps in the list though another
+    /// window deleted it: the one this window is connected on, and only while
+    /// it is connected. <see cref="ConnectedProfile"/> stays set after a
+    /// disconnect; without the second condition a window that once connected
+    /// on a profile would write it back for as long as it stayed open.</summary>
+    private Guid? ProfileInUse => IsConnected ? ConnectedProfile?.Id : null;
 
     /// <summary>
     /// File → Maps Directory... Opens a native folder picker, persists the
