@@ -103,6 +103,79 @@ public sealed class LayoutFileTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(read.Error));
     }
 
+    [Theory]
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":null}}""")]   // a group with no list
+    [InlineData("""{"DockTree":{}}""")]                                         // a tree with no kind
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":[]}}""")]      // a tree with no window
+    [InlineData("""{"DockTree":{"Kind":"leaf","Id":"room"}}""")]                // a window where the root group goes
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},null]}}""")]
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},{"Kind":"documentdock","Children":null}]}}""")]
+    [InlineData("""{"WindowedMode":true,"MdiBounds":{"game-text":null}}""")]    // a window with no position
+    [InlineData("""{"MdiBounds":{"game-text":{"X":0,"Y":0,"Width":300,"Height":200,"State":"Normal"}},"VisibleTools":null}""")]
+    [InlineData("""{"VisibleTools":["room"],"FloatingWindows":[null]}""")]
+    [InlineData("""{"VisibleTools":["room"],"FloatingWindows":[{"ToolIds":null}]}""")]
+    public void A_layout_that_cannot_be_built_is_refused(string text)
+    {
+        var read = LayoutFile.Read(Write("broken.json", text));
+
+        Assert.Null(read.Layout);
+        Assert.StartsWith("not a ", read.Error);
+    }
+
+    [Theory]
+    // A number the window or the dock cannot be given. "NaN" is how a layout writes "automatic".
+    [InlineData("""{"VisibleTools":["room"],"HasWindowGeometry":true,"WindowWidth":"Infinity"}""")]
+    [InlineData("""{"VisibleTools":["room"],"HasWindowGeometry":true,"WindowHeight":"-Infinity"}""")]
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Proportion":"Infinity","Children":[{"Kind":"leaf","Id":"room"}]}]}}""")]
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Proportion":-1,"Children":[{"Kind":"leaf","Id":"room"}]}]}}""")]
+    [InlineData("""{"WindowedMode":true,"MdiBounds":{"room":{"X":0,"Y":0,"Width":"Infinity","Height":200,"State":"Normal"}}}""")]
+    [InlineData("""{"WindowedMode":true,"MdiBounds":{"room":{"X":"NaN","Y":0,"Width":300,"Height":200,"State":"Normal"}}}""")]
+    // A tree with no window in it is all that would be shown; the list of open windows is not used then.
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":[]},"VisibleTools":["room"]}""")]
+    // Without a tree the list is what is shown, and it is empty.
+    [InlineData("""{"MdiBounds":{"room":{"X":0,"Y":0,"Width":300,"Height":200,"State":"Normal"}}}""")]
+    // A Genie 4 layout with no window Genie 5 has.
+    [InlineData("<Genie><Windows/></Genie>")]
+    public void A_layout_that_would_fail_or_show_nothing_is_refused(string text)
+    {
+        var read = LayoutFile.Read(Write("broken.json", text));
+
+        Assert.Null(read.Layout);
+        Assert.StartsWith("not a ", read.Error);
+    }
+
+    [Theory]
+    // Every window floating: the tree holds none, the floating windows do.
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":[]},"FloatingWindows":[{"ToolIds":["room"],"X":10,"Y":10,"Width":300,"Height":200}]}""")]
+    // An automatic proportion is written as "NaN".
+    [InlineData("""{"DockTree":{"Kind":"proportional","Proportion":"NaN","Children":[{"Kind":"tooldock","Proportion":0.25,"Children":[{"Kind":"leaf","Id":"room"}]}]}}""")]
+    // What the dock builder skips is not a fault: a kind it does not know, a window with no id.
+    [InlineData("""{"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},{"Kind":"future"},{"Kind":"leaf"}]}}""")]
+    // In windowed mode the tree is not used, so a broken one does not matter.
+    [InlineData("""{"WindowedMode":true,"DockTree":{"Kind":"proportional","Children":null},"MdiBounds":{"game-text":{"X":0,"Y":0,"Width":300,"Height":200,"State":"Normal"}}}""")]
+    public void What_applying_a_layout_does_not_use_is_not_checked(string text)
+    {
+        var read = LayoutFile.Read(Write("fine.json", text));
+
+        Assert.NotNull(read.Layout);
+        Assert.Null(read.Error);
+    }
+
+    [Fact]
+    public void A_file_at_the_size_limit_reads_and_one_byte_over_is_refused()
+    {
+        var json = Genie5Json();
+        var atLimit = Write("at-limit.json", json + new string(' ', (int)LayoutFile.MaxBytes - json.Length));
+        var over    = Write("over.json",     json + new string(' ', (int)LayoutFile.MaxBytes - json.Length + 1));
+        Assert.Equal(LayoutFile.MaxBytes, new FileInfo(atLimit).Length);
+
+        Assert.NotNull(LayoutFile.Read(atLimit).Layout);
+
+        var read = LayoutFile.Read(over);
+        Assert.Null(read.Layout);
+        Assert.Contains("larger than 1 MB", read.Error);
+    }
+
     [Fact]
     public void A_missing_file_is_refused()
     {

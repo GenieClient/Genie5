@@ -1808,7 +1808,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         BrowseLayoutCommand = ReactiveCommand.CreateFromTask<LayoutMenuItem>(async _ =>
         {
             if (await PickLayoutFileAsync() is { } path)
-                LoadLayoutFromFile(path);
+                await LoadLayoutFromFileAsync(path);
         });
         BrowseLayoutCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("BrowseLayoutCommand", ex));
 
@@ -6872,10 +6872,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     }
 
     /// <summary>Apply a layout file from anywhere on disk: a Genie 5 layout, or
-    /// a Genie 4 <c>.layout</c>, which is converted. False when it is neither.</summary>
-    internal bool LoadLayoutFromFile(string path)
+    /// a Genie 4 <c>.layout</c>, which is converted. False when it is neither,
+    /// and then nothing has changed.</summary>
+    internal async Task<bool> LoadLayoutFromFileAsync(string path)
     {
-        var read = Settings.LayoutFile.Read(path);
+        // Read, converted and checked off the UI thread, so a slow disk or a
+        // wrong pick does not freeze the window. Applied back on it.
+        var read = await Task.Run(() => Settings.LayoutFile.Read(path));
         if (read.Layout is not { } layout)
         {
             GameText.AddSystemLine($"[layout] could not load '{path}': {read.Error}");

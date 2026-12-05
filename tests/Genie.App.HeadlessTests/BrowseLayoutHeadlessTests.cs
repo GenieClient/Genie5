@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Controls;
 using Avalonia.Data;
@@ -197,7 +198,7 @@ public class BrowseLayoutHeadlessTests : IDisposable
     // ── Loading a picked file ────────────────────────────────────────────
 
     [AvaloniaFact]
-    public void A_layout_file_outside_the_stores_is_applied()
+    public async Task A_layout_file_outside_the_stores_is_applied()
     {
         var vm = NewVm();
         vm.Display.ShowIconBar = false;
@@ -209,7 +210,7 @@ public class BrowseLayoutHeadlessTests : IDisposable
         vm.Display.ShowIconBar = vm.Display.ShowScriptBar = vm.Display.StatusBarAtBottom = true;
         var before = vm.DockLayout;
 
-        Assert.True(vm.LoadLayoutFromFile(path));
+        Assert.True(await vm.LoadLayoutFromFileAsync(path));
 
         Assert.False(vm.Display.ShowIconBar);
         Assert.False(vm.Display.ShowScriptBar);
@@ -219,13 +220,13 @@ public class BrowseLayoutHeadlessTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void A_loaded_file_is_not_copied_into_the_saved_layouts()
+    public async Task A_loaded_file_is_not_copied_into_the_saved_layouts()
     {
         var vm = NewVm();
         var path = Path.Combine(_elsewhere, "my hunt.json");
         File.WriteAllText(path, vm.CaptureCurrentLayout().ToJson());
 
-        Assert.True(vm.LoadLayoutFromFile(path));
+        Assert.True(await vm.LoadLayoutFromFileAsync(path));
         Refresh(vm);
 
         Assert.DoesNotContain(vm.SavedLayouts, i => i.Name == "my hunt");
@@ -233,14 +234,14 @@ public class BrowseLayoutHeadlessTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void A_Genie_4_layout_file_is_converted_and_applied()
+    public async Task A_Genie_4_layout_file_is_converted_and_applied()
     {
         var vm = NewVm();
         Assert.False(vm.Display.WindowedMode);
         var path = Path.Combine(_elsewhere, "bottomright.layout");
         File.WriteAllText(path, Genie4Xml);
 
-        Assert.True(vm.LoadLayoutFromFile(path));
+        Assert.True(await vm.LoadLayoutFromFileAsync(path));
 
         Assert.True(vm.Display.WindowedMode);
         var lines = vm.GameText.Lines.Select(l => l.Text).ToList();
@@ -253,7 +254,7 @@ public class BrowseLayoutHeadlessTests : IDisposable
     [InlineData("empty.json", "{}")]
     [InlineData("notes.layout", "these are my notes")]
     [InlineData("scripts.layout", "<Genie><Scripts/></Genie>")]
-    public void A_file_that_is_not_a_layout_changes_nothing_and_says_so(string fileName, string text)
+    public async Task A_file_that_is_not_a_layout_changes_nothing_and_says_so(string fileName, string text)
     {
         var vm = NewVm();
         vm.Display.ShowIconBar = false;
@@ -261,7 +262,7 @@ public class BrowseLayoutHeadlessTests : IDisposable
         var path = Path.Combine(_elsewhere, fileName);
         File.WriteAllText(path, text);
 
-        Assert.False(vm.LoadLayoutFromFile(path));
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
 
         Assert.Same(before, vm.DockLayout);
         Assert.False(vm.Display.ShowIconBar);
@@ -269,14 +270,61 @@ public class BrowseLayoutHeadlessTests : IDisposable
         Assert.StartsWith($"[layout] could not load '{path}': not a Genie", LastLine(vm));
     }
 
+    // A file that looks like a layout and cannot be built. Each of these used
+    // to change the bars, save them, and then fail on the windows.
+    [AvaloniaTheory]
+    [InlineData("no-children.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":null}}""")]
+    [InlineData("empty-tree.json", """{"ShowStatusBar":false,"DockTree":{}}""")]
+    [InlineData("null-bounds.json", """{"ShowStatusBar":false,"WindowedMode":true,"MdiBounds":{"game-text":null}}""")]
+    [InlineData("half-tree.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},{"Kind":"tooldock","Children":null}]}}""")]
+    [InlineData("null-entry.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},null]}}""")]
+    [InlineData("leaf-root.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"leaf","Id":"room"}}""")]
+    [InlineData("null-float.json", """{"ShowStatusBar":false,"VisibleTools":["room"],"FloatingWindows":[null]}""")]
+    [InlineData("infinite-width.json", """{"ShowStatusBar":false,"VisibleTools":["room"],"HasWindowGeometry":true,"WindowWidth":"Infinity"}""")]
+    [InlineData("infinite-share.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Proportion":"Infinity","Children":[{"Kind":"leaf","Id":"room"}]},{"Kind":"tooldock","Proportion":0.25,"Children":[{"Kind":"leaf","Id":"mapper"}]}]}}""")]
+    public async Task A_layout_file_that_cannot_be_built_changes_nothing_and_says_so(string fileName, string text)
+    {
+        var vm = NewVm();
+        Assert.True(vm.Display.ShowStatusBar);
+        var displayFile = Path.Combine(_dir, "data", "Config", "display.json");
+        vm.Display.Save(displayFile);
+        var savedBefore = File.ReadAllText(displayFile);
+        var before = vm.DockLayout;
+        var path = Path.Combine(_elsewhere, fileName);
+        File.WriteAllText(path, text);
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.True(vm.Display.ShowStatusBar);
+        Assert.False(vm.Display.WindowedMode);
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal(savedBefore, File.ReadAllText(displayFile));
+        Assert.StartsWith($"[layout] could not load '{path}': not a ", LastLine(vm));
+    }
+
     [AvaloniaFact]
-    public void A_file_that_has_gone_changes_nothing_and_says_so()
+    public async Task A_file_over_the_size_limit_is_not_read()
+    {
+        var vm = NewVm();
+        var before = vm.DockLayout;
+        var path = Path.Combine(_elsewhere, "huge.json");
+        // A good layout, padded past the limit: only its size is wrong.
+        File.WriteAllText(path, vm.CaptureCurrentLayout().ToJson() + new string(' ', (int)LayoutFile.MaxBytes));
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal($"[layout] could not load '{path}': the file is larger than 1 MB, so it is not a layout", LastLine(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task A_file_that_has_gone_changes_nothing_and_says_so()
     {
         var vm = NewVm();
         var before = vm.DockLayout;
         var path = Path.Combine(_elsewhere, "gone.json");
 
-        Assert.False(vm.LoadLayoutFromFile(path));
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
 
         Assert.Same(before, vm.DockLayout);
         Assert.StartsWith($"[layout] could not load '{path}': ", LastLine(vm));

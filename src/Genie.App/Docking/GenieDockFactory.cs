@@ -1043,6 +1043,42 @@ public class GenieDockFactory : Factory
         FloatTool("mapper");
     }
 
+    // ── Checking a tree from outside the stores ─────────────────────────────
+    // BuildLayout trusts its snapshot. A file picked with Load Layout ▸ Browse
+    // is checked with these first; keep them in step with BuildNode.
+
+    private static bool IsDockKind(string? kind) => kind is "proportional" or "documentdock" or "tooldock";
+
+    /// <summary>Why <see cref="BuildLayout"/> could not build this tree, or null.</summary>
+    internal static string? TreeProblem(DockNodeSnapshot root)
+    {
+        if (!IsDockKind(root.Kind)) return "its dock tree does not start with a group of windows";
+        return GroupProblem(root);
+    }
+
+    private static string? GroupProblem(DockNodeSnapshot group)
+    {
+        // NaN is an automatic share; any other share has to be a size.
+        if (!double.IsNaN(group.Proportion) && !(double.IsFinite(group.Proportion) && group.Proportion >= 0))
+            return "a group in its dock tree has a share that is not a size";
+        if (group.Children is null) return "a group in its dock tree has no list of windows";
+        foreach (var child in group.Children)
+        {
+            if (child is null) return "its dock tree has an empty entry";
+            if (IsDockKind(child.Kind) && GroupProblem(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
+
+    /// <summary>True when the tree holds at least one window. One that holds
+    /// none would close every window if it were applied.</summary>
+    internal static bool NamesAWindow(DockNodeSnapshot? node)
+    {
+        if (node is null) return false;
+        if (node.Kind == "leaf") return !string.IsNullOrEmpty(node.Id);
+        return IsDockKind(node.Kind) && node.Children is { } children && children.Any(NamesAWindow);
+    }
+
     private IDockable? BuildNode(DockNodeSnapshot n)
     {
         switch (n.Kind)
