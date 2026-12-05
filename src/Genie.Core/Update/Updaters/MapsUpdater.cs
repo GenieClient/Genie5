@@ -250,7 +250,8 @@ public sealed class MapsUpdater : IUpdater
             Succeeded: errors.Count == 0,
             Summary:   summary,
             Errors:    errors,
-            Notes:     notes.Count > 0 ? notes : null);
+            Notes:     notes.Count > 0 ? notes : null,
+            Changed:   newRows + mergedRows);
     }
 
     /// <summary>

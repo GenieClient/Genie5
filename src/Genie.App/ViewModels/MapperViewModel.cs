@@ -445,6 +445,22 @@ public partial class MapperViewModel : ReactiveObject
     /// <summary>Result summary shown after the last update completes (or fails).</summary>
     [Reactive] public string UpdateSummary    { get; private set; } = "";
 
+    /// <summary>Most errors listed under a finished update's result line; the
+    /// rest are counted.</summary>
+    internal const int MaxNoticeErrors = 3;
+
+    /// <summary>Tests: the sources an update reads instead of the configured feeds.</summary>
+    internal Func<IReadOnlyList<IFileListSource>>? MapsSourcesOverride { get; set; }
+
+    /// <summary>
+    /// A <c>[mapper]</c> line for the game window about Update / Repair Maps (and
+    /// a failed Float): one when it starts and one with the result or the error.
+    /// Genie 4 echoed both in <c>scriptecho</c> (<c>FormMain.updateMapsToolStripMenuItem_Click</c>);
+    /// without them the menu items looked as if they did nothing (public #423).
+    /// Goes out through <see cref="Notice"/>, like the mapper's other notices.
+    /// </summary>
+    private void EchoUpdate(string text) => Notice?.Invoke("[mapper] " + text);
+
     /// <summary>Absolute path to the Maps directory the next update will write into.</summary>
     [Reactive] public string MapsDirectory    { get; set; } = "";
 
@@ -888,17 +904,22 @@ public partial class MapperViewModel : ReactiveObject
             IsUpdating    = false;
             UpdateStatus  = "";
             UpdateSummary = $"Update failed: {ex.Message}";
+            EchoUpdate($"Map update failed: {ex.Message}");
         });
         RepairMapsCommand.ThrownExceptions.Subscribe(ex =>
         {
             IsUpdating    = false;
             UpdateStatus  = "";
             UpdateSummary = $"Repair failed: {ex.Message}";
+            EchoUpdate($"Map repair failed: {ex.Message}");
         });
 
         FloatCommand = ReactiveCommand.Create(() => FloatRequested?.Invoke());
         FloatCommand.ThrownExceptions.Subscribe(ex =>
-            UpdateSummary = $"Float failed: {ex.Message}");
+        {
+            UpdateSummary = $"Float failed: {ex.Message}";
+            EchoUpdate($"Float failed: {ex.Message}");
+        });
 
         // Lambdas wrapped to return Unit so the inferred command type is
         // ReactiveCommand<Unit, Unit> rather than <Unit, int>.
@@ -2945,6 +2966,7 @@ public partial class MapperViewModel : ReactiveObject
     /// </summary>
     private IReadOnlyList<IFileListSource> ResolveMapsSources()
     {
+        if (MapsSourcesOverride is { } overrideSources) return overrideSources();
         if (!string.IsNullOrWhiteSpace(FeedConfigDir))
         {
             try
@@ -2977,6 +2999,9 @@ public partial class MapperViewModel : ReactiveObject
         IsUpdating    = true;
         UpdateStatus  = "Contacting the map repositories...";
         UpdateSummary = "";
+        EchoUpdate(repair
+            ? $"Repairing maps in {MapsDirectory}: re-downloading every zone. This may take a moment."
+            : $"Updating maps in {MapsDirectory}. This may take a moment.");
 
         try
         {
@@ -3006,7 +3031,6 @@ public partial class MapperViewModel : ReactiveObject
             UpdateSummary = repair
                 ? $"{result.Summary}  (repair: {damagedBefore:N0} damaged arc(s) found before the rewrite)"
                 : result.Summary;
-
             // Bump room-count display in case the active zone's JSON was
             // refreshed on disk — the engine will pick up the new data the
             // next time the user loads/reloads a zone.
@@ -3014,6 +3038,10 @@ public partial class MapperViewModel : ReactiveObject
 
             // Repopulate the zone dropdown — new files may have appeared.
             RefreshAvailableZones();
+
+            // The result goes out after the refresh, so a refresh that throws
+            // is reported as a failed update, not after a line that reads as success.
+            EchoResult(repair, UpdateSummary, result);
 
             // Rebuild the auto-detect index — new zones contain new server
             // room ids the player might walk into. Background task.
@@ -3024,6 +3052,27 @@ public partial class MapperViewModel : ReactiveObject
             IsUpdating   = false;
             UpdateStatus = "";
         }
+    }
+
+    /// <summary>The result line of an update, then up to
+    /// <see cref="MaxNoticeErrors"/> of its errors (a source that could not be
+    /// listed, a zone that failed to download), so a run that changed nothing
+    /// because the repository was unreachable doesn't read as "all current".
+    /// With errors and no zone written, the line says the maps were not updated.</summary>
+    private void EchoResult(bool repair, string summary, UpdateApplyResult result)
+    {
+        var errors = result.Errors;
+        var done   = repair ? "Maps repaired" : "Maps updated";
+        if (errors.Count == 0)
+        {
+            EchoUpdate($"{done}. {summary}");
+            return;
+        }
+        EchoUpdate(result.Changed == 0
+            ? $"{(repair ? "Maps not repaired" : "Maps not updated")}: nothing was written. {summary}"
+            : $"{done} with errors. {summary}");
+        foreach (var e in errors.Take(MaxNoticeErrors)) EchoUpdate("  " + e);
+        if (errors.Count > MaxNoticeErrors) EchoUpdate($"  …and {errors.Count - MaxNoticeErrors} more.");
     }
 }
 
