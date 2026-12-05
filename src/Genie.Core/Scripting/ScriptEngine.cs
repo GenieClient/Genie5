@@ -3709,11 +3709,41 @@ public sealed class ScriptEngine
         // survived as a bare sigil → `!(% = "")` (regression, Jason's live
         // mm_train run). The documented shrinks `%count-1` and `%%spell.Prep`
         // still work.
-        int nameEnd = j;
+        //
+        // Genie 4 parity (Script.cs ParseVariable:2421-2467): a variable can be
+        // stored under a name that holds brackets (`var direction(1) south`),
+        // and Genie 4 reads it back, because its candidate runs to the next
+        // space. So a name followed by a bracket group is searched from past
+        // the group(s). A list read comes first, as in Genie 4: with `list`
+        // defined, `%list(1)` is the element even if "list(1)" is stored too.
+        // A longer candidate resolves only when exactly that name is stored.
+        // Square brackets (`var sq[1] east`) make a name the same way; they
+        // never index a list. Genie 4 looks for a list index at the first
+        // round bracket of the word, so a name with square brackets can be
+        // the list: `%sq[1](0)`.
+        int top = j;
+        int listAt = j;                 // where a list index may stand
+        if (j < s.Length && (s[j] == '(' || s[j] == '['))
+        {
+            int open = s[j] == '(' ? j : FirstRoundBracket(s, j);
+            if (open >= 0 && IsListRead(s, nameStart, open, c, inst)) top = listAt = open;
+            else top = BracketNameEnd(s, j);
+        }
+        int nameEnd = top;
         string value = string.Empty;
         bool resolved = false;
+        bool inGroup = false;
         while (nameEnd > nameStart)
         {
+            if (nameEnd > j)
+            {
+                // Past the plain name only an end that closes a group, or
+                // name characters after one, can be a stored name.
+                char last = s[nameEnd - 1];
+                if (last is ')' or ']') inGroup = true;
+                else if (last is '(' or '[') { inGroup = false; nameEnd--; continue; }
+                else if (inGroup) { nameEnd--; continue; }
+            }
             var name = s[nameStart..nameEnd];
 
             // Genie 4's built-in ".length" suffix (Script.cs ParseVariable:2450):
@@ -3733,7 +3763,7 @@ public sealed class ScriptEngine
             // element — a wrong answer rather than a visible failure.
             if (name.Length > 7 &&
                 name.EndsWith(".length", StringComparison.OrdinalIgnoreCase) &&
-                (nameEnd == j || !char.IsLetter(s[nameEnd])) &&
+                (nameEnd == top || !char.IsLetter(s[nameEnd])) &&
                 TryResolveVar(name[..^7], c, inst, out var listValue))
             {
                 value    = (listValue.Count(ch => ch == '|') + 1)
@@ -3744,7 +3774,7 @@ public sealed class ScriptEngine
 
             if (TryResolveVar(name, c, inst, out value))
             {
-                bool wordBoundary = nameEnd == j || !char.IsLetter(s[nameEnd]);
+                bool wordBoundary = nameEnd == top || !char.IsLetter(s[nameEnd]);
                 if (wordBoundary || StoredWithExactCase(name, c, inst)) { resolved = true; break; }
                 // Insensitive-only hit mid-word: G4's case-sensitive lookup
                 // would have missed it — keep shrinking.
@@ -3770,29 +3800,101 @@ public sealed class ScriptEngine
         // the element at that index (0-based). The index may itself hold vars
         // (e.g. %Bags(%BagLoop)) — already resolved by the right-to-left pass,
         // but substitute again defensively.
-        if (nameEnd < s.Length && s[nameEnd] == '(')
+        // Only at the first round bracket of the word, as in Genie 4: a name
+        // that holds round brackets is not indexed.
+        if (nameEnd == listAt && TryListIndex(s, nameEnd, inst, out var arrIdx, out var close))
         {
-            int close = s.IndexOf(')', nameEnd + 1);
-            if (close > nameEnd)
-            {
-                var idxStr = SubstituteVars(s[(nameEnd + 1)..close].Trim(), inst);
-                if (int.TryParse(idxStr, NumberStyles.Integer,
-                                 CultureInfo.InvariantCulture, out var arrIdx))
-                {
-                    var parts = value.Split('|');
-                    value = arrIdx >= 0 && arrIdx < parts.Length ? parts[arrIdx] : string.Empty;
-                    // Genie 4 parity (Script.cs ParseVariable:2421): the
-                    // parentheses belong to the variable ONLY when the index
-                    // is an integer. A non-numeric group — uber.cmd's regex
-                    // `\b%IgnoreAdjectives(%MYWEAPONS)\b` — is pattern text and
-                    // must survive; consuming it turned the weapon-on-floor
-                    // check into a match-anything and fired `gosub GET $1`
-                    // with an empty $1.
-                    nameEnd = close + 1;
-                }
-            }
+            var parts = value.Split('|');
+            value = arrIdx >= 0 && arrIdx < parts.Length ? parts[arrIdx] : string.Empty;
+            // Genie 4 parity (Script.cs ParseVariable:2421): the
+            // parentheses belong to the variable ONLY when the index
+            // is an integer. A non-numeric group — uber.cmd's regex
+            // `\b%IgnoreAdjectives(%MYWEAPONS)\b` — is pattern text and
+            // must survive; consuming it turned the weapon-on-floor
+            // check into a match-anything and fired `gosub GET $1`
+            // with an empty $1.
+            nameEnd = close + 1;
         }
         return (value, nameEnd);
+    }
+
+    /// <summary>
+    /// The whole-number index of a list read whose opening bracket is at
+    /// <paramref name="open"/> (<c>%Bags(2)</c>), and where its closing
+    /// bracket is. False when there is no bracket there, no closing bracket,
+    /// or anything but a whole number between them.
+    /// </summary>
+    private bool TryListIndex(string s, int open, ScriptInstance inst, out int index, out int close)
+    {
+        index = 0;
+        close = -1;
+        if (open >= s.Length || s[open] != '(') return false;
+        close = s.IndexOf(')', open + 1);
+        if (close <= open) return false;
+        var idxStr = SubstituteVars(s[(open + 1)..close].Trim(), inst);
+        return int.TryParse(idxStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out index);
+    }
+
+    /// <summary>
+    /// True when the name <c>s[nameStart..nameEnd]</c> with the bracket after
+    /// it is a list read: the name is a defined variable and a whole number
+    /// stands between the brackets. Genie 4 tests this before it looks for a
+    /// variable stored under the bracketed name (Script.cs ParseVariable:2421).
+    /// For a <c>$global</c> the number must also be inside the list: past its
+    /// end Genie 4 goes on to look for a stored name (Globals.cs
+    /// ParseVariable:268-276), where for a <c>%local</c> it answers empty.
+    /// </summary>
+    private bool IsListRead(string s, int nameStart, int nameEnd, char c, ScriptInstance inst)
+    {
+        if (!TryListIndex(s, nameEnd, inst, out var index, out _)) return false;
+        if (!TryResolveVar(s[nameStart..nameEnd], c, inst, out var list)) return false;
+        return c == '%' || (index >= 0 && index <= list.Count(ch => ch == '|'));
+    }
+
+    /// <summary>
+    /// The first round bracket behind a name that goes on with square-bracket
+    /// groups from <paramref name="open"/> ("sq[1](0)": the bracket before the
+    /// 0), or -1 when the groups and name characters do not lead to one.
+    /// </summary>
+    private static int FirstRoundBracket(string s, int open)
+    {
+        int end = open;
+        while (end < s.Length && s[end] == '[')
+        {
+            int k = end + 1;
+            while (k < s.Length && s[k] is not ('(' or ')' or '[' or ']') && !char.IsWhiteSpace(s[k])) k++;
+            if (k >= s.Length || s[k] != ']') return -1;
+            end = k + 1;
+            while (end < s.Length &&
+                   (char.IsLetterOrDigit(s[end]) || s[end] == '_' || s[end] == '.' || s[end] == '-'))
+                end++;
+        }
+        return end < s.Length && s[end] == '(' ? end : -1;
+    }
+
+    /// <summary>
+    /// Where a name that holds brackets could end, given the bracket at
+    /// <paramref name="open"/> after the plain name: past each "(text)" or
+    /// "[text]" group that follows directly, with the name characters after
+    /// it. A group holds no space (a Genie 4 name ends there) and no further
+    /// bracket. Returns <paramref name="open"/> when the first group is not
+    /// closed.
+    /// </summary>
+    internal static int BracketNameEnd(string s, int open)
+    {
+        int end = open;
+        while (end < s.Length && (s[end] == '(' || s[end] == '['))
+        {
+            char closer = s[end] == '(' ? ')' : ']';
+            int k = end + 1;
+            while (k < s.Length && s[k] is not ('(' or ')' or '[' or ']') && !char.IsWhiteSpace(s[k])) k++;
+            if (k >= s.Length || s[k] != closer) break;
+            end = k + 1;
+            while (end < s.Length &&
+                   (char.IsLetterOrDigit(s[end]) || s[end] == '_' || s[end] == '.' || s[end] == '-'))
+                end++;
+        }
+        return end;
     }
 
     /// <summary>

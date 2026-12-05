@@ -164,7 +164,7 @@ Two namespaces, by prefix:
 | `$name` | engine-wide `Globals` | the session | [ScriptGlobalsSync](../src/Genie.Core/Scripting/ScriptGlobalsSync.cs) (live state) and `#var`/`#tvar` |
 | `$0..$9` | top `$`-frame | gosub call OR latest regex match | `gosub args`, `matchre`, `waitforre`, action firing |
 
-`%` reads `Vars` only. `$` reads the top `$`-frame (for `$0..$9`), then falls back to `Globals`. Substitution rules (right-shrinking name search for `[A-Za-z0-9_.-]` identifiers, `%%name`/`$$name` double-eval, `%name(N)` pipe-array indexing) follow Genie 4.
+`%` reads `Vars` only. `$` reads the top `$`-frame (for `$0..$9`), then falls back to `Globals`. Substitution rules (right-shrinking name search for `[A-Za-z0-9_.-]` identifiers, `%%name`/`$$name` double-eval, `%name(N)` pipe-array indexing, a name stored with bracket groups such as `direction(1)` or `sq[1]` read back by that name) follow Genie 4.
 
 Full `$` resolution order: the computed live-state pseudo-vars
 (`$0..$9`, `$argcount`, `$roundtime`, `$casttimeremaining`, `$spelltime`,

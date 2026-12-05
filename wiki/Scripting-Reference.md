@@ -217,6 +217,8 @@ Every script also starts with `%0` (all arguments as one string), `%1` … `%9` 
 
 `%name.length` (or `$name.length`) is Genie 4's built-in count of a `|`-separated list: with `var list a|b|c`, `%list.length` is `3`. Like Genie 4 it counts separators plus one, so an empty list reads `1`. An undefined `%name.length` stays literal.
 
+A variable can be stored under a name that holds brackets, round or square, as in Genie 4: after `var direction(1) south`, `%direction(1)` reads `south`, and the number may come from a variable (`%direction(%moves)`). When a list is stored under the part before a round bracket, the list element wins: with `var list a|b|c`, `%list(1)` is `b`. A line that begins with such a name is an assignment in the form with ` = ` only (`%direction(1) = west`).
+
 A `#var` / `#tvar` **value** that is itself `#eval` or `#evalmath` stores the expression's *result*, Genie 4 style — the classic menu-script idiom `put #var selection {#eval toupper("$selection")}` stores `MAGIC`, not the literal `#eval …` text. Typed standalone, `#eval <expr>` echoes the result.
 
 ### Engine-set globals
