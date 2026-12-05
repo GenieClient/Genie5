@@ -475,7 +475,7 @@ The dark themes use Genie 4's own defaults (Yellow, GreenYellow, Cyan). Light an
 
 ## Where rules are stored
 
-Each rule type saves to its own **`.json` file** — `highlights.json`, `triggers.json`, `substitutes.json`, `gags.json`, `shunts.json`, `aliases.json`, `variables.json`, `classes.json` (plus `macros.json`) — with a Genie 4-format **`.cfg` twin** (one entry per line, the commands that recreate the rule) written alongside it so your rules still round-trip with the Genie 4 ecosystem. Rules live in **two layers**:
+Each rule type saves to its own **`.json` file** — `highlights.json`, `triggers.json`, `substitutes.json`, `gags.json`, `shunts.json`, `aliases.json`, `variables.json`, `classes.json` (plus `macros.json`) — with a Genie 4-format **`.cfg` twin** (one entry per line, the commands that recreate the rule) written alongside it so your rules still round-trip with the Genie 4 ecosystem. A `.cfg` line can't say whether a rule is switched on, whether it is case-sensitive, or which windows a highlight is limited to, so those three always come from the `.json`; the `.cfg` decides which rules there are. Rules live in **two layers**:
 
 - **All characters** — the shared set in `Config/`.
 - **This character** — that character's own rules in `Profiles/<Character>-<Account>/`, which **layer over** the shared set: the character's rules apply first, and every shared rule the character hasn't overridden (same rule key) shows through underneath.

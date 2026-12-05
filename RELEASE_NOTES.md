@@ -9,6 +9,19 @@
   the map repository can't be reached and nothing was written, it says the maps were
   not updated. Thanks @dylb0t
   ([#423](https://github.com/GenieClient/Genie5/issues/423)).
+- **A rule you switched off stays off after `#save all`** — once a rule list had a
+  `.cfg` file (written by `#save all`, `#trigger save` and the like, which Genie 4
+  scripts often run at startup), every rule in it came back switched on at the next
+  start, and switching one off in **Edit ▸ Configuration** lasted only until then. A
+  `.cfg` line has no place for the switch, for case sensitivity, or for the windows a
+  highlight is limited to, and the `.cfg` was the file that loaded. Those three now
+  come from the `.json` beside it, for triggers, highlights, substitutes, gags, shunts
+  and aliases. Folders already in this state are put right at the next start; nothing
+  needs deleting. The `.cfg` still decides which rules there are, so a rule typed and
+  saved is kept, and a rule typed again with a different action or colour counts as a
+  new one and loads switched on. `#trigger load` and the other typed loads keep the
+  settings too. Thanks @syntaki
+  ([#460](https://github.com/GenieClient/Genie5/issues/460)).
 
 # Genie 5 — v5.0.1
 

@@ -1755,7 +1755,12 @@ public sealed class CommandEngine
             EchoJsonHealed("aliases.cfg", models.Count);
             return;
         }
+        var before = Aliases is null ? null : new HashSet<AliasRule>(Aliases.Aliases);
         RunCfgFileLines(lines, "aliases.cfg");
+        // The lines hold no switch: that comes from the .json (public #460).
+        if (Aliases is not null)
+            CfgJsonFields.Apply(Aliases, Path.Combine(_config.ConfigProfileDir, "aliases.json"),
+                                a => !before!.Contains(a));
         _host.Echo("Aliases Loaded");
     }
 
@@ -2537,6 +2542,9 @@ public sealed class CommandEngine
             return;
         }
         RunCfgFileLines(lines, "highlights.cfg");
+        // The lines hold no switch, case or windows: those come from the .json (public #460).
+        if (Highlights is not null)
+            CfgJsonFields.Apply(Highlights, Path.Combine(_config.ConfigProfileDir, "highlights.json"));
         _host.Echo("Highlights Loaded");
     }
 
@@ -2976,6 +2984,9 @@ public sealed class CommandEngine
             return;
         }
         RunCfgFileLines(lines, "triggers.cfg");
+        // The lines hold no switch, case or windows: those come from the .json (public #460).
+        if (Triggers is not null)
+            CfgJsonFields.Apply(Triggers, Path.Combine(_config.ConfigProfileDir, "triggers.json"));
         _host.Echo("Triggers Loaded");
     }
 
@@ -3097,6 +3108,9 @@ public sealed class CommandEngine
             return;
         }
         RunCfgFileLines(lines, "substitutes.cfg");
+        // The lines hold no switch, case or windows: those come from the .json (public #460).
+        if (Substitutes is not null)
+            CfgJsonFields.Apply(Substitutes, Path.Combine(_config.ConfigProfileDir, "substitutes.json"));
         _host.Echo("Substitutes Loaded");
     }
 
@@ -3211,6 +3225,9 @@ public sealed class CommandEngine
             return;
         }
         RunCfgFileLines(lines, "gags.cfg");
+        // The lines hold no switch, case or windows: those come from the .json (public #460).
+        if (Gags is not null)
+            CfgJsonFields.Apply(Gags, Path.Combine(_config.ConfigProfileDir, "gags.json"));
         _host.Echo("Gags Loaded");
     }
 
@@ -3352,6 +3369,9 @@ public sealed class CommandEngine
             return;
         }
         RunCfgFileLines(lines, "shunts.cfg");
+        // The lines hold no switch, case or windows: those come from the .json (public #460).
+        if (Shunts is not null)
+            CfgJsonFields.Apply(Shunts, Path.Combine(_config.ConfigProfileDir, "shunts.json"));
         _host.Echo("Shunts Loaded");
     }
 
