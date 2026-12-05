@@ -37,12 +37,15 @@ public class WindowTitleIdentityHeadlessTests : IDisposable
 
     [Theory]
     [InlineData("Disconnected", "Tester-acct", "Disconnected — Tester-acct")]
+    [InlineData("Disconnected", "", "Disconnected")]
+    [InlineData("Connected — Tester-acct", "Tester-acct", "Connected — Tester-acct")]
     [InlineData("Connection failed", "Tester-acct", "Connection failed — Tester-acct")]
     [InlineData("Reconnecting (attempt 2)…", "Tester-acct", "Reconnecting (attempt 2)… — Tester-acct")]
-    [InlineData("Connected — Tester-acct", "Tester-acct", "Connected — Tester-acct")]
-    [InlineData("Disconnected", "", "Disconnected")]
-    [InlineData("Connection failed", "Con", "Connection failed — Con")]
-    public void The_status_in_the_title_names_the_last_connection(string status, string who, string expected)
+    [InlineData("Connection failed", "", "Connection failed")]
+    // Not a status of this window's connection: the name would read as the profile that failed.
+    [InlineData("Startup: no profile named 'Foo'", "Tester-acct", "Startup: no profile named 'Foo'")]
+    [InlineData("Some other status", "Tester-acct", "Some other status")]
+    public void Only_a_status_of_the_windows_own_connection_gains_the_name(string status, string who, string expected)
         => Assert.Equal(expected, MainWindowViewModel.StatusForTitle(status, who));
 
     /// <summary>Accepts connections and answers every line with a prompt.</summary>
@@ -194,5 +197,25 @@ public class WindowTitleIdentityHeadlessTests : IDisposable
         var two = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
         Assert.Null(new ConnectDialogViewModel(two.Profiles, two.SaveProfiles, two.LastConnectionConfig).SelectedProfile);
         Assert.EndsWith("— Disconnected", two.WindowTitle);
+    }
+
+    [AvaloniaFact]
+    public async Task A_start_up_error_is_not_given_the_saved_profiles_name()
+    {
+        var shared = Path.Combine(_dir, "Config");
+        Directory.CreateDirectory(shared);
+        var setup = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        setup.Profiles.Add("TesterDR", "eaccess.play.net", 7900, "acct", "", characterName: "Tester");
+        Assert.True(setup.Profiles.Save(Path.Combine(shared, "profiles.json")));
+
+        // Started for a profile that is not saved, with one other profile saved.
+        var vm = new MainWindowViewModel(startup: new StartupOptions { Profile = "Foo" }, dataDirectoryOverride: _dir);
+        Assert.EndsWith("— Disconnected — Tester-acct", vm.WindowTitle);
+
+        await vm.RunStartupConnectAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.EndsWith("— Startup: no profile named 'Foo'", vm.WindowTitle);
+        Assert.DoesNotContain("Tester", vm.WindowTitle);
     }
 }

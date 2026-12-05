@@ -568,11 +568,21 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     [Reactive] public string WindowTitle      { get; private set; } = "Genie 5";
 
     /// <summary>The connection status as the title shows it. Only "Connected" names
-    /// the character, so a window that dropped did not say whose it was. Genie 4's
-    /// title kept the name ("DR: Name [Not connected]"); here the name is added to
-    /// every other status.</summary>
+    /// the character, so a window that dropped, was refused at login or is
+    /// reconnecting did not say whose it was. Genie 4's title kept the name
+    /// ("DR: Name [Not connected]"); here the statuses of the window's own
+    /// connection get it. Every other status is shown as it is: after a start-up
+    /// error the name would read as the profile that failed.</summary>
     internal static string StatusForTitle(string status, string who)
-        => who.Length == 0 || status.EndsWith(" — " + who, StringComparison.Ordinal) ? status : $"{status} — {who}";
+        => who.Length != 0 && IsNotConnectedStatus(status) ? $"{status} — {who}" : status;
+
+    private const string DisconnectedStatus = "Disconnected";
+    private const string FailedStatus       = "Connection failed";
+    private const string ReconnectingStatus = "Reconnecting";
+
+    private static bool IsNotConnectedStatus(string status)
+        => status == DisconnectedStatus || status == FailedStatus
+           || status.StartsWith(ReconnectingStatus + " ", StringComparison.Ordinal);
 
     /// <summary>Who the Connect dialog would open on: the last connection made in
     /// this window, else the only saved profile (the dialog's "Initial population").
@@ -5651,8 +5661,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ConnectionStatus = e.Kind switch
                 {
                     ConnectionEventKind.Connected    => $"Connected — {Genie.Core.Profiles.CharacterIdentity.Format(LastConnectionConfig?.CharacterName ?? "", LastConnectionConfig?.AccountName ?? "")}",
-                    ConnectionEventKind.Error        => "Connection failed",
-                    ConnectionEventKind.Reconnecting => $"Reconnecting (attempt {e.Attempt})…",
+                    ConnectionEventKind.Error        => FailedStatus,
+                    ConnectionEventKind.Reconnecting => $"{ReconnectingStatus} (attempt {e.Attempt})…",
                     _                                 => e.Kind.ToString(),
                 };
 
