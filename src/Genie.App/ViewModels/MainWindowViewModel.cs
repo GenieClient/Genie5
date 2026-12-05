@@ -431,6 +431,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     // so the dock + display flags both come back to factory defaults.
 
     public Interaction<LayoutSavePrompt, LayoutSaveResult?> ShowLayoutSavePrompt   { get; } = new();
+    /// <summary>Asked before a layout that exists is written over. Output =
+    /// true to replace it.</summary>
+    public Interaction<LayoutOverwriteQuestion, bool>     ConfirmLayoutOverwrite   { get; } = new();
     public ReactiveCommand<Unit, Unit>                    ToggleStatusBarCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    ToggleIconBarCommand     { get; }
     /// <summary>Layout → Type-Ahead Counter. Shows/hides the pip counter beside the command input.</summary>
@@ -1694,15 +1697,33 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ProfileNames:     _profileLayouts?.List() ?? Array.Empty<string>(),
                 GlobalNames:      _globalLayouts.List());
 
-            var result = await ShowLayoutSavePrompt.Handle(prompt);
-            if (result is null || string.IsNullOrWhiteSpace(result.Name)) return;
+            Settings.LayoutStore store;
+            string name;
+            while (true)
+            {
+                var result = await ShowLayoutSavePrompt.Handle(prompt);
+                if (result is null || string.IsNullOrWhiteSpace(result.Name)) return;
 
-            var store = result.Scope == LayoutScope.Profile && _profileLayouts is not null
-                ? _profileLayouts
-                : _globalLayouts;
+                var toProfile = result.Scope == LayoutScope.Profile && _profileLayouts is not null;
+                store = toProfile ? _profileLayouts! : _globalLayouts;
+                name  = result.Name.Trim();
+
+                // The name is pre-filled and OK is the default button, so ask
+                // before a layout is replaced. No goes back to the dialog with
+                // the name and scope as they were.
+                if (!store.Exists(name)) break;
+                var question = new LayoutOverwriteQuestion("Save Layout As",
+                    $"The {(toProfile ? "profile" : "global")} layout '{name}' already exists. Replace it?");
+                if (await ConfirmLayoutOverwrite.Handle(question)) break;
+                prompt = prompt with
+                {
+                    DefaultName  = name,
+                    DefaultScope = toProfile ? LayoutScope.Profile : LayoutScope.Global,
+                };
+            }
 
             var layout  = CaptureCurrentLayout();
-            layout.Name = result.Name.Trim();
+            layout.Name = name;
             store.Save(layout);
             _loadedLayoutName = layout.Name;
             RefreshSavedLayoutList();
