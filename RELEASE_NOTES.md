@@ -22,6 +22,14 @@
   new one and loads switched on. `#trigger load` and the other typed loads keep the
   settings too. Thanks @syntaki
   ([#460](https://github.com/GenieClient/Genie5/issues/460)).
+- **A typed line fires your triggers once, as in Genie 4** — with `triggeroninput` on
+  (the default), a line typed in the command bar ran the trigger list twice: once as
+  typed and once as it was sent. A trigger whose action sends a command or plays a
+  sound did it twice. A typed `#parse` line fired twice the same way, and a typed `#`
+  command such as `#echo` could set off a trigger on its own text. Triggers now run
+  once, on the text sent to the game; a typed `#` command does not reach them, and an
+  alias fires them on what it expands to. Script actions already ran once and are
+  unchanged. Thanks @syntaki for spotting it.
 
 # Genie 5 — v5.0.1
 

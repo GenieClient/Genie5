@@ -2560,15 +2560,11 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             input = fromPlugins;
         }
 
-        // TriggerOnInput (Genie 4 parity): evaluate triggers against the user's
-        // typed line itself, not just game output, when enabled. Fired here at
-        // the genuine user-input entry point — programmatic sends (scripts,
-        // aliases, trigger actions, autowalk, mapper) call Commands.ProcessInput
-        // directly and are intentionally NOT re-triggered, which also prevents
-        // a trigger action from looping back into its own pattern.
-        if ((Config?.TriggerOnInput ?? false) && !string.IsNullOrWhiteSpace(input))
-            Triggers.ProcessLine(input);
-
+        // Triggers are NOT run on the typed line here. triggeroninput runs them
+        // once, on the text as it is sent (SendToGame, as Genie 4 does in
+        // ClassCommand_SendText). A second pass here made every typed line fire
+        // its triggers twice, and fed typed # commands to triggers, which
+        // Genie 4 never does.
         Commands.ProcessInput(input, echoOverride);
     }
 

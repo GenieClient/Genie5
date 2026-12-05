@@ -93,6 +93,60 @@ public class TriggerOnInputTests
         finally { try { Directory.Delete(dir, true); } catch { /* best effort */ } }
     }
 
+    /// <summary>Types <paramref name="typed"/> with a trigger on <c>savetest</c>
+    /// whose action echoes, and counts how often it fired.</summary>
+    private static async Task<int> FiresAsync(string typed, bool triggerOnInput = true, string? setup = null)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gc_trigonce_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            await using var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
+            core.Config.TriggerOnInput = triggerOnInput;
+            core.ProcessInput("#trigger {savetest} {#echo trigger-fired}");
+            if (setup is not null) core.ProcessInput(setup);
+
+            int fired = 0;
+            core.EchoLine += s => { if (s.Contains("trigger-fired")) fired++; };
+            core.ProcessInput(typed);
+            for (int i = 0; i < 20; i++) core.Scripts.Tick();
+            return fired;
+        }
+        finally { try { Directory.Delete(dir, true); } catch { /* best effort */ } }
+    }
+
+    // Genie 4 runs triggers on input in one place, ClassCommand_SendText, so a
+    // typed line fires a trigger once. Two passes here fired it twice.
+    [Theory]
+    [InlineData("savetest")]          // sent to the game
+    [InlineData("/savetest")]         // mycommandchar: parsed, not sent
+    [InlineData("#parse savetest")]   // the injected line, not the typed one
+    public async Task A_typed_line_fires_a_trigger_once(string typed)
+    {
+        Assert.Equal(1, await FiresAsync(typed));
+    }
+
+    [Fact]
+    public async Task A_typed_hash_command_does_not_reach_triggers()
+    {
+        // Not sent to the game, so Genie 4 never shows it to the trigger list.
+        Assert.Equal(0, await FiresAsync("#echo savetest"));
+    }
+
+    [Fact]
+    public async Task An_alias_fires_triggers_on_what_it_sends_not_on_its_name()
+    {
+        Assert.Equal(1, await FiresAsync("zzgo", setup: "#alias {zzgo} {savetest}"));
+        Assert.Equal(0, await FiresAsync("savetest", setup: "#alias {savetest} {look}"));
+    }
+
+    [Fact]
+    public async Task With_triggeroninput_off_only_a_parse_fires()
+    {
+        Assert.Equal(0, await FiresAsync("savetest", triggerOnInput: false));
+        Assert.Equal(1, await FiresAsync("#parse savetest", triggerOnInput: false));
+    }
+
     [Fact]
     public async Task Default_slash_prefix_is_parsed_but_not_sent()
     {
