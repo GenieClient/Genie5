@@ -43,7 +43,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 | `ignoreclosealert` | `False` | Skip the confirmation alert when closing the app. |
 | `keepinputtext` | `False` | Keep the typed command in the input box after sending instead of clearing it. |
 | `sizeinputtogame` | `False` | Size the input box to match the game window width. |
-| `copyonselect` | `True` | Copy on select, as in Genie 4: releasing the mouse after dragging over text in the game window copies the selection to the clipboard and shows a brief "copied N chars to clipboard" notice. Main game window only: the stream windows are unchanged, and it has no effect while `useeditorgamewindow` is on. Off, copy with Ctrl+C or the window menu. |
+| `copyonselect` | `True` | Copy on select, as in Genie 4: releasing the mouse after dragging over text in the game window copies the selection to the clipboard and shows a brief "copied N chars to clipboard" notice. Main game window only: the stream windows are unchanged, and it has no effect while `useeditorgamewindow` is on. Until a window has read its settings, at its first command or connect at the latest, a drag copies nothing. Off, copy with Ctrl+C or the window menu. |
 | `scrollbacklines` | `2000` | Game-window scrollback cap — rendered lines kept before trimming the oldest (clamped 100–100000). |
 | `useeditorgamewindow` | `False` | Experimental: render the main Game window with AvaloniaEdit instead of the per-line ItemsControl. Read once at layout build — needs a restart. |
 | `useeditorrawxmlwindow` | `False` | Experimental: render the Raw XML window with AvaloniaEdit instead of the per-line ItemsControl. Read once at layout build — needs a restart. |

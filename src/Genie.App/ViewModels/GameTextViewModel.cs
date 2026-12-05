@@ -38,9 +38,10 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
     // Copy-on-select switch for the game window's drag selection
     // (Controls.LineSelection asks at each mouse release). Read live from
     // GenieConfig.CopyOnSelect through a provider set in Attach, like MaxLines,
-    // so #config copyonselect applies to the next drag. On before Attach.
+    // so #config copyonselect applies to the next drag. Off before Attach: the
+    // saved setting is not read yet, and one saved as off must not be ignored.
     private Func<bool>? _copyOnSelectProvider;
-    public bool CopyOnSelect => _copyOnSelectProvider?.Invoke() ?? true;
+    public bool CopyOnSelect => _copyOnSelectProvider?.Invoke() ?? false;
 
     // Tracks whether the most recently appended line was a game prompt, so the
     // PromptEvent subscription can dedup consecutive prompts (Genie 4's
