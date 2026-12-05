@@ -1099,16 +1099,25 @@ public sealed class CommandEngine
             return;
         }
 
-        for (int i = 1; i < parts.Count; i++)
+        _oneFolderRead = save;   // #save all asks about nine lists; read the folder once
+        try
         {
-            var word = parts[i].ToLowerInvariant();
-            if (word == "all")
+            for (int i = 1; i < parts.Count; i++)
             {
-                foreach (var list in AllSaveLists) SaveOrLoadList(list, save);
-                continue;
+                var word = parts[i].ToLowerInvariant();
+                if (word == "all")
+                {
+                    foreach (var list in AllSaveLists) SaveOrLoadList(list, save);
+                    continue;
+                }
+                if (!SaveOrLoadList(word, save))
+                    _host.Echo($"#{verb}: unknown list '{parts[i]}'");
             }
-            if (!SaveOrLoadList(word, save))
-                _host.Echo($"#{verb}: unknown list '{parts[i]}'");
+        }
+        finally
+        {
+            _oneFolderRead = false;
+            _folderAsSaved = null;
         }
     }
 
@@ -1134,18 +1143,43 @@ public sealed class CommandEngine
 
     /// <summary>Write one list's profile <c>.cfg</c>. With a shared layer, a
     /// list holding nothing of the character's own makes no file; a file that
-    /// already exists is still rewritten, so removing the last entry sticks.</summary>
-    private void WriteProfileCfg(string fileName, string label, IEnumerable<string> lines)
+    /// already exists is still rewritten, so removing the last entry sticks.
+    ///
+    /// <para>Nor is a file made for a list whose entries are what the
+    /// folder's <c>.json</c> already gives (<paramref name="held"/>), with
+    /// one folder or two; an empty list in a folder that holds nothing for
+    /// it is one of these. A
+    /// <c>.cfg</c> beside a <c>.json</c> is the one that loads from then on,
+    /// and its lines have no place for Enabled, case sensitivity or a
+    /// highlight's windows: a rule switched off in the Configuration window
+    /// came back switched on at the next connect.</para></summary>
+    private void WriteProfileCfg(string fileName, string label, IEnumerable<string> lines,
+        Func<LayeredRuleLoad.EffectiveScope, IEnumerable<string>>? held = null)
     {
         var path = Path.Combine(_config.ConfigProfileDir, fileName);
         var own  = lines.ToList();
-        if ((own.Count > 0 || !HasSharedLayer || File.Exists(path))
-            && !ConfigPersistence.WriteLines(path, own))
+        var write = own.Count > 0 || !HasSharedLayer || File.Exists(path);
+        if (write && held is not null && !File.Exists(path)
+            && own.SequenceEqual(held(FolderAsSaved())))
+            write = false;
+        if (write && !ConfigPersistence.WriteLines(path, own))
         {
             _host.Echo($"Failed to save {label.ToLowerInvariant()}: {path}");
             return;
         }
         _host.Echo($"{label} Saved");
+    }
+
+    private bool _oneFolderRead;
+    private LayeredRuleLoad.EffectiveScope? _folderAsSaved;
+
+    /// <summary>The character's folder as its files give it.</summary>
+    private LayeredRuleLoad.EffectiveScope FolderAsSaved()
+    {
+        if (_folderAsSaved is not null) return _folderAsSaved;
+        var scope = LayeredRuleLoad.BuildEffectiveScope(_config.ConfigProfileDir, new PersistenceService());
+        if (_oneFolderRead) _folderAsSaved = scope;
+        return scope;
     }
 
     /// <summary>Run a clear-then-replay <paramref name="load"/> of a profile
@@ -1586,7 +1620,8 @@ public sealed class CommandEngine
     {
         if (Classes is null) return;
         WriteProfileCfg("classes.cfg", "Classes",
-            CfgFormat.ClassLines(OwnEntries(Classes.GetAll(), kv => Classes.ScopeOf(kv.Key))));
+            CfgFormat.ClassLines(OwnEntries(Classes.GetAll(), kv => Classes.ScopeOf(kv.Key))),
+            s => CfgFormat.ClassLines(s.Classes.GetAll()));
     }
 
     private void LoadClasses()
@@ -1694,7 +1729,8 @@ public sealed class CommandEngine
     {
         if (Aliases is null) return;
         WriteProfileCfg("aliases.cfg", "Aliases",
-            CfgFormat.AliasLines(OwnEntries(Aliases.Aliases, r => r.Scope)));
+            CfgFormat.AliasLines(OwnEntries(Aliases.Aliases, r => r.Scope)),
+            s => CfgFormat.AliasLines(s.Aliases.Aliases));
     }
 
     private void LoadAliases()
@@ -2319,7 +2355,8 @@ public sealed class CommandEngine
     {
         if (Variables is null) return;
         WriteProfileCfg("variables.cfg", "Variables",
-            CfgFormat.VariableLines(OwnEntries(Variables.Store.GetAll().Values, v => v.ConfigScope)));
+            CfgFormat.VariableLines(OwnEntries(Variables.Store.GetAll().Values, v => v.ConfigScope)),
+            s => CfgFormat.VariableLines(s.Variables));
     }
 
     private void LoadVars()
@@ -2464,7 +2501,8 @@ public sealed class CommandEngine
     {
         if (Highlights is null) return;
         WriteProfileCfg("highlights.cfg", "Highlights",
-            CfgFormat.HighlightLines(OwnEntries(Highlights.Rules, r => r.Scope)));
+            CfgFormat.HighlightLines(OwnEntries(Highlights.Rules, r => r.Scope)),
+            s => CfgFormat.HighlightLines(s.Highlights.Rules));
     }
 
     private void LoadHighlights() =>
@@ -2907,7 +2945,8 @@ public sealed class CommandEngine
     {
         if (Triggers is null) return;
         WriteProfileCfg("triggers.cfg", "Triggers",
-            CfgFormat.TriggerLines(OwnEntries(Triggers.Triggers, r => r.Scope)));
+            CfgFormat.TriggerLines(OwnEntries(Triggers.Triggers, r => r.Scope)),
+            s => CfgFormat.TriggerLines(s.Triggers.Triggers));
     }
 
     private void LoadTriggers() =>
@@ -3028,7 +3067,8 @@ public sealed class CommandEngine
     {
         if (Substitutes is null) return;
         WriteProfileCfg("substitutes.cfg", "Substitutes",
-            CfgFormat.SubstituteLines(OwnEntries(Substitutes.Rules, r => r.Scope)));
+            CfgFormat.SubstituteLines(OwnEntries(Substitutes.Rules, r => r.Scope)),
+            s => CfgFormat.SubstituteLines(s.Substitutes.Rules));
     }
 
     private void LoadSubstitutes() =>
@@ -3142,7 +3182,8 @@ public sealed class CommandEngine
     {
         if (Gags is null) return;
         WriteProfileCfg("gags.cfg", "Gags",
-            CfgFormat.GagLines(OwnEntries(Gags.Rules, r => r.Scope)));
+            CfgFormat.GagLines(OwnEntries(Gags.Rules, r => r.Scope)),
+            s => CfgFormat.GagLines(s.Gags.Rules));
     }
 
     private void LoadGags() =>
@@ -3281,7 +3322,8 @@ public sealed class CommandEngine
     {
         if (Shunts is null) return;
         WriteProfileCfg("shunts.cfg", "Shunts",
-            CfgFormat.ShuntLines(OwnEntries(Shunts.Rules, r => r.Scope)));
+            CfgFormat.ShuntLines(OwnEntries(Shunts.Rules, r => r.Scope)),
+            s => CfgFormat.ShuntLines(s.Shunts.Rules));
     }
 
     private void LoadShunts() =>
@@ -3394,7 +3436,8 @@ public sealed class CommandEngine
     {
         if (Macros is null) return;
         WriteProfileCfg("macros.cfg", "Macros",
-            CfgFormat.MacroLines(OwnEntries(Macros.Rules, r => r.Scope)));
+            CfgFormat.MacroLines(OwnEntries(Macros.Rules, r => r.Scope)),
+            s => CfgFormat.MacroLines(s.Macros.Rules));
     }
 
     private void LoadMacros() =>
