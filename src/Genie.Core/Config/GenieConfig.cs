@@ -353,6 +353,13 @@ public sealed class GenieConfig
     public bool ShowImages { get; set; } = true;
     public bool WebLinkSafety { get; set; } = true;
     public bool SizeInputToGame { get; set; }
+    /// <summary>Copy on select, as in Genie 4: releasing the mouse after
+    /// dragging over text in the game window puts the selection on the
+    /// clipboard, and a brief "copied N chars to clipboard" notice says so.
+    /// Default on. Off, a selection is only copied by Ctrl+C or the window
+    /// menu's Copy. Read at each mouse release, so
+    /// <c>#config copyonselect on|off</c> applies to the next drag.</summary>
+    public bool CopyOnSelect { get; set; } = true;
     public bool UpdateMapperScripts { get; set; }
     /// <summary>Keep the main window above all other applications (Genie 4's
     /// <c>alwaysontop</c> key). The App binds <c>Window.Topmost</c> to its
@@ -844,6 +851,7 @@ public sealed class GenieConfig
         ("ignoreclosealert", IgnoreCloseAlert.ToString()),
         ("keepinputtext", KeepInput.ToString()),
         ("sizeinputtogame", SizeInputToGame.ToString()),
+        ("copyonselect", CopyOnSelect.ToString()),
         ("muted", (!PlaySounds).ToString()),
         ("abortdupescript", AbortDupeScript.ToString()),
         ("ignorescriptwarnings", IgnoreScriptWarnings.ToString()),
@@ -976,7 +984,7 @@ public sealed class GenieConfig
     {
         ("Connection",       new[] { "activitytimeout", "classicconnect", "conndebug", "connectscript", "flagscheck", "frontend", "reconnect" }),
         ("Lich",             new[] { "lichautolaunch", "lichruby", "lichpath", "lichargs", "lichstartpause", "lichdebug" }),
-        ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
+        ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "copyonselect", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
         ("Display / Parser", new[] { "spelltimer", "showexperience", "experiencedensity", "experiencetrackgain", "experienceg4layout", "experienceconfigbar", "experiencesort", "experiencesortorder", "experienceecho", "experienceechoparse", "experiencerested", "showtimetracker", "prompt", "promptbreak", "promptforce", "condensed", "monstercountignorelist", "monsterbold", "parsegameonly", "roundtimeoffset", "showlinks", "showimages", "weblinksafety", "injurieslayout", "objectscreatures", "objectsconfigbar" }),
         ("Master Toggles",   new[] { "highlights", "triggers", "substitutes", "gags", "aliases", "serverdialogs" }),
         ("Scripting",        new[] { "scriptchar", "separatorchar", "commandchar", "mycommandchar", "triggeroninput", "warnrawvars", "tracesends", "scripttimeout", "maxgosubdepth", "abortdupescript", "ignorescriptwarnings", "scriptextension", "editor", "externaleditor", "scriptdebugwindow", "gamethread" }),
@@ -1149,6 +1157,7 @@ public sealed class GenieConfig
                 case "serverdialogs": ServerDialogs = ToBool(value); Notify(ConfigFieldUpdated.ServerDialogs); break;
                 case "showimages": ShowImages = ToBool(value); Notify(ConfigFieldUpdated.ImagesEnabled); break;
                 case "sizeinputtogame": SizeInputToGame = ToBool(value); Notify(ConfigFieldUpdated.SizeInputToGame); break;
+                case "copyonselect": CopyOnSelect = ToBool(value); break;
                 case "updatemapperscripts": UpdateMapperScripts = ToBool(value); Notify(ConfigFieldUpdated.UpdateMapperScripts); break;
                 case "alwaysontop": AlwaysOnTop = ToBool(value); Notify(ConfigFieldUpdated.AlwaysOnTop); break;
                 case "alwaysshowscrollbars": AlwaysShowScrollbars = ToBool(value); Notify(ConfigFieldUpdated.AlwaysShowScrollbars); break;
