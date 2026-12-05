@@ -4294,7 +4294,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// anything configured offline via the Configuration dialog is active
     /// from the moment the connection comes up.
     /// </summary>
-    private void LoadSavedConfiguration(GenieCore core)
+    private void LoadSavedConfiguration(GenieCore core, bool seedMacros = true)
     {
         var p          = new PersistenceService();
         var profileDir = GetProfileConfigDir(ConnectedProfile);
@@ -4339,27 +4339,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // Preset-coloured UI (the vitals bars, #406) repaints from the loaded set.
         Avalonia.Threading.Dispatcher.UIThread.Post(UserHighlights.NotifyRulesChanged);
 
-        var hadAnyMacros = glob.Macros.Rules.Count > 0 || (prof?.Macros.Rules.Count ?? 0) > 0;
-        if (hadAnyMacros)
-        {
-            // #140 migration: profiles seeded before the numpad OPERATOR
-            // hotkeys existed get just those four filled in — but only when
-            // NONE of them are bound (a deliberately-deleted key stays
-            // deleted; rebinds always win). Seeded keys default to Character
-            // scope, so the write-back below touches only the profile file —
-            // global macros are never forked.
-            if (SeedOperatorHotkeys(core.Macros))
-                SaveMacrosSplit(p, core.Macros, profileDir, globalDir, single);
-        }
-        else
-        {
-            // First run for this profile (and no global macros either): seed
-            // Genie 4's classic numpad movement pad so 10-key travel works out
-            // of the box. Persisted to the profile dir so it appears in the
-            // Macros panel and the user can edit/remove any of it freely.
-            SeedDefaultMovementMacros(core.Macros);
-            try { p.SaveMacros(Path.Combine(profileDir, "macros.json"), core.Macros.Rules); } catch { /* best-effort seed */ }
-        }
+        if (seedMacros)
+            SeedMacroDefaults(core, p, profileDir, globalDir, single,
+                hadAnyMacros: glob.Macros.Rules.Count > 0 || (prof?.Macros.Rules.Count ?? 0) > 0);
 
         // windows.json is a LIST keyed by window Id, not a monolithic layout
         // doc — global entries first, profile entries override per Id.
@@ -4387,6 +4369,34 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 foreach (var s in WindowSettings.All.Values)
                     s.NotifyChanged();
             });
+        }
+    }
+
+    /// <summary>The macro defaults a rule load adds and writes back to the macro
+    /// file. A step of its own because the load at program start
+    /// (<see cref="BuildCoreAtStart"/>) must leave the files as they are.</summary>
+    private static void SeedMacroDefaults(GenieCore core, PersistenceService p,
+        string profileDir, string globalDir, bool single, bool hadAnyMacros)
+    {
+        if (hadAnyMacros)
+        {
+            // #140 migration: profiles seeded before the numpad OPERATOR
+            // hotkeys existed get just those four filled in — but only when
+            // NONE of them are bound (a deliberately-deleted key stays
+            // deleted; rebinds always win). Seeded keys default to Character
+            // scope, so the write-back below touches only the profile file —
+            // global macros are never forked.
+            if (SeedOperatorHotkeys(core.Macros))
+                SaveMacrosSplit(p, core.Macros, profileDir, globalDir, single);
+        }
+        else
+        {
+            // First run for this profile (and no global macros either): seed
+            // Genie 4's classic numpad movement pad so 10-key travel works out
+            // of the box. Persisted to the profile dir so it appears in the
+            // Macros panel and the user can edit/remove any of it freely.
+            SeedDefaultMovementMacros(core.Macros);
+            try { p.SaveMacros(Path.Combine(profileDir, "macros.json"), core.Macros.Rules); } catch { /* best-effort seed */ }
         }
     }
 
@@ -4841,6 +4851,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         EnsureCoreBuilt(profile);
         if (_core is null) return;   // ctor failure (already logged) — nothing to connect
+        _macroSeedPending = false;   // this connect's rule load adds the defaults for its profile
         WarnIfDataRootMismatch(profile);
 
         // Auto-reconnect owns its own backoff ladder (ScheduleReconnect), so the
@@ -5140,7 +5151,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// it specifies one, else the default discovered (AppData/portable) location.</summary>
     private void EnsureCoreBuilt(ConnectionProfile? rootProfile, bool eagerLoadOfflineRules = false)
     {
-        if (_core is not null) return;
+        if (_core is not null)
+        {
+            // Built at program start: this is the first use, where the macro
+            // defaults would have been written had the core been built here.
+            if (eagerLoadOfflineRules) SeedMacrosLeftOutAtStart();
+            return;
+        }
 
         _sessionDataRoot = rootProfile is { DataDirectory.Length: > 0 } ? rootProfile.DataDirectory : "";
         // A test's data folder reaches the core too. Without it the core of a
@@ -5181,6 +5198,54 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // where ConnectAsync loads the profile's rules itself.
         if (eagerLoadOfflineRules)
             LoadSavedConfiguration(_core);
+    }
+
+    /// <summary>True from <see cref="BuildCoreAtStart"/> until the first use of
+    /// the core: the macro defaults are still to be added.</summary>
+    private bool _macroSeedPending;
+
+    /// <summary>Genie 4 loaded its plugins when the program started. Here they
+    /// load with the core, and the core waits for its first use because its data
+    /// folder is fixed when it is built and a profile may name its own. When no
+    /// saved profile does, every connect uses the default folder, so building at
+    /// start cannot change which folder is used. With no plugin to load, nothing
+    /// is built and the start is as before.</summary>
+    private void BuildCoreAtStart()
+    {
+        if (_core is not null || !PluginFilesPresent()) return;
+
+        var own = Profiles.Profiles.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.DataDirectory));
+        if (own is not null)
+        {
+            GameText.AddSystemLine(
+                $"[plugin] not loaded yet: profile '{own.Name}' has its own data folder, " +
+                "so plugins load at the first connect or command.");
+            return;
+        }
+
+        EnsureCoreBuilt(null);
+        if (_core is null) return;
+
+        // The shared rules, as the first typed command loads them, so a plugin
+        // finds the variables and aliases in place (Genie 4 loaded its config
+        // before its plugins). Reading only: starting Genie writes no file.
+        _macroSeedPending = true;
+        LoadSavedConfiguration(_core, seedMacros: false);
+    }
+
+    private bool PluginFilesPresent()
+    {
+        try { return Directory.Exists(_pluginsDir) && Directory.EnumerateFiles(_pluginsDir, "*.dll").Any(); }
+        catch { return false; }
+    }
+
+    private void SeedMacrosLeftOutAtStart()
+    {
+        if (!_macroSeedPending || _core is null) return;
+        _macroSeedPending = false;
+        var p = new PersistenceService();
+        SeedMacroDefaults(_core, p, _configDir, _configDir, single: true,
+            hadAnyMacros: LayeredRuleLoad.BuildEffectiveScope(_configDir, p).Macros.Rules.Count > 0);
     }
 
     /// <summary>A later connect to a profile whose data directory differs from the
@@ -6252,12 +6317,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (_startupConnectDone) return;
         _startupConnectDone = true;
 
-        if (Startup is null || !Startup.HasConnectIntent) return;
+        if (Startup is null || !Startup.HasConnectIntent) { BuildCoreAtStart(); return; }
 
         try
         {
             var (cfg, profile) = ResolveStartupConfig(Startup);
-            if (cfg is null) return;
+            if (cfg is null) { BuildCoreAtStart(); return; }
             await ConnectAsync(cfg, profile);
         }
         catch (Exception ex)
