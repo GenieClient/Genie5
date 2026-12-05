@@ -40,6 +40,9 @@ public sealed class LayoutStore
         Directory.CreateDirectory(_dir);
     }
 
+    /// <summary>The folder the user's own saves live in.</summary>
+    public string Folder => _dir;
+
     /// <summary>List all saved layouts (file basename without `.json`),
     /// including shipped built-ins not shadowed by a user save.
     /// Sorted alphabetically for stable menu order.</summary>
