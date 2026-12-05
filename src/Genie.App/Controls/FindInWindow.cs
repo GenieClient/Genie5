@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -24,8 +26,12 @@ namespace Genie.App.Controls;
 ///         AutoScrollBehavior already relies on).</item>
 /// </list>
 ///
-/// Set once from a DataTemplate and never unset, so the handlers live for the
-/// control's lifetime — the same lifecycle contract as PageScroll.IsTarget.
+/// Set once from a DataTemplate. The model belongs to the tool and outlives
+/// every view built for it: a layout load, a float or a re-dock throws the
+/// view away and builds another. So a control listens to its model only while
+/// it is in a window (see <see cref="Link"/>). A handler left on the model
+/// would keep the discarded control alive, and through its parents the whole
+/// discarded layout with every line its windows held.
 /// (Auto-follow of new lines can fight a jump while text is streaming in;
 /// pairing Find with Pause Scrolling is the intended workflow for that.)
 /// </summary>
@@ -45,49 +51,112 @@ public static class FindInWindow
     public static FindInWindowModel? GetScrollModel(AvaloniaObject o)         => o.GetValue(ScrollModelProperty);
     public static void SetScrollModel(AvaloniaObject o, FindInWindowModel? v) => o.SetValue(ScrollModelProperty, v);
 
+    // One link per control, made the first time the property is set on it.
+    // Keyed weakly, so the tables never keep a control alive themselves.
+    private static readonly ConditionalWeakTable<TextBox, Link>      BoxLinks    = new();
+    private static readonly ConditionalWeakTable<ScrollViewer, Link> ScrollLinks = new();
+
     static FindInWindow()
     {
         BoxModelProperty.Changed.AddClassHandler<TextBox>((box, e) =>
-        {
-            if (e.NewValue is not FindInWindowModel model) return;
-
-            // Focus the box when the bar opens. Posted so the bar's
-            // IsVisible change has applied before Focus() runs.
-            model.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(FindInWindowModel.IsOpen) && model.IsOpen)
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        box.Focus();
-                        box.SelectAll();
-                    });
-            };
-
-            box.AddHandler(InputElement.KeyDownEvent, (_, ke) =>
-            {
-                switch (ke.Key)
-                {
-                    case Key.Escape:
-                        model.IsOpen = false;
-                        ke.Handled = true;
-                        break;
-                    case Key.Enter when ke.KeyModifiers.HasFlag(KeyModifiers.Shift):
-                        model.NewerCommand.Execute(null);
-                        ke.Handled = true;
-                        break;
-                    case Key.Enter:
-                        model.OlderCommand.Execute(null);
-                        ke.Handled = true;
-                        break;
-                }
-            }, RoutingStrategies.Tunnel);
-        });
+            BoxLinks.GetValue(box, NewBoxLink).SetModel(e.NewValue as FindInWindowModel));
 
         ScrollModelProperty.Changed.AddClassHandler<ScrollViewer>((sv, e) =>
+            ScrollLinks.GetValue(sv, NewScrollLink).SetModel(e.NewValue as FindInWindowModel));
+    }
+
+    private static Link NewBoxLink(TextBox box)
+    {
+        // Focus the box when the bar opens. Posted so the bar's
+        // IsVisible change has applied before Focus() runs.
+        PropertyChangedEventHandler onModelChanged = (sender, args) =>
         {
-            if (e.NewValue is not FindInWindowModel model) return;
-            model.JumpRequested += m => Dispatcher.UIThread.Post(() => Jump(sv, m));
-        });
+            if (args.PropertyName == nameof(FindInWindowModel.IsOpen)
+                && sender is FindInWindowModel { IsOpen: true })
+                Dispatcher.UIThread.Post(() =>
+                {
+                    box.Focus();
+                    box.SelectAll();
+                });
+        };
+
+        // The keys act on whichever model the box has now, so this handler is
+        // added once per box however often the model changes.
+        box.AddHandler(InputElement.KeyDownEvent, (_, ke) =>
+        {
+            if (GetBoxModel(box) is not { } model) return;
+            switch (ke.Key)
+            {
+                case Key.Escape:
+                    model.IsOpen = false;
+                    ke.Handled = true;
+                    break;
+                case Key.Enter when ke.KeyModifiers.HasFlag(KeyModifiers.Shift):
+                    model.NewerCommand.Execute(null);
+                    ke.Handled = true;
+                    break;
+                case Key.Enter:
+                    model.OlderCommand.Execute(null);
+                    ke.Handled = true;
+                    break;
+            }
+        }, RoutingStrategies.Tunnel);
+
+        return new Link(box,
+            model => model.PropertyChanged += onModelChanged,
+            model => model.PropertyChanged -= onModelChanged);
+    }
+
+    private static Link NewScrollLink(ScrollViewer sv)
+    {
+        Action<FindInWindowModel.Match> onJump =
+            match => Dispatcher.UIThread.Post(() => Jump(sv, match));
+
+        return new Link(sv,
+            model => model.JumpRequested += onJump,
+            model => model.JumpRequested -= onJump);
+    }
+
+    /// <summary>
+    /// Keeps one control subscribed to its find model for exactly as long as
+    /// the control is in a window: subscribed on attach, unsubscribed on
+    /// detach, and moved over when the property is given another model. The
+    /// control may hold the model; the model must never be left holding the
+    /// control.
+    /// </summary>
+    private sealed class Link
+    {
+        private readonly Action<FindInWindowModel> _subscribe;
+        private readonly Action<FindInWindowModel> _unsubscribe;
+        private FindInWindowModel? _model;    // what the attached property holds
+        private FindInWindowModel? _hooked;   // what we are subscribed to right now
+        private bool _inWindow;
+
+        public Link(Control control,
+                    Action<FindInWindowModel> subscribe,
+                    Action<FindInWindowModel> unsubscribe)
+        {
+            _subscribe   = subscribe;
+            _unsubscribe = unsubscribe;
+            _inWindow    = control.IsAttachedToVisualTree();
+            control.AttachedToVisualTree   += (_, _) => { _inWindow = true;  Sync(); };
+            control.DetachedFromVisualTree += (_, _) => { _inWindow = false; Sync(); };
+        }
+
+        public void SetModel(FindInWindowModel? model)
+        {
+            _model = model;
+            Sync();
+        }
+
+        private void Sync()
+        {
+            var want = _inWindow ? _model : null;
+            if (ReferenceEquals(want, _hooked)) return;
+            if (_hooked is not null) _unsubscribe(_hooked);
+            _hooked = want;
+            if (_hooked is not null) _subscribe(_hooked);
+        }
     }
 
     private static void Jump(ScrollViewer sv, FindInWindowModel.Match match)
