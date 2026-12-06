@@ -203,6 +203,68 @@ public class ProfileStoreSharedFileTests
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Fact]
+    public void Two_windows_that_each_turn_auto_connect_on_leave_it_on_the_later_one()
+    {
+        // Neither has seen the other's change: each cleared only the flags it held.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+
+            var a = Named(one, "Alpha");
+            one.Update(a.Id, a.Name, a.IsSimutronics, a.GameCode, a.CharacterName,
+                       a.Host, a.Port, a.AccountName, "", autoConnect: true);
+            Assert.True(one.Save(path));
+            var b = Named(two, "Bravo");
+            two.Update(b.Id, b.Name, b.IsSimutronics, b.GameCode, b.CharacterName,
+                       b.Host, b.Port, b.AccountName, "", autoConnect: true);
+            Assert.True(two.Save(path));
+
+            Assert.Equal("Bravo", Open(path).Profiles.Single(p => p.AutoConnect).Name);
+            Assert.Equal("Bravo", two.Profiles.Single(p => p.AutoConnect).Name);
+            one.Refresh(path);
+            Assert.Equal("Bravo", one.Profiles.Single(p => p.AutoConnect).Name);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void Auto_connect_turned_on_for_a_held_profile_leaves_the_flag_another_window_set()
+    {
+        // The held profile is not written, so clearing the other flag would
+        // leave the file with none.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            var a = Named(two, "Alpha");
+            two.Update(a.Id, a.Name, a.IsSimutronics, a.GameCode, a.CharacterName,
+                       a.Host, a.Port, a.AccountName, "", autoConnect: true);
+            Assert.True(two.Save(path));
+            one.Update(connected.Id, connected.Name, connected.IsSimutronics, connected.GameCode,
+                       connected.CharacterName, connected.Host, connected.Port, connected.AccountName, "",
+                       autoConnect: true);
+            Assert.True(one.Save(path, connected.Id));
+
+            Assert.Equal("Alpha", Open(path).Profiles.Single(p => p.AutoConnect).Name);
+
+            // Nor when the connection is over and the held profile goes.
+            Assert.True(one.Save(path));
+            Assert.Equal("Alpha", Open(path).Profiles.Single(p => p.AutoConnect).Name);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     // ── removing ─────────────────────────────────────────────────────────────
 
     [Fact]
@@ -757,11 +819,19 @@ public class ProfileStoreSharedFileTests
 
     // ── the connected profile ────────────────────────────────────────────────
 
+    private static Guid[] DeletedList(string path)
+    {
+        var list = path + ".deleted";
+        return File.Exists(list)
+            ? System.Text.Json.JsonSerializer.Deserialize<Guid[]>(File.ReadAllText(list)) ?? Array.Empty<Guid>()
+            : Array.Empty<Guid>();
+    }
+
     [Fact]
     public void The_connected_profile_stays_when_another_window_deletes_it()
     {
-        // Opening a dialog refreshes. Without this the profile left the list
-        // and a later edit of it was saved to nothing.
+        // Opening a dialog refreshes. The session still uses the profile, so
+        // it stays in the list, the same object as before.
         var dir = TempDir();
         try
         {
@@ -775,18 +845,17 @@ public class ProfileStoreSharedFileTests
             Assert.True(two.Save(path));
 
             one.Refresh(path, connected.Id);
-            Assert.Same(connected, Named(one, "Bravo"));
-            connected.DefaultLayoutName = "bravo-layout";
-            Assert.True(one.Save(path, connected.Id));
 
-            Assert.Equal("bravo-layout", Named(Open(path), "Bravo").DefaultLayoutName);
+            Assert.Same(connected, Named(one, "Bravo"));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
     [Fact]
-    public void A_save_keeps_the_connected_profile_another_window_deleted_also_unchanged()
+    public void A_save_while_connected_does_not_write_the_deleted_profile_back()
     {
+        // The save used to write it back and take it off the deleted list, so
+        // the deletion in the other window was undone for good.
         var dir = TempDir();
         try
         {
@@ -801,9 +870,173 @@ public class ProfileStoreSharedFileTests
             Named(one, "Alpha").DefaultLayoutName = "alpha-layout";
             Assert.True(one.Save(path, connected.Id));
 
+            Assert.Same(connected, Named(one, "Bravo"));                       // still there for the session
+            Assert.Equal(new[] { "Alpha", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal("alpha-layout", Named(Open(path), "Alpha").DefaultLayoutName);
+            Assert.Equal(new[] { connected.Id }, DeletedList(path));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_while_connected_that_changes_the_deleted_profile_does_not_write_it_back_either()
+    {
+        // Save Default Layout and #layout default set the connected profile's
+        // startup layout. The other window's deletion stands; the change is
+        // there for the rest of the session.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            connected.DefaultLayoutName = "bravo-layout";
+            Assert.True(one.Save(path, connected.Id));
+
+            Assert.Equal("bravo-layout", Named(one, "Bravo").DefaultLayoutName);
+            Assert.Equal(new[] { "Alpha", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(new[] { connected.Id }, DeletedList(path));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void After_a_save_while_connected_the_deleted_profile_goes_when_the_connection_ends()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            connected.DefaultLayoutName = "bravo-layout";
+            Assert.True(one.Save(path, connected.Id));
+
+            one.Refresh(path);                                                  // not connected any more
+
+            Assert.Equal(new[] { "Alpha", "Carol" }, one.Profiles.Select(p => p.Name).ToArray());
+            two.Refresh(path);
+            Assert.Equal(new[] { "Alpha", "Carol" }, two.Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(new[] { "Alpha", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_save_after_the_connection_ended_does_not_write_the_held_profile_back()
+    {
+        // Changed while it was held, and the first thing after the connection
+        // is a save, not a refresh.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            one.Refresh(path, connected.Id);
+            connected.DefaultLayoutName = "bravo-layout";
+
+            Assert.True(one.Save(path));
+
+            Assert.Equal(new[] { "Alpha", "Carol" }, one.Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(new[] { "Alpha", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(new[] { connected.Id }, DeletedList(path));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void Several_saves_while_connected_leave_the_deleted_profile_out_each_time()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            Assert.True(one.Save(path, connected.Id));
+            Named(one, "Carol").DefaultLayoutName = "carol-layout";
+            Assert.True(one.Save(path, connected.Id));
+
             Assert.Same(connected, Named(one, "Bravo"));
-            Assert.Equal(new[] { "Alpha", "Carol", "Bravo" },
-                         Open(path).Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(new[] { "Alpha", "Carol" }, Open(path).Profiles.Select(p => p.Name).ToArray());
+            Assert.Equal(new[] { connected.Id }, DeletedList(path));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_held_profile_that_is_written_again_elsewhere_is_a_profile_like_any_other()
+    {
+        // A build from before the merge writes its whole list, the deleted
+        // profile included, and knows no deleted list.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var older = File.ReadAllText(path);                                 // what the older build holds
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            one.Refresh(path, connected.Id);                                    // held
+            File.WriteAllText(path, older);
+            connected.DefaultLayoutName = "bravo-layout";
+            Assert.True(one.Save(path, connected.Id));
+
+            Assert.Equal("bravo-layout", Named(Open(path), "Bravo").DefaultLayoutName);
+            Assert.Empty(DeletedList(path));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_change_made_while_held_is_written_once_the_profile_is_in_the_file_again()
+    {
+        // The change was not written while the profile was held, so it still
+        // counts as made here when an older build has written the profile back.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var older = File.ReadAllText(path);
+            var connected = Named(one, "Bravo");
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+            connected.DefaultLayoutName = "bravo-layout";
+            Assert.True(one.Save(path, connected.Id));                          // held: not written
+            File.WriteAllText(path, older);
+            Assert.True(one.Save(path, connected.Id));
+
+            Assert.Equal("bravo-layout", Named(one, "Bravo").DefaultLayoutName);
+            Assert.Equal("bravo-layout", Named(Open(path), "Bravo").DefaultLayoutName);
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

@@ -189,8 +189,8 @@ Some things behave differently, most of them to match Genie 4. Each is marked
   in one was undone by the other. A save now reads the file again and adds only what
   that window changed, and the Connect, Manage Layouts and Configuration windows show
   profiles made in another window. A profile deleted in one window goes from the
-  others too. A window that is connected on it keeps it while it is connected, and
-  a save from that window during that time puts the profile back in the file.
+  others too. A window that is connected on it keeps it in its own list until the
+  connection ends, and does not write it back.
   Deletions are noted in a small file beside the list,
   `Config/profiles.json.deleted`. **Close every Genie window when you update**: a
   window still running an older version saves the old way. It can undo changes made in

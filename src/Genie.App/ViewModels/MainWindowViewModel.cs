@@ -2592,13 +2592,18 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// this one read the file. Called before a profile list is shown, so a
     /// profile made in another window is there to pick, and is not made twice.
     /// </summary>
-    public void RefreshProfiles() => Profiles.Refresh(_profilesPath, ProfileInUse);
+    public void RefreshProfiles()
+    {
+        Profiles.Refresh(_profilesPath, ProfileInUse);
+        UpdateWindowTitle();   // the only saved profile is named in the title
+    }
 
     /// <summary>The profile a save or refresh keeps in the list though another
     /// window deleted it: the one this window is connected on, and only while
-    /// it is connected. <see cref="ConnectedProfile"/> stays set after a
-    /// disconnect; without the second condition a window that once connected
-    /// on a profile would write it back for as long as it stayed open.</summary>
+    /// it is connected. It is kept, not written back. <see cref="ConnectedProfile"/>
+    /// stays set after a disconnect; without the second condition a window
+    /// that once connected on a profile would keep it for as long as it stayed
+    /// open.</summary>
     private Guid? ProfileInUse => IsConnected ? ConnectedProfile?.Id : null;
 
     /// <summary>
@@ -7452,6 +7457,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         if (ConnectedProfile is { } profile && _profileLayouts is { } own)
         {
+            // Another window may have moved this profile's default, or deleted
+            // the profile. Read first: the name is chosen from what is on
+            // disk, and a deleted profile is not changed and written back.
+            RefreshProfiles();
             layout.Name = NameForDefaultLayout(profile.DefaultLayoutName, own);
             own.Save(layout);
             profile.DefaultLayoutName = layout.Name;
@@ -7525,6 +7534,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (hit.Scope == LayoutScope.Profile)
         {
             if (ConnectedProfile is null) { GameText.AddSystemLine("[layout] no connected profile to set a default on."); return; }
+            // A profile another window deleted goes from the list first, or is
+            // held while connected. Changed before that, it would read as
+            // edited here and be written back.
+            RefreshProfiles();
             ConnectedProfile.DefaultLayoutName = name;
             SaveProfiles();
             GameText.AddSystemLine($"[layout] '{name}' is now this profile's default.");
@@ -7558,7 +7571,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             return;
         }
 
-        // Clear a default pointing at the deleted layout.
+        // Clear a default pointing at the deleted layout. The profile is read
+        // again first: another window may have set or moved its default, or
+        // deleted the profile.
+        if (hit.Scope == LayoutScope.Profile && ConnectedProfile is not null) RefreshProfiles();
         if (hit.Scope == LayoutScope.Profile && ConnectedProfile is not null
             && string.Equals(ConnectedProfile.DefaultLayoutName, name, StringComparison.OrdinalIgnoreCase))
         {

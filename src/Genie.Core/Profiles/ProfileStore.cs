@@ -21,6 +21,10 @@ public sealed class ProfileStore
     // A field that differs from it now was changed here.
     private readonly Dictionary<Guid, JsonObject> _baseline = new();
 
+    // Profiles another copy deleted while this one was connected on them. Each
+    // stays in the list until the connection ends and is not written meanwhile.
+    private readonly HashSet<Guid> _held = new();
+
     private static readonly PropertyInfo[] _settable = typeof(ConnectionProfile)
         .GetProperties(BindingFlags.Public | BindingFlags.Instance)
         .Where(p => p.CanRead && p.CanWrite)
@@ -57,6 +61,7 @@ public sealed class ProfileStore
     {
         _profiles.Clear();
         _baseline.Clear();
+        _held.Clear();
         LastLoadError = null;
         if (!File.Exists(path)) return;
 
@@ -105,11 +110,17 @@ public sealed class ProfileStore
     /// may have written the file since; writing the list as held here would
     /// undo that, and drop a profile it added along with its saved password.</para>
     ///
-    /// <para><paramref name="inUse"/> is the profile this copy last connected
-    /// with. It stays in the list even when another copy deleted it, because
-    /// the window still saves to it. The deleted list beside the file is
-    /// brought up to date before the profiles are written. When that write
-    /// fails the list is put back, which can itself fail.</para>
+    /// <para><paramref name="inUse"/> is the profile this copy is connected
+    /// on, null when it is not connected. When another copy has deleted that
+    /// profile it stays in the list here, because the session still uses it,
+    /// but the deletion stands: the profile is not written to the file and
+    /// stays on the deleted list, whatever this copy changed on it. It goes
+    /// from the list at the first save or refresh that no longer names it as
+    /// in use.</para>
+    ///
+    /// <para>The deleted list beside the file is brought up to date before the
+    /// profiles are written. When that write fails the list is put back, which
+    /// can itself fail.</para>
     ///
     /// <para>Writes a sibling temp file and swaps it in, so an interrupted write
     /// (crash, power loss, full disk) leaves the previous good file untouched
@@ -155,9 +166,13 @@ public sealed class ProfileStore
                 else try { File.Copy(path, path + ".corrupt", overwrite: true); RestrictToOwner(path + ".corrupt"); } catch { /* best effort */ }
             }
 
+            // A profile held for the connection is in the list and not in the
+            // file: writing it would undo the deletion in the other copy.
+            var written = _profiles.Where(p => !(_held.Contains(p.Id) && deleted.Contains(p.Id))).ToList();
+
             // The list first: a deletion is on it before the profile leaves
             // the file. A profile about to be written is not a deleted one.
-            var nowDeleted = deleted.Union(removedHere).Except(_profiles.Select(p => p.Id)).ToHashSet();
+            var nowDeleted = deleted.Union(removedHere).Except(written.Select(p => p.Id)).ToHashSet();
             if (!nowDeleted.SetEquals(deleted)) { WriteDeleted(path, nowDeleted); listChanged = true; }
 
             // A temp left by a crashed run could carry a wider mode, and the
@@ -175,11 +190,16 @@ public sealed class ProfileStore
 
             using (var stream = new FileStream(tmp, options))
             using (var writer = new StreamWriter(stream))
-                writer.Write(JsonSerializer.Serialize(_profiles, _json));
+                writer.Write(JsonSerializer.Serialize(written, _json));
 
             if (File.Exists(path)) File.Replace(tmp, path, null);
             else                   File.Move(tmp, path);
+            // A held profile was not written, so it keeps the entry it had:
+            // what the file last held of it.
+            var heldEntries = _profiles.Where(p => !written.Contains(p) && _baseline.ContainsKey(p.Id))
+                                       .ToDictionary(p => p.Id, p => _baseline[p.Id]);
             RememberBaseline();
+            foreach (var (id, entry) in heldEntries) _baseline[id] = entry;
             return true;
         }
         catch (Exception ex)
@@ -228,9 +248,11 @@ public sealed class ProfileStore
     /// was removed here;</item>
     /// <item>only in memory: added here, so it stays. One the file used to have
     /// stays too and is written back, because a build from before the merge
-    /// writes its whole list and drops what it never read. It goes only when
-    /// it is on the <paramref name="deleted"/> list, unchanged here and not
-    /// <paramref name="inUse"/>.</item>
+    /// writes its whole list and drops what it never read. One on the
+    /// <paramref name="deleted"/> list goes, unless it was changed here. The
+    /// one <paramref name="inUse"/> is held instead: it stays, is not written
+    /// by <see cref="Save"/>, and goes once it is no longer in use, changed or
+    /// not.</item>
     /// </list>
     /// Profiles already in memory are updated in place, because the connected
     /// profile and open dialogs hold on to them. The list takes the file's
@@ -243,6 +265,11 @@ public sealed class ProfileStore
             || onDisk.Select(e => e.Id).Distinct().Count() != onDisk.Count
             || _profiles.Select(p => p.Id).Distinct().Count() != _profiles.Count)
             return false;
+
+        // Auto-connect turned on here and not saved yet.
+        var autoConnectHere = _profiles.FirstOrDefault(p => p.AutoConnect
+            && !(_baseline.TryGetValue(p.Id, out var was)
+                 && was[nameof(ConnectionProfile.AutoConnect)]?.GetValue<bool>() == true))?.Id;
 
         var inMemory = _profiles.ToDictionary(p => p.Id);
         var merged   = new List<ConnectionProfile>();
@@ -270,19 +297,38 @@ public sealed class ProfileStore
         }
 
         var onDiskIds = onDisk.Select(e => e.Id!.Value).ToHashSet();
+        _held.ExceptWith(onDiskIds);        // written again since, so a profile like any other
         foreach (var profile in _profiles)
         {
             if (onDiskIds.Contains(profile.Id)) continue;
-            var deletedElsewhere = profile.Id != inUse
-                                   && deleted.Contains(profile.Id)
-                                   && _baseline.TryGetValue(profile.Id, out var before)
-                                   && JsonNode.DeepEquals(ToEntry(profile), before);
-            if (deletedElsewhere) _baseline.Remove(profile.Id);
-            else merged.Add(profile);       // added, changed or connected here, or dropped by an older build
+            if (!deleted.Contains(profile.Id))
+            {
+                _held.Remove(profile.Id);
+                merged.Add(profile);        // added here, or dropped by an older build
+            }
+            else if (profile.Id == inUse)
+            {
+                _held.Add(profile.Id);      // deleted in another copy; kept for the connection
+                merged.Add(profile);
+            }
+            else if (_held.Remove(profile.Id)
+                     || (_baseline.TryGetValue(profile.Id, out var before)
+                         && JsonNode.DeepEquals(ToEntry(profile), before)))
+                _baseline.Remove(profile.Id);   // deleted in another copy
+            else
+                merged.Add(profile);        // deleted in another copy, but changed here
         }
 
         _profiles.Clear();
         _profiles.AddRange(merged);
+
+        // Auto-connect belongs to one profile. Turning it on here cleared the
+        // others this copy held; one another copy turned on since has come in
+        // from the file and is cleared now. Not for a profile that is held or
+        // has just gone: it is not written, and the file would be left with none.
+        if (autoConnectHere is { } on && !_held.Contains(on) && _profiles.Any(p => p.Id == on))
+            foreach (var profile in _profiles)
+                if (profile.Id != on) profile.AutoConnect = false;
         return true;
     }
 

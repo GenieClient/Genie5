@@ -9,9 +9,9 @@ namespace Genie.App.Tests;
 
 /// <summary>
 /// The window tells the profile store which profile it is connected on, so
-/// that profile stays in its list when another window deletes it. Without
-/// that a later edit of it, a startup layout for instance, was saved to nothing.
-/// Once the connection is over the deletion goes through here as well.
+/// that profile stays in its list when another window deletes it: the session
+/// still uses it. It is not written back, and once the connection is over it
+/// goes from this window's list as well.
 /// </summary>
 public class ConnectedProfileKeptTests
 {
@@ -85,7 +85,7 @@ public class ConnectedProfileKeptTests
     }
 
     [Fact]
-    public void A_save_keeps_the_connected_profile_another_window_deleted()
+    public void A_save_keeps_the_connected_profile_another_window_deleted_and_does_not_write_it_back()
     {
         using var h = new Harness();
         h.DeleteItElsewhere();
@@ -94,7 +94,147 @@ public class ConnectedProfileKeptTests
         h.Vm.SaveProfiles();
 
         Assert.Contains(h.Connected, h.Vm.Profiles.Profiles);
-        Assert.Equal(new[] { "Alpha", "Bravo" }, h.NamesOnDisk());
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
+        Assert.Contains(h.Connected.Id, h.DeletedListOnDisk());
+    }
+
+    [Fact]
+    public void A_startup_layout_set_while_connected_does_not_bring_the_deleted_profile_back()
+    {
+        // What Save Default Layout and #layout default do to the connected profile.
+        using var h = new Harness();
+        h.DeleteItElsewhere();
+
+        h.Connected.DefaultLayoutName = "hunting";
+        h.Vm.SaveProfiles();
+
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
+        Assert.Contains(h.Connected.Id, h.DeletedListOnDisk());
+    }
+
+    [Fact]
+    public void A_profile_saved_while_connected_goes_once_the_connection_has_ended()
+    {
+        using var h = new Harness();
+        h.DeleteItElsewhere();
+        h.Connected.DefaultLayoutName = "hunting";
+        h.Vm.SaveProfiles();                          // connected: kept, not written
+        Assert.Contains(h.Connected, h.Vm.Profiles.Profiles);
+
+        h.SetConnected(false);
+        h.Vm.RefreshProfiles();
+
+        Assert.DoesNotContain(h.Connected, h.Vm.Profiles.Profiles);
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
+        Assert.Contains(h.Connected.Id, h.DeletedListOnDisk());
+    }
+
+    // ── the layout commands, which set the window's profile's startup layout ──
+    // They refresh the list before they change the profile. Changed first, a
+    // profile another window deleted would read as edited here and be written back.
+
+    /// <summary>The window's profile has a layout of its own named "hunting".</summary>
+    private static void GiveItALayout(Harness h)
+    {
+        h.Vm.SetProfileLayoutScope(h.Connected);
+        h.Vm.HandleLayoutCommand("save hunting");
+    }
+
+    [Theory]
+    [InlineData("default hunting")]
+    [InlineData("savedefault")]
+    public void A_layout_command_while_connected_does_not_bring_the_deleted_profile_back(string command)
+    {
+        using var h = new Harness();
+        GiveItALayout(h);
+        h.DeleteItElsewhere();
+
+        h.Vm.HandleLayoutCommand(command);
+
+        Assert.Contains(h.Connected, h.Vm.Profiles.Profiles);      // still there for the session
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
+        Assert.Contains(h.Connected.Id, h.DeletedListOnDisk());
+    }
+
+    [Theory]
+    [InlineData("default hunting")]
+    [InlineData("savedefault")]
+    public void A_layout_command_after_the_connection_does_not_bring_the_deleted_profile_back(string command)
+    {
+        // Nothing was saved or refreshed while connected, so the window still
+        // holds the profile when the command runs.
+        using var h = new Harness();
+        GiveItALayout(h);
+        h.DeleteItElsewhere();
+        h.SetConnected(false);
+
+        h.Vm.HandleLayoutCommand(command);
+
+        Assert.DoesNotContain(h.Connected, h.Vm.Profiles.Profiles);
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
+        Assert.Contains(h.Connected.Id, h.DeletedListOnDisk());
+    }
+
+    [Fact]
+    public void A_profile_deleted_after_the_connection_ended_is_not_brought_back_by_a_layout_command()
+    {
+        using var h = new Harness();
+        GiveItALayout(h);
+        h.SetConnected(false);
+        h.DeleteItElsewhere();
+
+        h.Vm.HandleLayoutCommand("default hunting");
+
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
+        Assert.Contains(h.Connected.Id, h.DeletedListOnDisk());
+    }
+
+    /// <summary>Another window sets the startup layout of this window's profile.</summary>
+    private static void SetItsDefaultElsewhere(Harness h, string layout)
+    {
+        var other = new ProfileStore();
+        other.Load(h.ProfilesPath);
+        other.Profiles.Single(p => p.Id == h.Connected.Id).DefaultLayoutName = layout;
+        Assert.True(other.Save(h.ProfilesPath));
+    }
+
+    private static string DefaultOnDisk(Harness h)
+    {
+        var store = new ProfileStore();
+        store.Load(h.ProfilesPath);
+        return store.Profiles.Single(p => p.Id == h.Connected.Id).DefaultLayoutName;
+    }
+
+    [Fact]
+    public void Save_Default_Layout_saves_over_the_default_another_window_set()
+    {
+        // With no named layout loaded the current default is saved over. Chosen
+        // from what this window last read, that was the old default: the
+        // layout went into the old one and the line named it.
+        using var h = new Harness();
+        h.Vm.SetProfileLayoutScope(h.Connected);
+        h.Vm.HandleLayoutCommand("save new");
+        h.Vm.HandleLayoutCommand("save old");
+        h.Vm.HandleLayoutCommand("default old");
+        h.Vm.HandleLayoutCommand("reset");                 // no named layout is loaded now
+        SetItsDefaultElsewhere(h, "new");
+
+        h.Vm.HandleLayoutCommand("savedefault");
+
+        Assert.Equal("[layout] saved 'new' as this profile's default.", h.Vm.GameText.Lines.Last().Text);
+        Assert.Equal("new", DefaultOnDisk(h));
+    }
+
+    [Fact]
+    public void Deleting_a_layout_clears_the_default_another_window_pointed_at_it()
+    {
+        using var h = new Harness();
+        GiveItALayout(h);
+        SetItsDefaultElsewhere(h, "hunting");
+
+        h.Vm.HandleLayoutCommand("delete hunting");
+
+        Assert.Equal("", DefaultOnDisk(h));
     }
 
     [Fact]
