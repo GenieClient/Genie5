@@ -11,6 +11,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Genie.App.Docking;
 using Genie.App.Settings;
 using Genie.App.ViewModels;
 using Xunit;
@@ -47,6 +48,11 @@ public class BrowseLayoutHeadlessTests : IDisposable
     private static void Refresh(MainWindowViewModel vm) => vm.RefreshLayoutListCommand.Execute().Subscribe();
 
     private static string LastLine(MainWindowViewModel vm) => vm.GameText.Lines.Last().Text;
+
+    private static GenieDockFactory Factory(MainWindowViewModel vm) => (GenieDockFactory)vm.DockFactory!;
+
+    private const string NotALayout = "not a Genie layout file";
+    private const string NotUsable  = "not a usable layout file: ";
 
     private const string Genie4Xml = """
         <Genie>
@@ -250,11 +256,11 @@ public class BrowseLayoutHeadlessTests : IDisposable
     }
 
     [AvaloniaTheory]
-    [InlineData("settings.json", """{"Profiles":[{"Name":"TesterDR"}]}""")]
-    [InlineData("empty.json", "{}")]
-    [InlineData("notes.layout", "these are my notes")]
-    [InlineData("scripts.layout", "<Genie><Scripts/></Genie>")]
-    public async Task A_file_that_is_not_a_layout_changes_nothing_and_says_so(string fileName, string text)
+    [InlineData("settings.json", """{"Profiles":[{"Name":"TesterDR"}]}""", NotALayout)]
+    [InlineData("empty.json", "{}", NotALayout)]
+    [InlineData("notes.layout", "these are my notes", NotALayout)]
+    [InlineData("scripts.layout", "<Genie><Scripts/></Genie>", "not a Genie 4 layout file")]
+    public async Task A_file_that_is_not_a_layout_changes_nothing_and_says_so(string fileName, string text, string error)
     {
         var vm = NewVm();
         vm.Display.ShowIconBar = false;
@@ -267,22 +273,33 @@ public class BrowseLayoutHeadlessTests : IDisposable
         Assert.Same(before, vm.DockLayout);
         Assert.False(vm.Display.ShowIconBar);
         Assert.False(vm.Display.WindowedMode);
-        Assert.StartsWith($"[layout] could not load '{path}': not a Genie", LastLine(vm));
+        Assert.Equal($"[layout] could not load '{path}': {error}", LastLine(vm));
     }
 
     // A file that looks like a layout and cannot be built. Each of these used
     // to change the bars, save them, and then fail on the windows.
     [AvaloniaTheory]
-    [InlineData("no-children.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":null}}""")]
-    [InlineData("empty-tree.json", """{"ShowStatusBar":false,"DockTree":{}}""")]
-    [InlineData("null-bounds.json", """{"ShowStatusBar":false,"WindowedMode":true,"MdiBounds":{"game-text":null}}""")]
-    [InlineData("half-tree.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},{"Kind":"tooldock","Children":null}]}}""")]
-    [InlineData("null-entry.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},null]}}""")]
-    [InlineData("leaf-root.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"leaf","Id":"room"}}""")]
-    [InlineData("null-float.json", """{"ShowStatusBar":false,"VisibleTools":["room"],"FloatingWindows":[null]}""")]
-    [InlineData("infinite-width.json", """{"ShowStatusBar":false,"VisibleTools":["room"],"HasWindowGeometry":true,"WindowWidth":"Infinity"}""")]
-    [InlineData("infinite-share.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Proportion":"Infinity","Children":[{"Kind":"leaf","Id":"room"}]},{"Kind":"tooldock","Proportion":0.25,"Children":[{"Kind":"leaf","Id":"mapper"}]}]}}""")]
-    public async Task A_layout_file_that_cannot_be_built_changes_nothing_and_says_so(string fileName, string text)
+    [InlineData("no-children.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":null}}""", NotALayout)]
+    [InlineData("empty-tree.json", """{"ShowStatusBar":false,"DockTree":{}}""", NotALayout)]
+    [InlineData("null-bounds.json", """{"ShowStatusBar":false,"WindowedMode":true,"MdiBounds":{"game-text":null}}""",
+        NotUsable + "a window in windowed mode has no position")]
+    [InlineData("half-tree.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},{"Kind":"tooldock","Children":null}]}}""",
+        NotUsable + "a group in its dock tree has no list of windows")]
+    [InlineData("null-entry.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"leaf","Id":"room"},null]}}""",
+        NotUsable + "its dock tree has an empty entry")]
+    [InlineData("leaf-root.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"leaf","Id":"room"}}""",
+        NotUsable + "its dock tree does not start with a group of windows")]
+    [InlineData("group-with-a-window-id.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Id":"room","Children":[]}]},"FloatingWindows":[{"ToolIds":["room"],"X":10,"Y":10,"Width":300,"Height":200}]}""",
+        NotUsable + "a group in its dock tree has the id of a window")]
+    [InlineData("null-float.json", """{"ShowStatusBar":false,"VisibleTools":["room"],"FloatingWindows":[null]}""",
+        NotUsable + "a floating window lists no windows")]
+    [InlineData("no-list.json", """{"ShowStatusBar":false,"VisibleTools":null,"FloatingWindows":[{"ToolIds":["room"],"X":10,"Y":10,"Width":300,"Height":200}]}""",
+        NotUsable + "its list of open windows is missing")]
+    [InlineData("infinite-width.json", """{"ShowStatusBar":false,"VisibleTools":["room"],"HasWindowGeometry":true,"WindowWidth":"Infinity"}""",
+        NotUsable + "the main window's size is not a number")]
+    [InlineData("infinite-share.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Proportion":"Infinity","Children":[{"Kind":"leaf","Id":"room"}]},{"Kind":"tooldock","Proportion":0.25,"Children":[{"Kind":"leaf","Id":"mapper"}]}]}}""",
+        NotUsable + "a group in its dock tree has a share that is not a size")]
+    public async Task A_layout_file_that_cannot_be_built_changes_nothing_and_says_so(string fileName, string text, string error)
     {
         var vm = NewVm();
         Assert.True(vm.Display.ShowStatusBar);
@@ -299,7 +316,103 @@ public class BrowseLayoutHeadlessTests : IDisposable
         Assert.False(vm.Display.WindowedMode);
         Assert.Same(before, vm.DockLayout);
         Assert.Equal(savedBefore, File.ReadAllText(displayFile));
-        Assert.StartsWith($"[layout] could not load '{path}': not a ", LastLine(vm));
+        Assert.Equal($"[layout] could not load '{path}': {error}", LastLine(vm));
+    }
+
+    // A file that names a window, but none that would be shown. The first two
+    // loaded and closed every window, the game window included.
+    [AvaloniaTheory]
+    [InlineData("unknown-list.json", """{"ShowStatusBar":false,"VisibleTools":["bogus"]}""")]
+    [InlineData("unknown-tree.json", """{"ShowStatusBar":false,"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Children":[{"Kind":"leaf","Id":"bogus"}]}]}}""")]
+    [InlineData("unknown-float.json", """{"ShowStatusBar":false,"VisibleTools":[],"FloatingWindows":[{"ToolIds":["bogus"],"X":10,"Y":10,"Width":300,"Height":200}]}""")]
+    // A plugin window that is not open is made by a dock tree only.
+    [InlineData("unopened-plugin-window.json", """{"ShowStatusBar":false,"VisibleTools":["pluginwin:notes"]}""")]
+    public async Task A_file_that_names_no_window_Genie_has_closes_nothing_and_says_so(string fileName, string text)
+    {
+        var vm = NewVm();
+        var before = vm.DockLayout;
+        var open = Factory(vm).OpenPanelIds().ToArray();
+        Assert.Contains("game-text", open);
+        var path = Path.Combine(_elsewhere, fileName);
+        File.WriteAllText(path, text);
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal(open, Factory(vm).OpenPanelIds().ToArray());
+        Assert.True(vm.Display.ShowStatusBar);
+        Assert.Equal($"[layout] could not load '{path}': {NotALayout}", LastLine(vm));
+    }
+
+    // One window Genie has is enough. A dock tree also makes a plugin or
+    // server dialog window that is not open yet.
+    [AvaloniaTheory]
+    [InlineData("room")]
+    [InlineData("pluginwin:notes")]
+    [InlineData("serverdlg:bank")]
+    public async Task A_dock_tree_with_one_window_Genie_can_show_loads_and_shows_it(string id)
+    {
+        var vm = NewVm();
+        var path = Path.Combine(_elsewhere, "one window.json");
+        File.WriteAllText(path,
+            """{"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Children":[{"Kind":"leaf","Id":"bogus"},{"Kind":"leaf","Id":"ID"}]}]}}"""
+                .Replace("ID", id));
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Equal(new[] { id }, Factory(vm).OpenPanelIds().ToArray());
+    }
+
+    [AvaloniaFact]
+    public async Task A_dock_tree_over_the_window_limit_is_refused_and_makes_no_window()
+    {
+        var vm = NewVm();
+        var before = vm.DockLayout;
+        var windows = Factory(vm).ToolIds.Count;
+        var leaves = string.Join(",", Enumerable.Range(1, GenieDockFactory.MaxTreeWindows + 1)
+            .Select(n => $$"""{"Kind":"leaf","Id":"pluginwin:w{{n}}"}"""));
+        var path = Path.Combine(_elsewhere, "thousands.json");
+        File.WriteAllText(path,
+            """{"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Children":[""" + leaves + "]}]}}");
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal(windows, Factory(vm).ToolIds.Count);
+        Assert.Equal($"[layout] could not load '{path}': {NotUsable}its dock tree holds more than 200 windows", LastLine(vm));
+    }
+
+    public static TheoryData<string> ShippedLayoutFiles()
+    {
+        var data = new TheoryData<string>();
+        foreach (var f in Directory.EnumerateFiles(ShippedDir(), "*.json"))
+            data.Add(Path.GetFileName(f));
+        return data;
+    }
+
+    private static string ShippedDir()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+        {
+            var dir = Path.Combine(d.FullName, "src", "Genie.App", "Layouts");
+            if (Directory.Exists(dir)) return dir;
+        }
+        throw new DirectoryNotFoundException("src/Genie.App/Layouts not found");
+    }
+
+    /// <summary>The refusals must not catch a real layout, checked against the
+    /// windows the program really has.</summary>
+    [AvaloniaTheory]
+    [MemberData(nameof(ShippedLayoutFiles))]
+    public async Task Every_shipped_layout_loads_from_its_file(string fileName)
+    {
+        var vm = NewVm();
+        var path = Path.Combine(_elsewhere, fileName);
+        File.Copy(Path.Combine(ShippedDir(), fileName), path);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(path), LastLine(vm));
+
+        Assert.Contains("game-text", Factory(vm).OpenPanelIds());
     }
 
     [AvaloniaFact]

@@ -7043,13 +7043,17 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     }
 
     /// <summary>Apply a layout file from anywhere on disk: a Genie 5 layout, or
-    /// a Genie 4 <c>.layout</c>, which is converted. False when it is neither,
-    /// and then nothing has changed.</summary>
+    /// a Genie 4 <c>.layout</c>, which is converted. False when the file is
+    /// refused, and then nothing has changed. False also when a file that
+    /// passed the check still fails while it is applied; the bars may be set
+    /// by then.</summary>
     internal async Task<bool> LoadLayoutFromFileAsync(string path)
     {
         // Read, converted and checked off the UI thread, so a slow disk or a
-        // wrong pick does not freeze the window. Applied back on it.
-        var read = await Task.Run(() => Settings.LayoutFile.Read(path));
+        // wrong pick does not freeze the window. Applied back on it. The window
+        // ids are copied first: the factory's own list belongs to this thread.
+        var windows = (DockFactory as GenieDockFactory)?.ToolIds.ToArray() ?? Array.Empty<string>();
+        var read = await Task.Run(() => Settings.LayoutFile.Read(path, windows));
         if (read.Layout is not { } layout)
         {
             GameText.AddSystemLine($"[layout] could not load '{path}': {read.Error}");
@@ -7065,6 +7069,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             GameText.AddSystemLine($"[layout] could not load '{path}': {ex.Message}");
             return false;
         }
+        // The file is in no store, whatever a store holds under its name,
+        // unless it was picked from a store's own folder.
+        if (!IsAStoresOwnFile(path)) _loadedLayoutWasStored = false;
 
         if (read.Genie4 is { } g4)
         {
@@ -7078,6 +7085,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             GameText.AddSystemLine($"[layout] loaded '{layout.Name}' from {path}");
         return true;
     }
+
+    private bool IsAStoresOwnFile(string path)
+        => (_profileLayouts?.IsOwnFile(path) ?? false) || _globalLayouts.IsOwnFile(path);
 
     /// <summary>Rebuild <see cref="ThemeMenuItems"/> for the Edit → Theme
     /// submenu (#20): re-scan Config/Themes for hand-dropped files and
@@ -7557,21 +7567,30 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// shipped layout's name is passed over, so the save never hides a
     /// built-in behind a different arrangement. The new one is "Default", or
     /// "Default 2" and so on when <paramref name="store"/> already holds a
-    /// layout of that name: that one was not asked for and is left alone.</summary>
+    /// layout of that name: that one was not asked for and is left alone. The
+    /// same goes for a layout browsed from a file: a stored layout that only
+    /// shares its name is not it, so "Hunting" is saved as "Hunting 2".</summary>
     private string NameForDefaultLayout(string? currentDefault, Settings.LayoutStore store)
     {
-        foreach (var name in new[] { LoadedLayoutName(), currentDefault })
-            if (!string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name))
-                return name;
+        bool Usable(string? name) => !string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name);
 
-        var fresh = DefaultLayoutSaveName;
-        for (var n = 2; store.Exists(fresh); n++)
-            fresh = $"{DefaultLayoutSaveName} {n}";
-        return fresh;
+        if (LoadedLayoutName() is { } loaded && Usable(loaded))
+            return _loadedLayoutWasStored ? loaded : FreeLayoutName(loaded, store);
+        if (Usable(currentDefault)) return currentDefault!;
+        return FreeLayoutName(DefaultLayoutSaveName, store);
+    }
+
+    private static string FreeLayoutName(string name, Settings.LayoutStore store)
+    {
+        var free = name;
+        for (var n = 2; store.Exists(free); n++)
+            free = $"{name} {n}";
+        return free;
     }
 
     /// <summary>True when a store held the loaded layout at the time it was
-    /// loaded or saved. One applied from elsewhere is in no store.</summary>
+    /// loaded or saved. One browsed from a file is in no store, even when a
+    /// store holds a layout of its name.</summary>
     private bool _loadedLayoutWasStored;
 
     private void RememberLoadedLayout(string? name)

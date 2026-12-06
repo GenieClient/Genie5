@@ -1074,15 +1074,34 @@ public class GenieDockFactory : Factory
 
     private static bool IsDockKind(string? kind) => kind is "proportional" or "documentdock" or "tooldock";
 
+    /// <summary>The most windows a tree from a file may hold. Genie has about
+    /// thirty, and a plugin or server dialog window is made for each leaf that
+    /// names one, so a file cannot ask for thousands.</summary>
+    internal const int MaxTreeWindows = 200;
+
     /// <summary>Why <see cref="BuildLayout"/> could not build this tree, or null.</summary>
-    internal static string? TreeProblem(DockNodeSnapshot root)
+    internal static string? TreeProblem(DockNodeSnapshot root, IReadOnlySet<string> windows)
     {
         if (!IsDockKind(root.Kind)) return "its dock tree does not start with a group of windows";
-        return GroupProblem(root);
+        if (GroupProblem(root, windows) is { } problem) return problem;
+        return LeafCount(root) > MaxTreeWindows
+            ? $"its dock tree holds more than {MaxTreeWindows} windows"
+            : null;
     }
 
-    private static string? GroupProblem(DockNodeSnapshot group)
+    // Called after GroupProblem, so no group's list and no entry is null.
+    private static int LeafCount(DockNodeSnapshot node)
     {
+        if (node.Kind == "leaf") return node.Id is null ? 0 : 1;
+        return IsDockKind(node.Kind) ? node.Children.Sum(LeafCount) : 0;
+    }
+
+    private static string? GroupProblem(DockNodeSnapshot group, IReadOnlySet<string> windows)
+    {
+        // A floating window is looked up in the tree by id. A group that
+        // answers to a window's id would be floated in its place, empty.
+        if (group.Id is { } groupId && IsWindowId(groupId, windows))
+            return "a group in its dock tree has the id of a window";
         // NaN is an automatic share; any other share has to be a size.
         if (!double.IsNaN(group.Proportion) && !(double.IsFinite(group.Proportion) && group.Proportion >= 0))
             return "a group in its dock tree has a share that is not a size";
@@ -1090,19 +1109,25 @@ public class GenieDockFactory : Factory
         foreach (var child in group.Children)
         {
             if (child is null) return "its dock tree has an empty entry";
-            if (IsDockKind(child.Kind) && GroupProblem(child) is { } deeper) return deeper;
+            if (IsDockKind(child.Kind) && GroupProblem(child, windows) is { } deeper) return deeper;
         }
         return null;
     }
 
-    /// <summary>True when the tree holds at least one window. One that holds
+    /// <summary>True when the tree holds at least one window
+    /// <see cref="BuildNode"/> can show: one of <paramref name="windows"/>, or a
+    /// plugin or server dialog window, which it makes on the spot. A tree with
     /// none would close every window if it were applied.</summary>
-    internal static bool NamesAWindow(DockNodeSnapshot? node)
+    internal static bool NamesAWindow(DockNodeSnapshot? node, IReadOnlySet<string> windows)
     {
         if (node is null) return false;
-        if (node.Kind == "leaf") return !string.IsNullOrEmpty(node.Id);
-        return IsDockKind(node.Kind) && node.Children is { } children && children.Any(NamesAWindow);
+        if (node.Kind == "leaf") return node.Id is { } id && IsWindowId(id, windows);
+        return IsDockKind(node.Kind) && node.Children is { } children
+            && children.Any(child => NamesAWindow(child, windows));
     }
+
+    private static bool IsWindowId(string id, IReadOnlySet<string> windows) =>
+        windows.Contains(id) || IsPluginWindowId(id) || IsServerDialogId(id);
 
     private IDockable? BuildNode(DockNodeSnapshot n)
     {

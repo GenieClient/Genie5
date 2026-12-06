@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reactive;
 using System.Reactive.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Genie.App.Settings;
@@ -477,6 +478,191 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         SaveDefault(vm);
 
         Assert.Equal("hunting", profile.DefaultLayoutName);
+    }
+
+    // ── a layout browsed from a file ─────────────────────────────────────────
+    // A file loaded with Load Layout ▸ Browse is in no store. A stored layout
+    // of its name is another layout, and this save does not ask, so it must
+    // not go over that one.
+
+    /// <summary>What is on screen, written to a file outside the stores with
+    /// the status bar switched as given.</summary>
+    private string FileElsewhere(MainWindowViewModel vm, string fileName, bool statusBar)
+    {
+        var dir = Path.Combine(_dir, "somewhere else");
+        Directory.CreateDirectory(dir);
+        var layout = vm.CaptureCurrentLayout();
+        layout.ShowStatusBar = statusBar;
+        var path = Path.Combine(dir, fileName);
+        File.WriteAllText(path, layout.ToJson());
+        return path;
+    }
+
+    [AvaloniaFact]
+    public async Task A_browsed_file_does_not_replace_a_stored_layout_of_its_name()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.Display.ShowStatusBar = true;
+        vm.HandleLayoutCommand("save Hunting");
+        var storedFile = Path.Combine(vm.GetProfileConfigDir(profile), "Layouts", "Hunting.json");
+        var stored = File.ReadAllText(storedFile);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(FileElsewhere(vm, "Hunting.json", statusBar: false)));
+        Assert.Empty(SaveDefault(vm));
+
+        Assert.Equal("Hunting 2", profile.DefaultLayoutName);
+        Assert.Equal(stored, File.ReadAllText(storedFile));
+        Assert.False(OwnLayouts(vm, profile).Load("Hunting 2")!.ShowStatusBar);   // the browsed arrangement
+        Assert.Equal("[layout] saved 'Hunting 2' as this profile's default.", LastLine(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task The_typed_command_after_a_browse_leaves_the_stored_layout_alone_too()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.HandleLayoutCommand("save Hunting");
+        var storedFile = Path.Combine(vm.GetProfileConfigDir(profile), "Layouts", "Hunting.json");
+        var stored = File.ReadAllText(storedFile);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(FileElsewhere(vm, "Hunting.json", statusBar: false)));
+        vm.HandleLayoutCommand("savedefault");
+
+        Assert.Equal("Hunting 2", profile.DefaultLayoutName);
+        Assert.Equal(stored, File.ReadAllText(storedFile));
+    }
+
+    [AvaloniaFact]
+    public async Task A_browsed_file_with_a_name_no_layout_has_is_saved_under_it()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(FileElsewhere(vm, "camp.json", statusBar: false)));
+        SaveDefault(vm);
+
+        Assert.Equal("camp", profile.DefaultLayoutName);
+        Assert.Equal(new[] { "camp" }, OwnLayouts(vm, profile).List().ToArray());
+    }
+
+    [AvaloniaFact]
+    public async Task The_second_save_after_a_browse_goes_over_the_layout_the_first_made()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.HandleLayoutCommand("save Hunting");
+        Assert.True(await vm.LoadLayoutFromFileAsync(FileElsewhere(vm, "Hunting.json", statusBar: false)));
+        SaveDefault(vm);
+
+        vm.Display.ShowStatusBar = true;
+        SaveDefault(vm);
+
+        Assert.Equal("Hunting 2", profile.DefaultLayoutName);
+        Assert.True(OwnLayouts(vm, profile).Load("Hunting 2")!.ShowStatusBar);
+        Assert.Equal(new[] { "Hunting", "Hunting 2" }, OwnLayouts(vm, profile).List().OrderBy(n => n).ToArray());
+    }
+
+    [AvaloniaFact]
+    public async Task With_no_profile_connected_a_browsed_file_leaves_the_shared_layout_of_its_name_alone()
+    {
+        var vm = NewVm();
+        vm.Display.ShowStatusBar = true;
+        vm.HandleLayoutCommand("save global Hunting");
+        var storedFile = Path.Combine(DataDir, "Layouts", "Hunting.json");
+        var stored = File.ReadAllText(storedFile);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(FileElsewhere(vm, "Hunting.json", statusBar: false)));
+        Assert.Single(SaveDefault(vm));                     // no saved profile: the menu asks first
+
+        Assert.Equal("Hunting 2", vm.Display.GlobalDefaultLayout);
+        Assert.Equal(stored, File.ReadAllText(storedFile));
+        Assert.False(GlobalLayouts().Load("Hunting 2")!.ShowStatusBar);
+    }
+
+    [AvaloniaFact]
+    public async Task A_file_browsed_from_the_profiles_own_Layouts_folder_is_that_layout()
+    {
+        // The file dialog opens in this folder. The file picked there is the
+        // stored layout itself, not another one of its name.
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.Display.ShowStatusBar = true;
+        vm.HandleLayoutCommand("save Hunting");
+        var storedFile = Path.Combine(vm.GetProfileConfigDir(profile), "Layouts", "Hunting.json");
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(storedFile));
+        vm.Display.ShowStatusBar = false;
+        SaveDefault(vm);
+
+        Assert.Equal("Hunting", profile.DefaultLayoutName);
+        Assert.Equal(new[] { "Hunting" }, OwnLayouts(vm, profile).List().ToArray());
+        Assert.False(OwnLayouts(vm, profile).Load("Hunting")!.ShowStatusBar);
+    }
+
+    [AvaloniaFact]
+    public async Task A_file_beside_the_stored_one_with_nearly_its_name_does_not_replace_it()
+    {
+        // " Hunting .json" in the same folder: the store would write that name
+        // to Hunting.json, but it is not the stored layout.
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.Display.ShowStatusBar = true;
+        vm.HandleLayoutCommand("save Hunting");
+        var folder = Path.Combine(vm.GetProfileConfigDir(profile), "Layouts");
+        var storedFile = Path.Combine(folder, "Hunting.json");
+        var stored = File.ReadAllText(storedFile);
+        var beside = Path.Combine(folder, " Hunting .json");
+        File.Copy(FileElsewhere(vm, "other.json", statusBar: false), beside);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(beside));
+        SaveDefault(vm);
+
+        Assert.Equal(stored, File.ReadAllText(storedFile));
+        Assert.NotEqual("Hunting", profile.DefaultLayoutName.Trim());
+    }
+
+    [AvaloniaFact]
+    public async Task A_browsed_file_named_like_a_shipped_layout_does_not_use_that_name()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(FileElsewhere(vm, "Shadowveil.json", statusBar: false)));
+        SaveDefault(vm);
+
+        Assert.Equal("Default", profile.DefaultLayoutName);
+    }
+
+    [AvaloniaFact]
+    public async Task Save_Layout_As_after_a_browse_offers_the_files_name_and_asks_before_replacing()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.HandleLayoutCommand("save Hunting");
+        var storedFile = Path.Combine(vm.GetProfileConfigDir(profile), "Layouts", "Hunting.json");
+        var stored = File.ReadAllText(storedFile);
+        Assert.True(await vm.LoadLayoutFromFileAsync(FileElsewhere(vm, "Hunting.json", statusBar: false)));
+
+        // OK on the name the dialog opens with, then No to the question, then Cancel.
+        var prompts   = new List<LayoutSavePrompt>();
+        var questions = new List<string>();
+        using var dialog = vm.ShowLayoutSavePrompt.RegisterHandler(ctx =>
+        {
+            prompts.Add(ctx.Input);
+            ctx.SetOutput(prompts.Count == 1 ? new LayoutSaveResult(ctx.Input.DefaultName, LayoutScope.Profile) : null);
+        });
+        using var confirm = vm.ConfirmLayoutOverwrite.RegisterHandler(ctx =>
+        {
+            questions.Add(ctx.Input.Text);
+            ctx.SetOutput(false);
+        });
+        vm.SaveLayoutAsCommand.Execute().Subscribe();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("Hunting", prompts[0].DefaultName);
+        Assert.Equal(new[] { "The profile layout 'Hunting' already exists. Replace it?" }, questions);
+        Assert.Equal(stored, File.ReadAllText(storedFile));
     }
 
     // ── the typed command and the menu ───────────────────────────────────────

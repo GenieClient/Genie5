@@ -130,6 +130,14 @@ public sealed class LayoutStore
     /// (as opposed to only the shipped built-in).</summary>
     public bool HasUserCopy(string name) => File.Exists(ResolvePath(name));
 
+    /// <summary>True when <paramref name="path"/> is the very file this store
+    /// keeps the layout of that file's name in. A file beside it whose name
+    /// only comes to the same once it is sanitised is another file.</summary>
+    public bool IsOwnFile(string path)
+        => string.Equals(Path.GetFullPath(path),
+                         Path.GetFullPath(ResolvePath(Path.GetFileNameWithoutExtension(path))),
+                         OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
     private string ResolvePath(string name)
     {
         var safe = Sanitize(name);

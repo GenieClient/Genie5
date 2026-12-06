@@ -17,8 +17,14 @@ public static class LayoutFile
     /// 20 KB; a picked file far over that is something else.</summary>
     public const int MaxBytes = 1024 * 1024;
 
-    public static Result Read(string path)
+    /// <param name="windows">The ids of the windows Genie has
+    /// (<see cref="Docking.GenieDockFactory.ToolIds"/>). A file that names none
+    /// of them is refused: applied, it would close every window.</param>
+    public static Result Read(string path, IEnumerable<string> windows)
     {
+        // Ids are matched without case, as the dock factory looks them up.
+        var known = new HashSet<string>(windows, StringComparer.OrdinalIgnoreCase);
+
         string? text;
         try { text = ReadUpTo(path, MaxBytes); }
         catch (Exception ex) { return new Result(null, ex.Message); }
@@ -37,17 +43,18 @@ public static class LayoutFile
             // windowed mode with the default windows.
             if (report.Converted == 0)
                 return new Result(null, "not a usable layout file: none of its windows is one Genie 5 has");
-            return Problem(converted) is { } wrong
+            return Problem(converted, known) is { } wrong
                 ? new Result(null, "not a usable layout file: " + wrong)
                 : new Result(converted, null, report);
         }
 
         var layout = SavedLayout.FromJson(text);
         // Any JSON object deserialises into a SavedLayout. One that names no
-        // panel (settings.json, say) would close every window if applied.
-        if (layout is null || !NamesAPanel(layout))
+        // window Genie has (settings.json, say) would close every window if
+        // applied.
+        if (layout is null || !NamesAPanel(layout, known))
             return new Result(null, "not a Genie layout file");
-        if (Problem(layout) is { } problem)
+        if (Problem(layout, known) is { } problem)
             return new Result(null, "not a usable layout file: " + problem);
         layout.Name = name;
         return new Result(layout, null);
@@ -72,15 +79,21 @@ public static class LayoutFile
     /// the way the layout is applied: in windowed mode the default windows open
     /// when none is listed, from a dock tree only the tree's windows show, and
     /// without a tree the list of open windows is used. Floating windows are
-    /// restored in each.</summary>
-    private static bool NamesAPanel(SavedLayout layout)
+    /// restored in each. An id counts when it is one of
+    /// <paramref name="windows"/>; only a dock tree makes a plugin or server
+    /// dialog window that is not there yet.</summary>
+    private static bool NamesAPanel(SavedLayout layout, IReadOnlySet<string> windows)
     {
+        bool Known(string? id) => id is not null && windows.Contains(id);
+
         if (layout.FloatingWindows is { } floats
-            && floats.Any(f => f?.ToolIds is { } ids && ids.Any(id => !string.IsNullOrEmpty(id))))
+            && floats.Any(f => f?.ToolIds is { } ids && ids.Any(Known)))
             return true;
-        var listed = layout.VisibleTools is { Count: > 0 };
-        var inTree = Docking.GenieDockFactory.NamesAWindow(layout.DockTree);
-        if (layout.WindowedMode) return layout.MdiBounds is { Count: > 0 } || listed || inTree;
+        var listed = layout.VisibleTools is { } tools && tools.Any(Known);
+        var inTree = Docking.GenieDockFactory.NamesAWindow(layout.DockTree, windows);
+        // Positions, when there are any, are the windows that open.
+        if (layout.WindowedMode)
+            return layout.MdiBounds is { Count: > 0 } bounds ? bounds.Keys.Any(Known) : listed || inTree;
         return layout.DockTree is not null ? inTree : listed;
     }
 
@@ -88,7 +101,7 @@ public static class LayoutFile
     /// sets and saves the bars before it builds the windows, so a file is
     /// checked whole first. It follows the same three ways a layout is applied:
     /// windowed, from the dock tree, or from the list of open windows.</summary>
-    internal static string? Problem(SavedLayout layout)
+    internal static string? Problem(SavedLayout layout, IReadOnlySet<string> windows)
     {
         // A layout file may hold "Infinity"; "NaN" is how it writes "automatic".
         if (layout.HasWindowGeometry
@@ -108,7 +121,7 @@ public static class LayoutFile
         }
         else if (layout.DockTree is not null)
         {
-            if (Docking.GenieDockFactory.TreeProblem(layout.DockTree) is { } inTree)
+            if (Docking.GenieDockFactory.TreeProblem(layout.DockTree, windows) is { } inTree)
                 return inTree;
         }
         else if (layout.VisibleTools is null)
