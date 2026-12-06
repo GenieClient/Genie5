@@ -65,7 +65,7 @@ A **profile** is a saved connection so you don't retype next time. Save one from
 
 ## Lich proxy mode
 
-If you run Lich 5, start Lich first so it authenticates and listens locally, then in Genie's Connect dialog set **Mode** to **Lich proxy (local)** and point it at `127.0.0.1:8000` (Lich's default). Genie sees a clean game stream and your Ruby scripts keep running underneath. Full details: [Lich 5 Integration](Lich-5-Integration).
+If you run Lich 5, start Lich first with `--headless PORT` (for example `--headless 8000`) so it authenticates and waits for a front end on that port, then in Genie's Connect dialog set **Mode** to **Lich proxy (local)** and point it at `127.0.0.1` and the same port. Genie shows the game stream and your Lich scripts keep running underneath. Full details: [Lich 5 Integration](Lich-5-Integration).
 
 ## Dev replay mode
 

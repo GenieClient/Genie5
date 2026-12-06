@@ -89,4 +89,66 @@ public class StockPresetUpgradeTests
 
         Assert.Equal(broken, File.ReadAllText(path));
     }
+
+    // ── #461: a saved vitals background was the track; it moves to <bar>.track ──
+
+    [Fact]
+    public void Saved_vitals_tracks_move_to_the_track_presets()
+    {
+        var root   = TempDataRoot();
+        var config = Path.Combine(root, "Config");
+        Save(config,
+            new PresetRule { Id = "health",  ForegroundColor = "Red",     BackgroundColor = "#401010" },
+            new PresetRule { Id = "mana",    ForegroundColor = "Navy" },                                   // no track
+            new PresetRule { Id = "castbar", ForegroundColor = "Magenta", BackgroundColor = "#221122" });  // not a vitals bar
+        var unsaved = Path.Combine(root, "Profiles", "Kzin-ACCOUNT");
+        Save(unsaved, new PresetRule { Id = "Spirit", ForegroundColor = "Purple", BackgroundColor = "#F4DADA" });
+
+        var files = StockPresetUpgrade.MoveVitalsTracks(StockPresetUpgrade.ConfigDirs(config, Array.Empty<string>()));
+
+        Assert.Equal(2, files);
+        Assert.Equal("Red",     Read(config, "health").ForegroundColor);
+        Assert.Equal("",        Read(config, "health").BackgroundColor);          // no label colour appears
+        Assert.Equal("#401010", Read(config, "health.track").ForegroundColor);
+        Assert.Equal("#221122", Read(config, "castbar").BackgroundColor);
+        Assert.DoesNotContain(new PersistenceService().LoadPresets(Path.Combine(config, "presets.json")),
+            m => m.Id == "mana.track");
+        Assert.Equal("",        Read(unsaved, "Spirit").BackgroundColor);
+        Assert.Equal("#F4DADA", Read(unsaved, "spirit.track").ForegroundColor);
+    }
+
+    [Fact]
+    public void A_track_preset_that_already_has_a_colour_is_kept()
+    {
+        var config = Path.Combine(TempDataRoot(), "Config");
+        Save(config,
+            new PresetRule { Id = "health",        ForegroundColor = "Red",    BackgroundColor = "#401010" },
+            new PresetRule { Id = "health.track",  ForegroundColor = "#222222" },
+            new PresetRule { Id = "stamina",       ForegroundColor = "Green",  BackgroundColor = "#004000" },
+            new PresetRule { Id = "stamina.track", ForegroundColor = "Default" });
+
+        StockPresetUpgrade.MoveVitalsTracks(StockPresetUpgrade.ConfigDirs(config, Array.Empty<string>()));
+
+        Assert.Equal("#222222", Read(config, "health.track").ForegroundColor);
+        Assert.Equal("",        Read(config, "health").BackgroundColor);
+        Assert.Equal("#004000", Read(config, "stamina.track").ForegroundColor);
+    }
+
+    [Fact]
+    public void Moving_tracks_leaves_an_unreadable_file_and_a_file_with_none_alone()
+    {
+        var root   = TempDataRoot();
+        var config = Path.Combine(root, "Config");
+        Save(config, new PresetRule { Id = "health", ForegroundColor = "Maroon" });
+        var before = File.ReadAllText(Path.Combine(config, "presets.json"));
+        var broken = Path.Combine(root, "Profiles", "Broken-ACCOUNT");
+        Directory.CreateDirectory(broken);
+        File.WriteAllText(Path.Combine(broken, "presets.json"), "[ { broken");
+
+        var files = StockPresetUpgrade.MoveVitalsTracks(StockPresetUpgrade.ConfigDirs(config, Array.Empty<string>()));
+
+        Assert.Equal(0, files);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(config, "presets.json")));
+        Assert.Equal("[ { broken", File.ReadAllText(Path.Combine(broken, "presets.json")));
+    }
 }

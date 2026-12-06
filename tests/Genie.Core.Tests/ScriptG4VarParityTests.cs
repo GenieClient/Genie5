@@ -165,9 +165,11 @@ public class ScriptG4VarParityTests
     }
 
     [Theory]
-    [InlineData("$gvar = world")]
-    [InlineData("$gvar world")]
-    public void Global_bare_assignment_sets_the_variable_when_run(string line)
+    [InlineData("$gvar = world", "gvar")]
+    [InlineData("$gvar world", "gvar")]
+    [InlineData("$gvar(1) = world", "gvar(1)")]      // a name that holds brackets, as in Genie 4
+    [InlineData("$gvar[1] = world", "gvar[1]")]
+    public void Global_bare_assignment_sets_the_variable_when_run(string line, string name)
     {
         // The rewrite used to emit `#var gvar world`, which StepOne skips as a
         // comment — the assignment did nothing and nothing said so. This runs
@@ -176,7 +178,7 @@ public class ScriptG4VarParityTests
         Directory.CreateDirectory(dir);
         try
         {
-            File.WriteAllText(Path.Combine(dir, "t.cmd"), line + "\necho V=$gvar\n");
+            File.WriteAllText(Path.Combine(dir, "t.cmd"), line + "\necho V=$" + name + "\n");
 
             var lds = new LocalDirectoryService("GenieG4GvarTest", dir);
             lds.UseExplicitRoot(dir);
@@ -196,7 +198,7 @@ public class ScriptG4VarParityTests
             scripts.TryStart("t", new List<string>());
             for (int i = 0; i < 300; i++) scripts.Tick();
 
-            Assert.Equal("world", vars.Store.Get("gvar"));
+            Assert.Equal("world", vars.Store.Get(name));
             Assert.Contains("V=world", echoed);
             Assert.Empty(sent);
         }

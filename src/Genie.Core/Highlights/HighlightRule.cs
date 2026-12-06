@@ -91,7 +91,7 @@ public sealed class HighlightRule
     {
         if (_regex is null) return false;
         if (_safe && _hint is not null && !line.Contains(_hint, cmp)) return false;
-        try { return _regex.IsMatch(line); }
+        try { return RegexSafety.IsMatch(_regex, line); }
         catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Highlights); return false; }
     }
 
@@ -127,7 +127,7 @@ public sealed class HighlightRule
                 List<(int, int)>? spans = null;
                 try
                 {
-                    foreach (Match m in _regex.Matches(line))
+                    foreach (Match m in RegexSafety.Matches(_regex, line))
                     {
                         if (!m.Success) continue;
                         if (m.Groups.Count > 1)

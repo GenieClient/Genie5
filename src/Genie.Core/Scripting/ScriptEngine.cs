@@ -175,6 +175,10 @@ public sealed class ScriptEngine
 
     private int _inFlight;
 
+    /// <summary>No connection. What a script sends then is dropped by the host
+    /// and draws no prompt, so it is neither counted nor waited for.</summary>
+    private bool _offline;
+
     /// <summary>Distinct unclaimed <c>/…</c> commands already reported by
     /// <see cref="ResolveOutboundCommand"/>, so a script looping over one keeps
     /// the diagnostic to a single line per session.</summary>
@@ -1232,6 +1236,15 @@ public sealed class ScriptEngine
         return false;
     }
 
+    /// <summary>The connection came up or went down. A prompt owed for something
+    /// sent before will not come any more, so the count starts again: a script
+    /// that sent <c>quit</c> goes on to its next line and to <c>#connect</c>, as
+    /// in Genie 4.</summary>
+    public void OnConnectionState(bool up)
+    {
+        lock (_exec) { _offline = !up; _inFlight = 0; }
+    }
+
     public void OnPrompt() { lock (_exec) OnPromptCore(); }
 
     private void OnPromptCore()
@@ -1571,7 +1584,7 @@ public sealed class ScriptEngine
                     else
                     {
                         Match m;
-                        try { m = rx.Match(line); }
+                        try { m = Diagnostics.RegexSafety.Match(rx, line); }
                         catch (RegexMatchTimeoutException)
                         {
                             Diagnostics.RegexSafety.ReportTimeout(Diagnostics.PipelineStage.Scripts);
@@ -1698,7 +1711,7 @@ public sealed class ScriptEngine
             }
             else
             {
-                _inFlight++;
+                if (!_offline) _inFlight++;
                 EchoCommand?.Invoke(inst.Name, outbound);
                 Extensions.DispatchCommand(outbound);
                 _sendCommand(outbound);
@@ -2069,7 +2082,7 @@ public sealed class ScriptEngine
                 }
                 else
                 {
-                    _inFlight++;
+                    if (!_offline) _inFlight++;
                     EchoCommand?.Invoke(inst.Name, outbound);
                     Extensions.DispatchCommand(outbound);
                     _sendCommand(outbound);
@@ -2183,7 +2196,7 @@ public sealed class ScriptEngine
                         return true;
                     }
 
-                    _inFlight++;
+                    if (!_offline) _inFlight++;
                     EchoCommand?.Invoke(inst.Name, outbound);
                     Extensions.DispatchCommand(outbound);
                     _sendCommand(outbound);
@@ -2739,7 +2752,7 @@ public sealed class ScriptEngine
                 // A bare `/sort …` line works like `put /sort …` — extension
                 // and plugin console commands are claimable from scripts too.
                 if (ResolveOutboundCommand(text) is not { } outbound) return true;
-                _inFlight++;
+                if (!_offline) _inFlight++;
                 EchoCommand?.Invoke(inst.Name, outbound);
                 Extensions.DispatchCommand(outbound);
                 _sendCommand(outbound);
@@ -3175,7 +3188,20 @@ public sealed class ScriptEngine
             // run and it read as an error (smoke 2026-08-03 finding #10). The
             // diagnostic survives at debuglevel ≥3 for authors chasing a
             // remove that genuinely should have matched.
-            var pat = SubstituteVars(trimmed[7..].Trim(), inst);
+            //
+            // An evaluated action is the exception. It is stored as its bare
+            // expression with the variables left in (they are read afresh every
+            // time it is checked), so `action remove eval <expr>` has to be
+            // matched the same way: the word "eval" comes off and nothing is
+            // substituted. Genie 4 does both (Script.cs EvalAction skips
+            // ParseVariables for an eval trigger; ClassActionList.Remove strips
+            // "eval "). Comparing "eval <values>" with "<expression>" never
+            // matched, so the action stayed on after the script had unloaded
+            // it, and the usual remove-then-register left two of it.
+            var arg = trimmed[7..].Trim();
+            var pat = arg.StartsWith("eval ", StringComparison.OrdinalIgnoreCase)
+                ? arg[5..].Trim()
+                : SubstituteVars(arg, inst);
             int n = inst.Actions.RemoveAll(a =>
                 string.Equals(a.Pattern, pat, StringComparison.OrdinalIgnoreCase));
             if (n == 0) DbgEcho(inst, 3, $"action remove: no trigger matched '{pat}'");
@@ -3237,20 +3263,39 @@ public sealed class ScriptEngine
         }
         bool isRegex = !isEval;
 
+        // One action per trigger, as in Genie 4. There a script's actions live
+        // in a list keyed by the trigger (ClassActionList : SortedList in
+        // Script.cs), and registering a trigger that is already present
+        // REPLACES that action: command, label and on/off state. Scripts
+        // written for Genie 4 lean on it. They run the same `action` lines
+        // again each time they pass through their set-up code, and a long-
+        // running one does that all day. Appending instead kept one more copy
+        // per pass: each with its own compiled regex, each tried against every
+        // game line, each running its command again on a match.
+        int existing = inst.Actions.FindIndex(a =>
+            string.Equals(a.Pattern, pattern, StringComparison.Ordinal));
+
         // Pre-compile so the per-line FireActions hot path doesn't pay the
         // regex compile cost on every game line for every registered action
         // (travel.cmd alone registers ~30 of them).
         Regex? compiled = null;
         if (isRegex)
         {
-            // Built with the RegexSafety match-timeout (deep-dive Phase 0): a
-            // catastrophic-backtracking action pattern must throw (caught at the
-            // match site) instead of wedging the pipeline for good.
-            try { compiled = Diagnostics.RegexSafety.Build(pattern, RegexOptions.Compiled, safe: true); }
-            catch (ArgumentException) { /* bad regex — TryMatch will return false */ }
+            // The same trigger text is the same regex: keep the one already
+            // compiled rather than compiling it again on every re-registration.
+            if (existing >= 0 && inst.Actions[existing] is { IsRegex: true, CompiledRegex: not null } old)
+                compiled = old.CompiledRegex;
+            else
+            {
+                // Built with the RegexSafety match-timeout (deep-dive Phase 0): a
+                // catastrophic-backtracking action pattern must throw (caught at the
+                // match site) instead of wedging the pipeline for good.
+                try { compiled = Diagnostics.RegexSafety.Build(pattern, RegexOptions.Compiled, safe: true); }
+                catch (ArgumentException) { /* bad regex — TryMatch will return false */ }
+            }
         }
 
-        inst.Actions.Add(new ScriptAction
+        var action = new ScriptAction
         {
             Label         = label,
             Command       = cmd,
@@ -3259,8 +3304,12 @@ public sealed class ScriptEngine
             IsEval        = isEval,
             Enabled       = true,
             CompiledRegex = compiled,
-        });
-        DbgEcho(inst, 5, $"action registered: cmd=\"{cmd}\" " +
+        };
+        // Replaced where it stands, so the order in which actions are tried
+        // stays the order in which their triggers were first registered.
+        if (existing >= 0) inst.Actions[existing] = action;
+        else               inst.Actions.Add(action);
+        DbgEcho(inst, 5, $"action {(existing >= 0 ? "replaced" : "registered")}: cmd=\"{cmd}\" " +
             (isEval ? "when eval" : isRegex ? "whenre" : "when") +
             $" \"{pattern}\"" + (label.Length > 0 ? $" label=({label})" : ""));
     }
@@ -3660,11 +3709,41 @@ public sealed class ScriptEngine
         // survived as a bare sigil → `!(% = "")` (regression, Jason's live
         // mm_train run). The documented shrinks `%count-1` and `%%spell.Prep`
         // still work.
-        int nameEnd = j;
+        //
+        // Genie 4 parity (Script.cs ParseVariable:2421-2467): a variable can be
+        // stored under a name that holds brackets (`var direction(1) south`),
+        // and Genie 4 reads it back, because its candidate runs to the next
+        // space. So a name followed by a bracket group is searched from past
+        // the group(s). A list read comes first, as in Genie 4: with `list`
+        // defined, `%list(1)` is the element even if "list(1)" is stored too.
+        // A longer candidate resolves only when exactly that name is stored.
+        // Square brackets (`var sq[1] east`) make a name the same way; they
+        // never index a list. Genie 4 looks for a list index at the first
+        // round bracket of the word, so a name with square brackets can be
+        // the list: `%sq[1](0)`.
+        int top = j;
+        int listAt = j;                 // where a list index may stand
+        if (j < s.Length && (s[j] == '(' || s[j] == '['))
+        {
+            int open = s[j] == '(' ? j : FirstRoundBracket(s, j);
+            if (open >= 0 && IsListRead(s, nameStart, open, c, inst)) top = listAt = open;
+            else top = BracketNameEnd(s, j);
+        }
+        int nameEnd = top;
         string value = string.Empty;
         bool resolved = false;
+        bool inGroup = false;
         while (nameEnd > nameStart)
         {
+            if (nameEnd > j)
+            {
+                // Past the plain name only an end that closes a group, or
+                // name characters after one, can be a stored name.
+                char last = s[nameEnd - 1];
+                if (last is ')' or ']') inGroup = true;
+                else if (last is '(' or '[') { inGroup = false; nameEnd--; continue; }
+                else if (inGroup) { nameEnd--; continue; }
+            }
             var name = s[nameStart..nameEnd];
 
             // Genie 4's built-in ".length" suffix (Script.cs ParseVariable:2450):
@@ -3684,7 +3763,7 @@ public sealed class ScriptEngine
             // element — a wrong answer rather than a visible failure.
             if (name.Length > 7 &&
                 name.EndsWith(".length", StringComparison.OrdinalIgnoreCase) &&
-                (nameEnd == j || !char.IsLetter(s[nameEnd])) &&
+                (nameEnd == top || !char.IsLetter(s[nameEnd])) &&
                 TryResolveVar(name[..^7], c, inst, out var listValue))
             {
                 value    = (listValue.Count(ch => ch == '|') + 1)
@@ -3695,7 +3774,7 @@ public sealed class ScriptEngine
 
             if (TryResolveVar(name, c, inst, out value))
             {
-                bool wordBoundary = nameEnd == j || !char.IsLetter(s[nameEnd]);
+                bool wordBoundary = nameEnd == top || !char.IsLetter(s[nameEnd]);
                 if (wordBoundary || StoredWithExactCase(name, c, inst)) { resolved = true; break; }
                 // Insensitive-only hit mid-word: G4's case-sensitive lookup
                 // would have missed it — keep shrinking.
@@ -3721,29 +3800,101 @@ public sealed class ScriptEngine
         // the element at that index (0-based). The index may itself hold vars
         // (e.g. %Bags(%BagLoop)) — already resolved by the right-to-left pass,
         // but substitute again defensively.
-        if (nameEnd < s.Length && s[nameEnd] == '(')
+        // Only at the first round bracket of the word, as in Genie 4: a name
+        // that holds round brackets is not indexed.
+        if (nameEnd == listAt && TryListIndex(s, nameEnd, inst, out var arrIdx, out var close))
         {
-            int close = s.IndexOf(')', nameEnd + 1);
-            if (close > nameEnd)
-            {
-                var idxStr = SubstituteVars(s[(nameEnd + 1)..close].Trim(), inst);
-                if (int.TryParse(idxStr, NumberStyles.Integer,
-                                 CultureInfo.InvariantCulture, out var arrIdx))
-                {
-                    var parts = value.Split('|');
-                    value = arrIdx >= 0 && arrIdx < parts.Length ? parts[arrIdx] : string.Empty;
-                    // Genie 4 parity (Script.cs ParseVariable:2421): the
-                    // parentheses belong to the variable ONLY when the index
-                    // is an integer. A non-numeric group — uber.cmd's regex
-                    // `\b%IgnoreAdjectives(%MYWEAPONS)\b` — is pattern text and
-                    // must survive; consuming it turned the weapon-on-floor
-                    // check into a match-anything and fired `gosub GET $1`
-                    // with an empty $1.
-                    nameEnd = close + 1;
-                }
-            }
+            var parts = value.Split('|');
+            value = arrIdx >= 0 && arrIdx < parts.Length ? parts[arrIdx] : string.Empty;
+            // Genie 4 parity (Script.cs ParseVariable:2421): the
+            // parentheses belong to the variable ONLY when the index
+            // is an integer. A non-numeric group — uber.cmd's regex
+            // `\b%IgnoreAdjectives(%MYWEAPONS)\b` — is pattern text and
+            // must survive; consuming it turned the weapon-on-floor
+            // check into a match-anything and fired `gosub GET $1`
+            // with an empty $1.
+            nameEnd = close + 1;
         }
         return (value, nameEnd);
+    }
+
+    /// <summary>
+    /// The whole-number index of a list read whose opening bracket is at
+    /// <paramref name="open"/> (<c>%Bags(2)</c>), and where its closing
+    /// bracket is. False when there is no bracket there, no closing bracket,
+    /// or anything but a whole number between them.
+    /// </summary>
+    private bool TryListIndex(string s, int open, ScriptInstance inst, out int index, out int close)
+    {
+        index = 0;
+        close = -1;
+        if (open >= s.Length || s[open] != '(') return false;
+        close = s.IndexOf(')', open + 1);
+        if (close <= open) return false;
+        var idxStr = SubstituteVars(s[(open + 1)..close].Trim(), inst);
+        return int.TryParse(idxStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out index);
+    }
+
+    /// <summary>
+    /// True when the name <c>s[nameStart..nameEnd]</c> with the bracket after
+    /// it is a list read: the name is a defined variable and a whole number
+    /// stands between the brackets. Genie 4 tests this before it looks for a
+    /// variable stored under the bracketed name (Script.cs ParseVariable:2421).
+    /// For a <c>$global</c> the number must also be inside the list: past its
+    /// end Genie 4 goes on to look for a stored name (Globals.cs
+    /// ParseVariable:268-276), where for a <c>%local</c> it answers empty.
+    /// </summary>
+    private bool IsListRead(string s, int nameStart, int nameEnd, char c, ScriptInstance inst)
+    {
+        if (!TryListIndex(s, nameEnd, inst, out var index, out _)) return false;
+        if (!TryResolveVar(s[nameStart..nameEnd], c, inst, out var list)) return false;
+        return c == '%' || (index >= 0 && index <= list.Count(ch => ch == '|'));
+    }
+
+    /// <summary>
+    /// The first round bracket behind a name that goes on with square-bracket
+    /// groups from <paramref name="open"/> ("sq[1](0)": the bracket before the
+    /// 0), or -1 when the groups and name characters do not lead to one.
+    /// </summary>
+    private static int FirstRoundBracket(string s, int open)
+    {
+        int end = open;
+        while (end < s.Length && s[end] == '[')
+        {
+            int k = end + 1;
+            while (k < s.Length && s[k] is not ('(' or ')' or '[' or ']') && !char.IsWhiteSpace(s[k])) k++;
+            if (k >= s.Length || s[k] != ']') return -1;
+            end = k + 1;
+            while (end < s.Length &&
+                   (char.IsLetterOrDigit(s[end]) || s[end] == '_' || s[end] == '.' || s[end] == '-'))
+                end++;
+        }
+        return end < s.Length && s[end] == '(' ? end : -1;
+    }
+
+    /// <summary>
+    /// Where a name that holds brackets could end, given the bracket at
+    /// <paramref name="open"/> after the plain name: past each "(text)" or
+    /// "[text]" group that follows directly, with the name characters after
+    /// it. A group holds no space (a Genie 4 name ends there) and no further
+    /// bracket. Returns <paramref name="open"/> when the first group is not
+    /// closed.
+    /// </summary>
+    internal static int BracketNameEnd(string s, int open)
+    {
+        int end = open;
+        while (end < s.Length && (s[end] == '(' || s[end] == '['))
+        {
+            char closer = s[end] == '(' ? ')' : ']';
+            int k = end + 1;
+            while (k < s.Length && s[k] is not ('(' or ')' or '[' or ']') && !char.IsWhiteSpace(s[k])) k++;
+            if (k >= s.Length || s[k] != closer) break;
+            end = k + 1;
+            while (end < s.Length &&
+                   (char.IsLetterOrDigit(s[end]) || s[end] == '_' || s[end] == '.' || s[end] == '-'))
+                end++;
+        }
+        return end;
     }
 
     /// <summary>
@@ -3777,6 +3928,10 @@ public sealed class ScriptEngine
     /// a pseudo-variable like <c>%timer</c>. The output is the resolved
     /// value (possibly an empty string if the var was set explicitly empty).
     /// </summary>
+    private static readonly Regex SpellTimerVarRe = new(
+        @"^SpellTimer\.[^.\s]+\.(?:active|duration|charge)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private bool TryResolveVar(string name, char prefix, ScriptInstance inst, out string value)
     {
         value = string.Empty;
@@ -3888,6 +4043,16 @@ public sealed class ScriptEngine
             // final fallback so a user var of the same name can still shadow.
             if (TryClockVar(name, out var clock))
             { value = clock; return true; }
+            // $SpellTimer.<Spell>.active / .duration / .charge for a spell the
+            // Spell Timer has not published yet read as 0 (public #448). The
+            // built-in sets them the first time a spell shows in Active Spells;
+            // Genie 4's plugin kept them in the saved variables, so they were
+            // there, as 0, from the first line of the first script. Without
+            // this `if ($SpellTimer.SwirlingWinds.duration = 0)` compares the
+            // literal name with 0 and "is it down? then cast it" never runs.
+            // Last of all, so a published value or a #var always wins.
+            if (SpellTimerVarRe.IsMatch(name))
+            { value = "0"; return true; }
             return false;
         }
 
@@ -4054,7 +4219,7 @@ public sealed class ScriptEngine
         var rx = GetCompiledRegex(pattern);
         if (rx is null) return false;
         Match m;
-        try { m = rx.Match(line); }
+        try { m = Diagnostics.RegexSafety.Match(rx, line); }
         catch (RegexMatchTimeoutException)
         {
             Diagnostics.RegexSafety.ReportTimeout(Diagnostics.PipelineStage.Scripts);

@@ -80,24 +80,22 @@
       </Setter>
     </Style>
 
-    <!-- Unread-activity blink for background tabs: pulse the tab title in the
-         attention colour until the tab is brought to front. Scoped to tab-strip
-         items so a stray .unread class elsewhere can't start animating. -->
+    <!-- Unread-activity blink for background tabs: the tab title turns the
+         attention colour and blinks until the tab is brought to front. Scoped to
+         tab-strip items so a stray .unread class elsewhere can't start blinking.
+
+         Two held steps, bright and dim for half a second each, not a fade and
+         not an animation: a fade has a new opacity on every frame, and each one
+         redraws the window for as long as a tab stays unread. The first rule
+         hands the title to UnreadBlink, whose one timer gives every flashing
+         title the .dim class during the dim half; the second rule says what dim
+         looks like. -->
     <Style Selector="ToolTabStripItem TextBlock.unread">
       <Setter Property="Foreground" Value="{DynamicResource Theme.Warning}"/>
-      <Style.Animations>
-        <Animation Duration="0:0:1" IterationCount="Infinite">
-          <KeyFrame Cue="0%">
-            <Setter Property="Opacity" Value="1.0"/>
-          </KeyFrame>
-          <KeyFrame Cue="50%">
-            <Setter Property="Opacity" Value="0.25"/>
-          </KeyFrame>
-          <KeyFrame Cue="100%">
-            <Setter Property="Opacity" Value="1.0"/>
-          </KeyFrame>
-        </Animation>
-      </Style.Animations>
+      <Setter Property="(docking:UnreadBlink.Enabled)" Value="True"/>
+    </Style>
+    <Style Selector="ToolTabStripItem TextBlock.unread.dim">
+      <Setter Property="Opacity" Value="0.25"/>
     </Style>
 
     <!-- Document header: title -->
@@ -369,9 +367,13 @@
                with controls:LineSelection.Enabled adding browser-style selection
                ACROSS line items — Avalonia's per-control text selection can't
                span controls, so the behavior owns pointer input, drives each
-               line's SelectionStart/End, and handles Ctrl+C / Ctrl+A. -->
-          <ItemsControl ItemsSource="{Binding ViewModel.Lines}"
+               line's SelectionStart/End, and handles Ctrl+C / Ctrl+A. Releasing
+               the mouse after a drag also copies the selection (copy on select,
+               as in Genie 4); the view-model answers #config copyonselect. -->
+          <ItemsControl x:Name="gameLines"
+                        ItemsSource="{Binding ViewModel.Lines}"
                         controls:LineSelection.Enabled="True"
+                        controls:LineSelection.CopyOnSelectSwitch="{Binding ViewModel}"
                         FontFamily="{Binding ToolFontFamily}"
                         FontSize="{Binding ToolFontSize}"
                         Foreground="{Binding ToolForeground}">
@@ -398,11 +400,28 @@
           </ItemsControl>
         </ScrollViewer>
 
-        <Button HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                Margin="0,0,20,8"
-                IsVisible="{Binding #gameScroll.Tag.IsScrolledUp}"
-                Command="{Binding #gameScroll.Tag.JumpToBottomCommand}"
-                Content="↓ Bottom" FontSize="11" Padding="8,4" Opacity="0.85"/>
+        <!-- Bottom-right corner: the copy-on-select notice, then the Bottom
+             button. A row so the notice sits beside the button while the view
+             is rolled back and in the corner when it is not. The notice is set
+             by LineSelection for two seconds after a drag selection is copied
+             on mouse release ("copied 42 chars to clipboard") and never takes
+             a click. -->
+        <StackPanel Orientation="Horizontal" Spacing="8"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,20,8">
+          <Border VerticalAlignment="Center" Padding="8,4" CornerRadius="3"
+                  Background="{DynamicResource Theme.ToolbarBg}"
+                  BorderBrush="{DynamicResource Theme.Border}" BorderThickness="1"
+                  IsHitTestVisible="False"
+                  IsVisible="{CompiledBinding #gameLines.(controls:LineSelection.CopyNotice), Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{CompiledBinding #gameLines.(controls:LineSelection.CopyNotice)}"
+                       FontSize="11"
+                       Foreground="{DynamicResource Theme.TextSecondary}"/>
+          </Border>
+          <Button IsVisible="{Binding #gameScroll.Tag.IsScrolledUp}"
+                  Command="{Binding #gameScroll.Tag.JumpToBottomCommand}"
+                  Content="↓ Bottom" FontSize="11" Padding="8,4" Opacity="0.85"/>
+        </StackPanel>
 
         <!-- Find bar (#120) — overlays top-right so it never disturbs the
              MDI-workaround Width/Height pinning on the ScrollViewer. Ctrl+F
@@ -448,15 +467,15 @@
       <ScrollViewer>
         <StackPanel Spacing="6" Margin="8">
           <Grid ColumnDefinitions="55,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="Health"  Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Health"  Foreground="{DynamicResource Theme.TextSecondary}" controls:PresetBar.Label="health" FontSize="11" VerticalAlignment="Center"/>
             <ProgressBar Grid.Row="0" Grid.Column="1" Value="{Binding ViewModel.Health}"        Maximum="100" controls:PresetBar.Preset="health" Height="10" AutomationProperties.Name="Health"/>
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="Mana"    Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Mana"    Foreground="{DynamicResource Theme.TextSecondary}" controls:PresetBar.Label="mana" FontSize="11" VerticalAlignment="Center"/>
             <ProgressBar Grid.Row="1" Grid.Column="1" Value="{Binding ViewModel.Mana}"          Maximum="100" controls:PresetBar.Preset="mana" Height="10" AutomationProperties.Name="Mana"/>
-            <TextBlock Grid.Row="2" Grid.Column="0" Text="Spirit"  Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Spirit"  Foreground="{DynamicResource Theme.TextSecondary}" controls:PresetBar.Label="spirit" FontSize="11" VerticalAlignment="Center"/>
             <ProgressBar Grid.Row="2" Grid.Column="1" Value="{Binding ViewModel.Spirit}"        Maximum="100" controls:PresetBar.Preset="spirit" Height="10" AutomationProperties.Name="Spirit"/>
-            <TextBlock Grid.Row="3" Grid.Column="0" Text="Stamina" Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="Stamina" Foreground="{DynamicResource Theme.TextSecondary}" controls:PresetBar.Label="stamina" FontSize="11" VerticalAlignment="Center"/>
             <ProgressBar Grid.Row="3" Grid.Column="1" Value="{Binding ViewModel.Stamina}"       Maximum="100" controls:PresetBar.Preset="stamina" Height="10" AutomationProperties.Name="Stamina"/>
-            <TextBlock Grid.Row="4" Grid.Column="0" Text="Conc"    Foreground="{DynamicResource Theme.TextSecondary}" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="Conc"    Foreground="{DynamicResource Theme.TextSecondary}" controls:PresetBar.Label="concentration" FontSize="11" VerticalAlignment="Center"/>
             <ProgressBar Grid.Row="4" Grid.Column="1" Value="{Binding ViewModel.Concentration}" Maximum="100" controls:PresetBar.Preset="concentration" Height="10" AutomationProperties.Name="Concentration"/>
           </Grid>
           <Separator/>
@@ -891,6 +910,11 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <!-- The dialog shows one reading per part; the rest comes from the
+               player's last health check, so say how old that is (#458). -->
+          <TextBlock Text="{Binding ViewModel.ReadingNote}" Foreground="{DynamicResource Theme.TextMuted}"
+                     FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0"
+                     IsVisible="{Binding ViewModel.ReadingNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
         </StackPanel>
       </ScrollViewer>
     </DataTemplate>

@@ -295,6 +295,30 @@ public sealed record UnknownInjuryRegionEvent(string Area, string ImageName, str
 /// </summary>
 public sealed record PatientHealthEvent(Health.PatientHealth Health) : GameEvent;
 
+/// <summary>
+/// The wounds and scars the `health` verb's summary line names for the
+/// player's own body (public #458): region id → axis → severity on the
+/// summary's own 1–8 scale (see <see cref="Health.HealthWoundText"/>). An empty
+/// map is the all-clear.
+///
+/// <para>The injuries dialog shows one reading per body part, so a fresh wound
+/// sitting on a scarred part never reaches <see cref="InjuryEvent"/>. This
+/// carries what the dialog drops; the engine turns it into the player's own
+/// <see cref="PatientHealthEvent"/>.</para>
+/// </summary>
+public sealed record HealthSummaryEvent(
+    IReadOnlyDictionary<string, IReadOnlyDictionary<Health.InjuryAxis, int>> Regions) : GameEvent
+{
+    /// <summary>Where a wording stands for more than one severity, the highest
+    /// it can mean (region id → axis → severity); absent entries mean the
+    /// severity in <see cref="Regions"/> is exact.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<Health.InjuryAxis, int>>? Ceilings { get; init; }
+
+    /// <summary>Regions the line names in a wording the phrase table does not
+    /// know. Their state is unknown, not healed: the reading on file stands.</summary>
+    public IReadOnlySet<string> Unread { get; init; } = new HashSet<string>();
+}
+
 // ── Inventory ────────────────────────────────────────────────────────────────
 
 public enum Hand { Left, Right }

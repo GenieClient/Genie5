@@ -72,6 +72,12 @@ public sealed class DisplaySettings : ReactiveObject
     /// <see cref="Settings.StockPresetUpgrade"/>.</summary>
     public bool VitalsPresetsUpgraded { get; set; }
 
+    /// <summary>The one-time vitals track move has run (public #461): a saved
+    /// vitals preset's background (the bar's track until then) was moved to its
+    /// <c>&lt;bar&gt;.track</c> preset. See
+    /// <see cref="Settings.StockPresetUpgrade.MoveVitalsTracks"/>.</summary>
+    public bool VitalsTracksMoved { get; set; }
+
     /// <summary>The one-time roundtime preset upgrade has run: a saved
     /// <c>roundtime</c> preset still holding Genie 5's old stock Aqua on
     /// <c>#00004B</c> was reset to the current default (MediumBlue, Genie 4's).</summary>

@@ -844,6 +844,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // The connection layer owns it from here: ScriptGlobalsSync re-seeds
         // "0" per connect and _connectedVarSub tracks the live link.
         Scripts.Globals["connected"] = "0";
+        Scripts.OnConnectionState(false);
 
         // Wire game-state callbacks for RT-gated script pausing (closures over the
         // persistent state, so they stay valid across reconnect).
@@ -1263,6 +1264,11 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 // The server re-describes its own dialogs every session, so
                 // last session's are stale the moment a new one starts (#156).
                 ServerDialogs.Reset();
+
+                // The player's own health reading is last session's too, and may
+                // be another character's (public #458). The dialog re-sends its
+                // readings at login; the wound-and-scar detail waits for `health`.
+                _state.PatientHealth.TryRemove(Health.PatientHealth.SelfPatient, out var _lastSelfChart);
             });
 
         // ── $connected ─────────────────────────────────────────────────────────
@@ -1279,14 +1285,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // already "1" when outside observers (App, harness) see Connected.
         // Since the per-connect seed became "0" (public #294), a relay
         // subscriber reading $connected on the Connected event depends on it.
-        _connectedVarSub = connection.StateStream.Subscribe(e =>
-        {
-            var value = e.Kind == ConnectionEventKind.Connected ? "1" : "0";
-            if (Scripts.Globals.TryGetValue("connected", out var current) && current == value)
-                return;   // no change — don't churn the var or spam plugins
-            Scripts.Globals["connected"] = value;
-            Plugins.DispatchVariableChanged("connected", value);
-        });
+        _connectedVarSub = connection.StateStream.Subscribe(TrackConnection);
 
         // ── Per-character profile directory ────────────────────────────────────
         // Switch ConfigProfileDir to Profiles/{Char}-{Acct}/ so each character
@@ -1763,6 +1762,37 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 Triggers.ProcessLine(transformed);              // global user-defined triggers
         }
         finally { _parseDepth--; }
+    }
+
+    /// <summary>Follow the live link for scripts: <c>$connected</c>, the pacing of
+    /// their sends, and the line Genie 4 gave them when a connection ended:
+    /// <c>[HH:mm] Connection closed.</c>, or <c>[HH:mm] Connection lost. (reason)</c>
+    /// for a broken link (Genie 4 Core/Connection.cs). Scripts written for Genie 4
+    /// wait for it after <c>quit</c>. The window has its own "disconnected" line,
+    /// so this one goes to scripts and triggers only.</summary>
+    internal void TrackConnection(ConnectionEvent e)
+    {
+        var value = e.Kind == ConnectionEventKind.Connected ? "1" : "0";
+        Scripts.Globals.TryGetValue("connected", out var current);
+        if (current == value) return;   // no change — don't churn the var or spam plugins
+        Scripts.OnConnectionState(value == "1");   // scripts pace their sends on a live link only
+        Scripts.Globals["connected"] = value;
+        Plugins.DispatchVariableChanged("connected", value);
+        if (current == "1")             // was up: a connection has ended
+        {
+            var stamp = DateTime.Now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            var line  = e.Kind == ConnectionEventKind.Error
+                ? $"[{stamp}] Connection lost. ({(string.IsNullOrWhiteSpace(e.Message) ? "Unknown" : e.Message.Trim())})"
+                : $"[{stamp}] Connection closed.";
+            // Guarded like every other leg of the line pipeline: this runs inside
+            // the connection-state subscriber, ahead of the host's own. A script,
+            // trigger or plugin that throws here must not keep the Disconnected
+            // event from reaching the host (window marker, auto-reconnect, Lich).
+            RunOnLoop(() => Guard("scripts", () => InjectParsedLine(line)));
+        }
+        // The send count was just cleared: run the scripts now, so one held at
+        // the gate goes on at once and does not wait for the next heartbeat.
+        RunOnLoop(() => Guard("scripts", () => Scripts.Tick()));
     }
 
     private void OnConnectReady(DrXmlParser? lichAttachParser = null)
@@ -2530,15 +2560,11 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             input = fromPlugins;
         }
 
-        // TriggerOnInput (Genie 4 parity): evaluate triggers against the user's
-        // typed line itself, not just game output, when enabled. Fired here at
-        // the genuine user-input entry point — programmatic sends (scripts,
-        // aliases, trigger actions, autowalk, mapper) call Commands.ProcessInput
-        // directly and are intentionally NOT re-triggered, which also prevents
-        // a trigger action from looping back into its own pattern.
-        if ((Config?.TriggerOnInput ?? false) && !string.IsNullOrWhiteSpace(input))
-            Triggers.ProcessLine(input);
-
+        // Triggers are NOT run on the typed line here. triggeroninput runs them
+        // once, on the text as it is sent (SendToGame, as Genie 4 does in
+        // ClassCommand_SendText). A second pass here made every typed line fire
+        // its triggers twice, and fed typed # commands to triggers, which
+        // Genie 4 never does.
         Commands.ProcessInput(input, echoOverride);
     }
 

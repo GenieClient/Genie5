@@ -20,6 +20,9 @@ public class RestedExpGaugeTests
     [InlineData("1:39 hour", 1, 39)]
     [InlineData("23:29 hours", 23, 29)]
     [InlineData("16 hours", 16, 0)]
+    [InlineData("59 minutes", 0, 59)]
+    [InlineData("49 minutes", 0, 49)]
+    [InlineData("1 minute", 0, 1)]
     public void ParseDuration_HandlesGameFormats(string text, int h, int m) =>
         Assert.Equal(new TimeSpan(h, m, 0), RestedExpGauge.ParseDuration(text));
 
@@ -30,6 +33,17 @@ public class RestedExpGaugeTests
     [InlineData("garbage")]
     public void ParseDuration_UnknownIsZero(string text) =>
         Assert.Equal(TimeSpan.Zero, RestedExpGauge.ParseDuration(text));
+
+    [Fact]
+    public void TryParse_ReadsMinutes_AndTheGaugeIsNotEmpty()
+    {
+        // The line from the report: under an hour the game counts in minutes.
+        var r = Parse("Rested EXP Stored: 59 minutes  Usable This Cycle: 49 minutes  Cycle Refreshes: 12:53 hours");
+        Assert.Equal(TimeSpan.FromMinutes(59), r.Stored);
+        Assert.Equal(TimeSpan.FromMinutes(49), r.Usable);
+        Assert.Equal(new TimeSpan(12, 53, 0), r.Refresh);
+        Assert.NotEqual(RestedExpLevel.Red, RestedExpGauge.LevelOf(r));
+    }
 
     [Fact]
     public void TryParse_ReadsAllThreeNumbers()

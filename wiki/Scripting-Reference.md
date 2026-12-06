@@ -174,7 +174,7 @@ The rest of Genie's `#` commands. Like everything above, each works typed at the
 | `#comment window text` | Annotate a panel's title bar, Genie 4 style — `#comment Room $zoneid. $roomid` titles the Room panel "Room (69. 120)". No text clears it. |
 | `#beep` / `#bell` | Sound the system alert (silent while `#config muted on`). |
 | `#browser url` | Open `url` in your default browser; `https://` is added when no scheme is given. |
-| `#layout [list]` / `load name` / `save [global\|profile] name` / `default name` / `delete name` / `reset` | Manage saved window layouts from the command bar; `save` goes to the connected profile unless you say `global`. See [The Interface → Layouts](The-Interface#layouts). |
+| `#layout [list]` / `load name` / `save [global\|profile] name` / `savedefault` / `default name` / `delete name` / `reset` | Manage saved window layouts from the command bar; `save` goes to the connected profile unless you say `global`, and `savedefault` saves what is on screen as that profile's startup layout (the global default in a window with no saved profile). See [The Interface → Layouts](The-Interface#layouts). |
 | `#dialogs [list]` / `report id` / `forget id` | List the server dialog windows seen this session, draft a report for an unsupported one, or forget the placement answer you gave one so Genie asks again. |
 | `#audit on\|off\|xmlhunting` | Start or stop the **Live Audit** log (raw game XML, parsed events, room/zone changes) for troubleshooting; it prints the log's path. `xmlhunting` also flags XML Genie doesn't yet use. |
 | `#lichsettings` / `#ls` | Print the Lich launch settings — see [Lich 5 Integration](Lich-5-Integration). |
@@ -216,6 +216,8 @@ A `#var` whose name already exists as a session global writes both, so the new v
 Every script also starts with `%0` (all arguments as one string), `%1` … `%9` (an argument that wasn't passed reads as empty, not literal), `%argcount` (how many arguments were passed; `shift` counts it down) and `%scriptname` (the name it was started under). `$argcount` is the count for the *current* `$`-frame instead: the script's arguments at top level, the `gosub` arguments inside a `gosub`, or the number of capture groups after a capturing `matchre` / `waitforre`.
 
 `%name.length` (or `$name.length`) is Genie 4's built-in count of a `|`-separated list: with `var list a|b|c`, `%list.length` is `3`. Like Genie 4 it counts separators plus one, so an empty list reads `1`. An undefined `%name.length` stays literal.
+
+A variable can be stored under a name that holds brackets, round or square, as in Genie 4: after `var direction(1) south`, `%direction(1)` reads `south`, and the number may come from a variable (`%direction(%moves)`). When a list is stored under the part before a round bracket, the list element wins: with `var list a|b|c`, `%list(1)` is `b`. A line that begins with such a name is an assignment in the form with ` = ` only (`%direction(1) = west`).
 
 A `#var` / `#tvar` **value** that is itself `#eval` or `#evalmath` stores the expression's *result*, Genie 4 style — the classic menu-script idiom `put #var selection {#eval toupper("$selection")}` stores `MAGIC`, not the literal `#eval …` text. Typed standalone, `#eval <expr>` echoes the result.
 

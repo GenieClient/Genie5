@@ -26,7 +26,7 @@ public sealed class LichDebugLogTailer : IDisposable
 
     /// <summary>
     /// Resolve Lich's temp directory the way <c>lich.rbw</c> itself does:
-    /// <c>--temp=PATH</c> if present, else <c>{LICH_DIR}/temp</c> where
+    /// <c>--temp=PATH</c> (or <c>--temp-dir=PATH</c>) if present, else <c>{LICH_DIR}/temp</c> where
     /// <c>LICH_DIR</c> is <c>--home=PATH</c> or the directory holding
     /// <paramref name="lichPath"/>.
     /// </summary>
@@ -59,7 +59,9 @@ public sealed class LichDebugLogTailer : IDisposable
             ? null
             : Path.GetDirectoryName(Path.GetFullPath(lichPath.Trim()));
 
-        if (LichArgs.TryParseDirFlag(tokens, "--temp", out var temp))
+        // --temp= or its alias --temp-dir= (Lich 5.20.0+, public #456). Reading
+        // only the first would tail the default folder while Lich wrote elsewhere.
+        if (LichArgs.TryParseDirFlag(tokens, LichArgs.TempFlags, out var temp))
             return RootAtLichDir(temp, lichDir);
 
         // No --temp: TEMP_DIR is {LICH_DIR}/temp, and LICH_DIR is --home= when given,

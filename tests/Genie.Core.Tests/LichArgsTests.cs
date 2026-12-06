@@ -92,10 +92,9 @@ public class LichArgsTests
     // Space form — lich.rbw's regexes all require '='.
     [InlineData("--login Char --temp /a/b", "--temp", "--temp=PATH")]
     [InlineData("--home /a/b", "--home", "--home=PATH")]
-    // Documented by `lich --help`, implemented nowhere.
-    [InlineData("--temp-dir=/a/b", "--temp-dir=/a/b", "--temp=PATH")]
-    [InlineData("--script-dir=/a/b", "--script-dir=/a/b", "--scripts=PATH")]
-    [InlineData("--data-dir=/a/b", "--data-dir=/a/b", "--data=PATH")]
+    // The -dir aliases need the '=' as well.
+    [InlineData("--temp-dir /a/b", "--temp-dir", "--temp-dir=PATH")]
+    [InlineData("--active-session-dir /a/b", "--active-session-dir", "--active-session-dir=PATH")]
     public void TryFindIgnoredDirFlag_catches_what_lich_silently_drops(
         string args, string expectedProblem, string expectedFix)
     {
@@ -108,6 +107,9 @@ public class LichArgsTests
     [InlineData("--temp=/a/b --login Char --without-frontend")]
     [InlineData("--home=/a/b --scripts=/c/d --maps=/e/f")]
     [InlineData("--login Char --dragonrealms --genie --headless 8000")]
+    // The -dir spellings are real aliases since Lich 5.20.0 (public #456).
+    [InlineData("--temp-dir=/a/b --script-dir=/c/d --data-dir=/e/f")]
+    [InlineData("--map-dir=/a --log-dir=/b --backup-dir=/c --lib-dir=/d --active-session-dir=/e")]
     // --hosts-dir takes a space-separated value and IS handled (argv_options.rb).
     [InlineData("--hosts-dir /a/b")]
     public void TryFindIgnoredDirFlag_passes_arguments_lich_honours(string args) =>
@@ -121,5 +123,17 @@ public class LichArgsTests
 
         Assert.False(LichArgs.TryParseDirFlag(LichArgs.Tokenize("--temp /a/b"), "--temp", out _));
         Assert.False(LichArgs.TryParseDirFlag(LichArgs.Tokenize("--temp="), "--temp", out _));
+    }
+
+    [Theory]
+    [InlineData("--temp-dir=/a/b", "/a/b")]
+    [InlineData("--temp=/a/b", "/a/b")]
+    // Given twice, the last one wins, as in lich.rbw.
+    [InlineData("--temp=/first --temp-dir=/second", "/second")]
+    [InlineData("--temp-dir=/first --temp=/second", "/second")]
+    public void TryParseDirFlag_reads_either_spelling_of_the_temp_flag(string args, string expected)
+    {
+        Assert.True(LichArgs.TryParseDirFlag(LichArgs.Tokenize(args), LichArgs.TempFlags, out var value));
+        Assert.Equal(expected, value);
     }
 }

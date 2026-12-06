@@ -514,6 +514,36 @@ public sealed partial class DrXmlParser : IDisposable
             else
                 _log.LogDebug("health summary names the tail but no known phrase matched: {Line}", line);
         }
+
+        // The dialog shows ONE reading per body part, so a fresh wound on a
+        // scarred part (or an inside wound behind an outside one) is only ever
+        // spelled out here (public #458). Published beside the dialog readings,
+        // never in place of them. A line that carries no known wording and is
+        // not the all-clear publishes nothing rather than an empty chart.
+        var ranges   = Health.HealthWoundText.ReadAllRanges(line);
+        var detail   = new Dictionary<string, IReadOnlyDictionary<Health.InjuryAxis, int>>(StringComparer.Ordinal);
+        var ceilings = new Dictionary<string, IReadOnlyDictionary<Health.InjuryAxis, int>>(StringComparer.Ordinal);
+        foreach (var (region, axes) in ranges)
+        {
+            detail[region] = axes.ToDictionary(kv => kv.Key, kv => kv.Value.Low);
+            var wide = axes.Where(kv => kv.Value.High > kv.Value.Low)
+                           .ToDictionary(kv => kv.Key, kv => kv.Value.High);
+            if (wide.Count > 0) ceilings[region] = wide;
+        }
+
+        // A part the line names in a wording the table does not know is not a
+        // healed part. Say so, and the engine keeps what it had for it.
+        var unread = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var region in named)
+        {
+            if (detail.ContainsKey(region)) continue;
+            unread.Add(region);
+            _log.LogDebug("health summary names {Region} but no known phrase matched: {Line}", region, line);
+        }
+        // (A line with NO known wording stays unpublished: "You have a tiny
+        // dart lodged …" names a part too, and is not the wound summary.)
+        if (allClear || detail.Count > 0)
+            _events.OnNext(new HealthSummaryEvent(detail) { Ceilings = ceilings, Unread = unread });
         return true;
     }
 

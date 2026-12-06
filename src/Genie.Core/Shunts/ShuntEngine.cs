@@ -47,7 +47,7 @@ public sealed class ShuntRule
         if (_regex is null || !IsEnabled) return false;
         // Cheap literal gate before the regex engine runs.
         if (_safe && _hint is not null && !line.Contains(_hint, _cmp)) return false;
-        try { return _regex.IsMatch(line); }
+        try { return RegexSafety.IsMatch(_regex, line); }
         catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Shunts); return false; }
     }
 

@@ -120,18 +120,20 @@ Independently, each stream has an **"Also show in Main window"** toggle (`Window
 
 ## Command path (the other direction)
 
-User input flows the opposite way, through [CommandEngine](../src/Genie.Core/Commanding/CommandEngine.cs) via `GenieCore.ProcessInput`. Three consumers see the typed line **before** alias expansion — all at this genuine user-input boundary only (programmatic sends from scripts/aliases/mapper go straight to `Commands.ProcessInput` and bypass them):
+User input flows the opposite way, through [CommandEngine](../src/Genie.Core/Commanding/CommandEngine.cs) via `GenieCore.ProcessInput`. Two consumers see the typed line **before** alias expansion — both at this genuine user-input boundary only (programmatic sends from scripts/aliases/mapper go straight to `Commands.ProcessInput` and bypass them):
 
 ```
 ProcessInput(text)
   → Scripts.Extensions.DispatchSlashCommand   (built-in /commands, e.g. /spelltimer — handled, stops here)
   → Plugins.DispatchInput                      (IGeniePlugin.OnInput — may transform or swallow the line)
-  → Triggers.ProcessLine                       (only if #config triggeroninput is on)
   → Commands.ProcessInput:
       alias expansion + separator split (`;`)
       → #cmd routing (#var, #trigger, #echo, #class, … — see CommandEngine)
       → ICommandHost.SendToGame → local echo (EchoLine) + AutoMapper.OnCommandSent + socket
+          → Scripts.OnGameLine + Triggers.ProcessLine   (only if #config triggeroninput is on)
 ```
+
+`triggeroninput` runs script actions and triggers once, on the text as it is sent, as Genie 4 does. A typed `#` command is not sent, so it does not reach triggers; an alias fires them on its expansion, not on its name.
 
 `AutoMapper.OnCommandSent` lets the mapper observe outgoing movement verbs so it can correlate the next room change with the direction you moved. Mapper walking has meta-commands: `#goto` / `#go2` starts a walk to a room id, note label, or title, and `#mapper <sub>` (e.g. `#mapper reset`) drives the mapper host — both in [CommandEngine](../src/Genie.Core/Commanding/CommandEngine.cs); there is no `#travel`. The walk itself is driven by [AutoWalkService](../src/Genie.App/Services/AutoWalkService.cs); see [mapper.md](mapper.md).
 

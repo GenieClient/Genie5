@@ -135,9 +135,11 @@ public sealed partial class HealingViewModel : ReactiveObject
             var name   = chart.IsSelf ? "Yourself" : chart.Patient;
             var count  = chart.Regions.Values.Count(r => r.Worst > WoundSeverity.None);
             var worst  = chart.Regions.Count == 0 ? WoundSeverity.None : chart.Regions.Values.Max(r => r.Worst);
+            // A `health`-built reading only brackets each severity (#458).
+            var about = chart.IsEstimate ? "about " : "";
             Display = count == 0
                 ? $"{name} — no wounds ({chart.CapturedAt.ToLocalTime():HH:mm})"
-                : $"{name} — {count} region{(count == 1 ? "" : "s")}, worst {(int)worst}/13 ({chart.CapturedAt.ToLocalTime():HH:mm})";
+                : $"{name} — {count} region{(count == 1 ? "" : "s")}, worst {about}{(int)worst}/13 ({chart.CapturedAt.ToLocalTime():HH:mm})";
         }
     }
 
@@ -672,9 +674,12 @@ public sealed partial class HealingViewModel : ReactiveObject
             if (at > 0) Patients.Move(at, 0);
         }
 
-        // A fresh reading is what the player just asked for — show it.
+        // A fresh reading is what the player just asked for — show it. The
+        // exception is their own `health` summary (#458): scripts send `health`
+        // all the time, and it must not pull the window off the patient being
+        // worked on. It still shows at once when nothing else is on screen.
         if (ReferenceEquals(_selectedPatient, existing)) Render();
-        else SelectedPatient = existing;
+        else if (!chart.IsEstimate || _selectedPatient is null) SelectedPatient = existing;
     }
 
     /// <summary>Drop the selected patient's reading from the list.</summary>
@@ -706,7 +711,9 @@ public sealed partial class HealingViewModel : ReactiveObject
         }
 
         var who = chart.IsSelf ? "Yourself" : chart.Patient;
-        ReadingTitle = $"{who} — read {chart.CapturedAt.ToLocalTime():HH:mm:ss}";
+        ReadingTitle = chart.IsEstimate
+            ? $"{who} — from health {chart.CapturedAt.ToLocalTime():HH:mm:ss} (severities approximate; Perceive for exact)"
+            : $"{who} — read {chart.CapturedAt.ToLocalTime():HH:mm:ss}";
         VitalityText = chart.VitalityPercent is { } v ? $"Vitality {v}%"
                      : chart.VitalityWord is { Length: > 0 } w ? $"Vitality: {w}"
                      : "Vitality —";

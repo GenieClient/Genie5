@@ -445,6 +445,22 @@ public partial class MapperViewModel : ReactiveObject
     /// <summary>Result summary shown after the last update completes (or fails).</summary>
     [Reactive] public string UpdateSummary    { get; private set; } = "";
 
+    /// <summary>Most errors listed under a finished update's result line; the
+    /// rest are counted.</summary>
+    internal const int MaxNoticeErrors = 3;
+
+    /// <summary>Tests: the sources an update reads instead of the configured feeds.</summary>
+    internal Func<IReadOnlyList<IFileListSource>>? MapsSourcesOverride { get; set; }
+
+    /// <summary>
+    /// A <c>[mapper]</c> line for the game window about Update / Repair Maps (and
+    /// a failed Float): one when it starts and one with the result or the error.
+    /// Genie 4 echoed both in <c>scriptecho</c> (<c>FormMain.updateMapsToolStripMenuItem_Click</c>);
+    /// without them the menu items looked as if they did nothing (public #423).
+    /// Goes out through <see cref="Notice"/>, like the mapper's other notices.
+    /// </summary>
+    private void EchoUpdate(string text) => Notice?.Invoke("[mapper] " + text);
+
     /// <summary>Absolute path to the Maps directory the next update will write into.</summary>
     [Reactive] public string MapsDirectory    { get; set; } = "";
 
@@ -761,16 +777,48 @@ public partial class MapperViewModel : ReactiveObject
     /// went stale after a ferry or portal never recovered and travel scripts
     /// looped for hours (uber.cmd / travel.cmd, Oct 2026) — and is refused only
     /// when the in-memory zone holds recorded or edited work a reload would lose.
+    /// The refusal names the map and what is unsaved, and says the map was left
+    /// where it is (public #401): a script that resets to find itself must not
+    /// read it as a reload. A reload turns Record off, like any map load.
     /// Returns the line to echo, or null when there is nothing to say.
     /// </summary>
     public string? ReloadForReset()
     {
         if (_engine is null || string.IsNullOrEmpty(SelectedZoneFile)) return null;
-        if (!_engine.IsEnabled) { ReloadActiveZone(); return null; }
+        if (!_engine.IsEnabled) { ReloadActiveZone(); FindCharacterAfterReset(); return null; }
         if (IsZoneDirty || _engine.HasUnsavedChanges)
-            return "[mapper] Record mode is on and the zone has unsaved changes — not reloaded. #mapper save, then #mapper load to reload from disk.";
+        {
+            var n    = _engine.UnsavedChangeCount;
+            var what = n > 0 ? $"{n} unsaved recorded change{(n == 1 ? "" : "s")}" : "unsaved edits";
+            return $"[mapper] Record mode is on and '{ZoneName}' has {what} — not reloaded, and the map stays on '{ZoneName}'. " +
+                   "To keep them: #mapper save, then #mapper reset. To drop them: #mapper load.";
+        }
         var name = ReloadActiveZone();
-        return $"[mapper] Reloaded {name} from disk (Record mode is on, nothing unsaved to lose).";
+        FindCharacterAfterReset();
+        return $"[mapper] Reloaded {name} from disk (nothing unsaved to lose).";
+    }
+
+    /// <summary>
+    /// <c>#mapper reset</c> also means "find me" (Genie 4 parity, public #459):
+    /// when the map on screen is not the one the character is in, look for the
+    /// zone that holds the current room and load it. The reload above counts as
+    /// a load the user asked for, so it mutes the room miss and holds the view
+    /// on the map being browsed; a typed reset must not be held back by either,
+    /// nor by the "already tried this room" memory of the zone search.
+    /// </summary>
+    private void FindCharacterAfterReset()
+    {
+        if (_engine is null) return;
+        if (_engine.CurrentNode is not null && !BrowsingZone) return;   // placed on this map
+
+        BrowsingZone          = false;
+        _browseHoldRoomId     = null;
+        _engine.ViewIsBrowsing = false;
+        _lastAutoLoadAttempt  = null;
+        _audit?.Note("RESET", $"#mapper reset: character not on '{_engine.ActiveZone?.Name}' — looking for its zone");
+        // Re-resolve with the hold gone: a miss now reaches OnRoomNotFoundInZone
+        // and the zone search, and a match on this map places the character.
+        _engine.Recalculate();
     }
 
     /// <summary>Clear the active zone's rooms + labels in memory, keeping its
@@ -856,17 +904,22 @@ public partial class MapperViewModel : ReactiveObject
             IsUpdating    = false;
             UpdateStatus  = "";
             UpdateSummary = $"Update failed: {ex.Message}";
+            EchoUpdate($"Map update failed: {ex.Message}");
         });
         RepairMapsCommand.ThrownExceptions.Subscribe(ex =>
         {
             IsUpdating    = false;
             UpdateStatus  = "";
             UpdateSummary = $"Repair failed: {ex.Message}";
+            EchoUpdate($"Map repair failed: {ex.Message}");
         });
 
         FloatCommand = ReactiveCommand.Create(() => FloatRequested?.Invoke());
         FloatCommand.ThrownExceptions.Subscribe(ex =>
-            UpdateSummary = $"Float failed: {ex.Message}");
+        {
+            UpdateSummary = $"Float failed: {ex.Message}";
+            EchoUpdate($"Float failed: {ex.Message}");
+        });
 
         // Lambdas wrapped to return Unit so the inferred command type is
         // ReactiveCommand<Unit, Unit> rather than <Unit, int>.
@@ -1284,6 +1337,17 @@ public partial class MapperViewModel : ReactiveObject
         _engine.LinkedZoneFollowing += OnEngineFollowingZone;
         _engine.RoomNotFoundInZone += (serverId, title, exits) =>
             Dispatcher.UIThread.Post(() => OnRoomNotFoundInZone(serverId, title, exits));
+        // Several rooms on this map fit the live room equally (public #407): the
+        // engine leaves the position unknown rather than guess. Say so — there
+        // is no zone to look for, the room is here.
+        _engine.RoomAmbiguousInZone += (title, ids) =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_loadingZone) return;
+                _audit?.Note("AMBIGUOUS", $"\"{title}\" fits {ids.Count} rooms in '{_engine?.ActiveZone?.Name}' — position unknown");
+                LoadStatus = $"\"{title}\" matches {ids.Count} rooms on this map " +
+                             $"(#{string.Join(", #", ids.Take(6))}{(ids.Count > 6 ? ", …" : "")}) — position unknown until the next room.";
+            });
         // Record mode ⇄ the `automapper` config key. The SAVED preference picks
         // the starting mode — seeding from the engine's own default (always
         // false) left the key inert: a profile with automapper=True still began
@@ -1734,8 +1798,11 @@ public partial class MapperViewModel : ReactiveObject
     {
         RefreshAvailableZones();
         _lastAutoLoadAttempt = null;
-        _ = RebuildServerIdIndexAsync();
+        ZoneIndexTask = RebuildServerIdIndexAsync();
     }
+
+    /// <summary>The latest background build of the room-to-zone index.</summary>
+    internal Task ZoneIndexTask { get; private set; } = Task.CompletedTask;
 
     private async Task RebuildServerIdIndexAsync()
     {
@@ -2464,6 +2531,28 @@ public partial class MapperViewModel : ReactiveObject
     // The zone the character is in, as last set by engine-driven tracking (not browsing).
     private string? _trackedZoneFile;
 
+    /// <summary>Where the mapper reports something the user should read in the
+    /// game window (Record turned off by a map load). Set by the host.</summary>
+    public Action<string>? Notice { get; set; }
+
+    /// <summary>
+    /// Genie 4 turns Record off whenever a map loads (Mapper/MapForm.cs: "Turn
+    /// off record. Needs to be manually turned on when we are in a room on the
+    /// map"). Record left on used to ride into the next map: the rooms of the map
+    /// just entered were recorded as new ones, or the map never changed at all
+    /// (public #401). Any load from a file ends it: a zone change the mapper
+    /// follows, a map picked from the list, <c>#mapper load</c> / <c>reset</c>.
+    /// Saving does not load, so recording carries on across a save.
+    /// </summary>
+    private void TurnRecordOffForLoad(string zoneFile)
+    {
+        if (!AutoCreateEnabled) return;
+        AutoCreateEnabled = false;                    // writes automapperrecord and the engine
+        if (_engine is not null) _engine.IsEnabled = false;
+        _audit?.Note("RECORD", $"Record mode turned off: map '{zoneFile}' loaded");
+        Notice?.Invoke($"[mapper] Record mode turned off: map '{zoneFile}' loaded. Turn it on again to record here (#mapper record on).");
+    }
+
     private void LoadSelectedZone(string? filename)
     {
         if (_suppressAutoLoad)         return;
@@ -2482,6 +2571,10 @@ public partial class MapperViewModel : ReactiveObject
             LoadStatus = $"Could not load {filename}.xml";
             return;
         }
+
+        // Before the engine loads: its re-resolve of the current room must not
+        // record into the map being loaded.
+        TurnRecordOffForLoad(filename);
 
         // USER-initiated load with a live character: engage the browse intent
         // BEFORE the engine loads. LoadZone fires CurrentNodeChanged
@@ -2873,6 +2966,7 @@ public partial class MapperViewModel : ReactiveObject
     /// </summary>
     private IReadOnlyList<IFileListSource> ResolveMapsSources()
     {
+        if (MapsSourcesOverride is { } overrideSources) return overrideSources();
         if (!string.IsNullOrWhiteSpace(FeedConfigDir))
         {
             try
@@ -2905,6 +2999,9 @@ public partial class MapperViewModel : ReactiveObject
         IsUpdating    = true;
         UpdateStatus  = "Contacting the map repositories...";
         UpdateSummary = "";
+        EchoUpdate(repair
+            ? $"Repairing maps in {MapsDirectory}: re-downloading every zone. This may take a moment."
+            : $"Updating maps in {MapsDirectory}. This may take a moment.");
 
         try
         {
@@ -2934,7 +3031,6 @@ public partial class MapperViewModel : ReactiveObject
             UpdateSummary = repair
                 ? $"{result.Summary}  (repair: {damagedBefore:N0} damaged arc(s) found before the rewrite)"
                 : result.Summary;
-
             // Bump room-count display in case the active zone's JSON was
             // refreshed on disk — the engine will pick up the new data the
             // next time the user loads/reloads a zone.
@@ -2942,6 +3038,10 @@ public partial class MapperViewModel : ReactiveObject
 
             // Repopulate the zone dropdown — new files may have appeared.
             RefreshAvailableZones();
+
+            // The result goes out after the refresh, so a refresh that throws
+            // is reported as a failed update, not after a line that reads as success.
+            EchoResult(repair, UpdateSummary, result);
 
             // Rebuild the auto-detect index — new zones contain new server
             // room ids the player might walk into. Background task.
@@ -2952,6 +3052,27 @@ public partial class MapperViewModel : ReactiveObject
             IsUpdating   = false;
             UpdateStatus = "";
         }
+    }
+
+    /// <summary>The result line of an update, then up to
+    /// <see cref="MaxNoticeErrors"/> of its errors (a source that could not be
+    /// listed, a zone that failed to download), so a run that changed nothing
+    /// because the repository was unreachable doesn't read as "all current".
+    /// With errors and no zone written, the line says the maps were not updated.</summary>
+    private void EchoResult(bool repair, string summary, UpdateApplyResult result)
+    {
+        var errors = result.Errors;
+        var done   = repair ? "Maps repaired" : "Maps updated";
+        if (errors.Count == 0)
+        {
+            EchoUpdate($"{done}. {summary}");
+            return;
+        }
+        EchoUpdate(result.Changed == 0
+            ? $"{(repair ? "Maps not repaired" : "Maps not updated")}: nothing was written. {summary}"
+            : $"{done} with errors. {summary}");
+        foreach (var e in errors.Take(MaxNoticeErrors)) EchoUpdate("  " + e);
+        if (errors.Count > MaxNoticeErrors) EchoUpdate($"  …and {errors.Count - MaxNoticeErrors} more.");
     }
 }
 

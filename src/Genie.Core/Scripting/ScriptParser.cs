@@ -140,6 +140,10 @@ public static class ScriptParser
     /// a game command. Genie 4 does not make that distinction and rewrites any
     /// sigil-leading line; the corpus has no such line, and being narrower
     /// here cannot turn a working script into a broken one — only the reverse.
+    /// <para>A name that holds brackets (<c>%direction(1) = west</c>,
+    /// <c>%direction(%moves) = west</c>) is an assignment only in the form
+    /// with " = ". Without it the line stays a command, because
+    /// <c>%verbs(1) my sword</c> sends a list element with words after it.</para>
     /// </remarks>
     private static bool IsAssignmentStart(string trimmed)
     {
@@ -149,6 +153,11 @@ public static class ScriptParser
             i++;
         if (i == 1) return false;                       // bare sigil, no name
         if (i >= trimmed.Length) return false;          // name with no value
+        if (trimmed[i] is '(' or '[')
+        {
+            int end = ScriptEngine.BracketNameEnd(trimmed, i);
+            return end > i && trimmed.AsSpan(end).StartsWith(" = ");
+        }
         return trimmed[i] == ' ' || trimmed[i] == '\t' || trimmed[i] == '=';
     }
 

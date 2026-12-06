@@ -24,12 +24,19 @@ public sealed record LayoutMenuItem(string Display, string Name, LayoutScope Sco
 
 /// <summary>Input to the Save Layout dialog: the suggested name plus the
 /// existing names in each scope (for the click-to-overwrite list) and whether
-/// a per-profile target is even available (false ⇒ Global-only).</summary>
+/// a per-profile target is even available (false ⇒ Global-only).
+/// <paramref name="DefaultScope"/> is the scope the dialog opens on; null is
+/// the profile when there is one.</summary>
 public sealed record LayoutSavePrompt(
     string DefaultName,
     bool ProfileAvailable,
     IReadOnlyList<string> ProfileNames,
-    IReadOnlyList<string> GlobalNames);
+    IReadOnlyList<string> GlobalNames,
+    LayoutScope? DefaultScope = null);
+
+/// <summary>A yes/no question asked before a layout is replaced: the title of
+/// the dialog and the question in it.</summary>
+public sealed record LayoutOverwriteQuestion(string Title, string Text);
 
 /// <summary>Result of the Save Layout dialog: the chosen name + target scope.</summary>
 public sealed record LayoutSaveResult(string Name, LayoutScope Scope);

@@ -83,55 +83,71 @@ internal static class LichArgs
 
     /// <summary>
     /// Directory constants <c>lich.rbw</c> reads from ARGV before loading
-    /// <c>constants.rb</c>, in its spelling. All are <c>=</c>-only.
+    /// <c>constants.rb</c>, in every spelling it accepts. All are <c>=</c>-only.
+    /// The <c>-dir</c> spellings are aliases Lich added in 5.20.0 (lich-5 #1472,
+    /// public #456); before that only <c>--help</c> knew them, and Genie refused
+    /// to launch with one. An older Lich still drops them without a word, which
+    /// Genie cannot tell from here: the wiki says which version they need.
     /// </summary>
     private static readonly string[] DirFlags =
-        { "home", "temp", "scripts", "maps", "logs", "backup", "data", "lib" };
-
-    /// <summary>
-    /// Flags Lich's own <c>--help</c> advertises that nothing implements, mapped to
-    /// the spelling that works. See <c>lib/main/help_text.rb</c> (paths topic) versus
-    /// the argument loop in <c>lich.rbw</c>.
-    /// </summary>
-    private static readonly (string Documented, string Actual)[] UnimplementedAliases =
     {
-        ("temp-dir",   "temp"),
-        ("script-dir", "scripts"),
-        ("data-dir",   "data"),
+        "home",
+        "temp", "temp-dir",
+        "scripts", "script-dir",
+        "maps", "map-dir",
+        "logs", "log-dir",
+        "backup", "backup-dir",
+        "data", "data-dir",
+        "lib", "lib-dir",
+        "active-session-dir",
     };
+
+    /// <summary>Both spellings of Lich's temp-directory flag.</summary>
+    internal static readonly string[] TempFlags = { "--temp", "--temp-dir" };
 
     /// <summary>
     /// Value of <paramref name="flag"/> (given without <c>=</c>, e.g. <c>--temp</c>)
     /// in its only working form, <c>--flag=VALUE</c>, with trailing separators trimmed.
     /// </summary>
-    internal static bool TryParseDirFlag(IReadOnlyList<string> tokens, string flag, out string value)
+    internal static bool TryParseDirFlag(IReadOnlyList<string> tokens, string flag, out string value) =>
+        TryParseDirFlag(tokens, new[] { flag }, out value);
+
+    /// <summary>
+    /// Value of a directory flag that has more than one spelling
+    /// (<c>--temp=</c> / <c>--temp-dir=</c>). When the flag is given more than
+    /// once the LAST one wins, as in <c>lich.rbw</c>, whose loop reassigns the
+    /// constant on every match.
+    /// </summary>
+    internal static bool TryParseDirFlag(IReadOnlyList<string> tokens, IReadOnlyList<string> flags, out string value)
     {
         value = string.Empty;
-        var prefix = flag + "=";
 
         foreach (var token in tokens)
         {
-            if (!token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var flag in flags)
+            {
+                var prefix = flag + "=";
+                if (!token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
 
-            value = token[prefix.Length..]
-                .Trim()
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (value.Length > 0) return true;
+                var candidate = token[prefix.Length..]
+                    .Trim()
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (candidate.Length > 0) value = candidate;
+                break;
+            }
         }
 
-        return false;
+        return value.Length > 0;
     }
 
     /// <summary>
-    /// Find a path argument Lich accepts on the command line but silently discards —
-    /// either the space-separated form of a directory flag (its regexes require
-    /// <c>=</c>) or one of the aliases only <c>--help</c> believes in.
+    /// Find a path argument Lich accepts on the command line but silently discards:
+    /// the space-separated form of a directory flag. Its regexes require <c>=</c>.
     /// </summary>
     /// <remarks>
     /// Worth failing a launch over: Lich neither warns nor errors on these, it just
     /// uses default paths, so the user gets a working-looking Lich writing somewhere
-    /// they didn't ask for. The <c>--help</c> aliases matter most — a user who reads
-    /// the docs and types <c>--temp-dir=…</c> is doing everything right.
+    /// they didn't ask for.
     /// </remarks>
     /// <param name="problem">The offending token.</param>
     /// <param name="fix">The spelling that works.</param>
@@ -146,14 +162,6 @@ internal static class LichArgs
             var name = token.TrimStart('-');
             var eq = name.IndexOf('=');
             var bare = eq < 0 ? name : name[..eq];
-
-            foreach (var (documented, actual) in UnimplementedAliases)
-            {
-                if (!bare.Equals(documented, StringComparison.OrdinalIgnoreCase)) continue;
-                problem = token;
-                fix = $"--{actual}=PATH";
-                return true;
-            }
 
             // `--temp /path` — Lich's /^--temp=(.+)/ never matches, and it does not
             // look at the next argument either.

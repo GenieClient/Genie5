@@ -24,7 +24,7 @@ public readonly record struct ShuntedLine(
     IReadOnlyList<BoldSpan>?    Bolds,
     IReadOnlyList<PresetSpan>?  Presets);
 
-public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
+public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Controls.ICopyOnSelectSwitch
 {
     // Scrollback cap — how many rendered lines to keep before trimming the
     // oldest. Read live from GenieConfig.ScrollbackLines (already clamped to
@@ -34,6 +34,14 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
     // provider.
     private Func<int>? _maxLinesProvider;
     private int MaxLines => _maxLinesProvider?.Invoke() ?? 2000;
+
+    // Copy-on-select switch for the game window's drag selection
+    // (Controls.LineSelection asks at each mouse release). Read live from
+    // GenieConfig.CopyOnSelect through a provider set in Attach, like MaxLines,
+    // so #config copyonselect applies to the next drag. Off before Attach: the
+    // saved setting is not read yet, and one saved as off must not be ignored.
+    private Func<bool>? _copyOnSelectProvider;
+    public bool CopyOnSelect => _copyOnSelectProvider?.Invoke() ?? false;
 
     // Tracks whether the most recently appended line was a game prompt, so the
     // PromptEvent subscription can dedup consecutive prompts (Genie 4's
@@ -46,6 +54,14 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
     // GameState.Combat at compose time, not stored here.
     private bool _stKneeling, _stSitting, _stProne, _stStunned, _stHidden,
                  _stInvisible, _stWebbed, _stBleeding, _stJoined, _stDead;
+
+    // Game text, prompts, indicators and echoes reach the UI thread through
+    // this one queue, so they are shown in the order the core raised them.
+    // With a queue per kind, a busy UI thread showed a script's commands
+    // together and the game's replies after them (public #452). Stream
+    // windows use it too, for the lines they copy into this window.
+    private UiQueue? _uiQueue;
+    public UiQueue UiQueue => _uiQueue ??= new UiQueue();
 
     public ObservableCollection<TextLine> Lines { get; } = [];
 
@@ -138,6 +154,8 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
     {
         // Scrollback cap read live from config — see MaxLines.
         _maxLinesProvider = () => core.Config?.ScrollbackLines ?? 2000;
+        // Copy-on-select read live from config — see CopyOnSelect.
+        _copyOnSelectProvider = () => core.Config?.CopyOnSelect ?? true;
 
         // Live Names engine for the "Name List Only" right-click filter.
         Names = core.NameHighlights;
@@ -156,7 +174,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
         core.GameEvents
             .OfType<TextEvent>()
             .Where(e => e.Stream == "main")
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(e =>
             {
                 // DR's bare re-send of a talk/whispers line already shown via
@@ -217,7 +235,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
         // Read live so #config prompt / promptbreak / promptforce apply at once.
         core.GameEvents
             .OfType<PromptEvent>()
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(e =>
             {
                 if (DisplaySettings?.ShowGameText == false) return;
@@ -238,7 +256,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
         // rather than project the HashSet on every prompt.
         core.GameEvents
             .OfType<IndicatorEvent>()
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(e =>
             {
                 switch (e.IndicatorId.ToUpperInvariant())
@@ -269,7 +287,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
                 rx => (t, k) => rx((t, k)),
                 h => core.ClassifiedEchoLine += h,
                 h => core.ClassifiedEchoLine -= h)
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(t =>
             {
                 var scriptLine = t.Kind is EchoKind.ScriptCommand or EchoKind.ScriptEcho
@@ -288,7 +306,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
                 rx => (t, c, m) => rx((t, c, m)),
                 h => core.EchoStyledLine += h,
                 h => core.EchoStyledLine -= h)
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .InTurn(UiQueue)
             .Subscribe(t =>
             {
                 if (DisplaySettings?.ShowEchoText == false) return;

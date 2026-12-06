@@ -116,6 +116,9 @@ public class MapperResetReloadHeadlessTests : IAsyncLifetime
         Assert.Contains("Reloaded Testville", msg);
         Assert.DoesNotContain("not reloaded", msg);
         Assert.Equal(2, NodeCount);
+        // A reload is a map load, and a map load ends Record (public #401).
+        Assert.False(_vm.AutoCreateEnabled);
+        Assert.False(_core.AutoMapper.IsEnabled);
     }
 
     [AvaloniaFact]
@@ -141,7 +144,14 @@ public class MapperResetReloadHeadlessTests : IAsyncLifetime
         Pump();
         Assert.NotNull(refused);
         Assert.Contains("not reloaded", refused);
+        // #401: the refusal names the map, counts what is unsaved and says the
+        // map did not change, so it can't be read as a reload.
+        Assert.Contains("'Testville'", refused);
+        Assert.Contains("unsaved recorded change", refused);
+        Assert.Contains("stays on 'Testville'", refused);
+        Assert.Contains("#mapper save", refused);
         Assert.Equal(3, NodeCount);                      // the recorded room survived
+        Assert.True(_vm.AutoCreateEnabled);              // refused: nothing loaded, Record still on
 
         _vm.SaveMapCommand.Execute().Subscribe();
         Pump();
@@ -152,5 +162,73 @@ public class MapperResetReloadHeadlessTests : IAsyncLifetime
         Assert.NotNull(reloaded);
         Assert.Contains("Reloaded Testville", reloaded);
         Assert.Equal(3, NodeCount);                      // disk now has all three
+    }
+
+    // ── Public #401: a map load ends Record, as in Genie 4 ─────────────────
+
+    /// <summary>A second map on disk for the first to change to.</summary>
+    private void AddOtherMap()
+    {
+        var other = new MapZone { Name = "Otherton", Genie4Id = "8" };
+        other.Nodes[1] = new MapNode { Id = 1, Title = "Otherton Gate", Description = "A gate.", PixelX = 100, PixelY = 100 };
+        new Genie.Core.Mapper.MapZoneRepository().Save(Path.Combine(_dir, "Otherton.xml"), other);
+        _vm.RefreshZonesCommand.Execute().Subscribe();
+        Pump();
+    }
+
+    [AvaloniaFact]
+    public void Loading_another_map_turns_Record_off_and_says_so()
+    {
+        Build();
+        AddOtherMap();
+        var notices = new List<string>();
+        _vm.Notice = notices.Add;
+        _vm.AutoCreateEnabled = true;
+        Pump();
+        Assert.True(_core.AutoMapper.IsEnabled);
+        Assert.True(_core.Config.AutoMapperRecord);
+
+        _vm.SelectedZoneFile = "Otherton";
+        Pump();
+
+        Assert.Equal("Otherton", _core.AutoMapper.ActiveZone.Name);
+        Assert.False(_vm.AutoCreateEnabled);
+        Assert.False(_core.AutoMapper.IsEnabled);
+        Assert.False(_core.Config.AutoMapperRecord);
+        Assert.Equal(1, NodeCount);                      // the live room was not recorded into it
+        var notice = Assert.Single(notices);
+        Assert.Contains("Record mode turned off", notice);
+        Assert.Contains("Otherton", notice);
+    }
+
+    [AvaloniaFact]
+    public void Loading_a_map_with_Record_off_says_nothing()
+    {
+        Build();
+        AddOtherMap();
+        var notices = new List<string>();
+        _vm.Notice = notices.Add;
+
+        _vm.SelectedZoneFile = "Otherton";
+        Pump();
+
+        Assert.Empty(notices);
+        Assert.False(_vm.AutoCreateEnabled);
+    }
+
+    [AvaloniaFact]
+    public void Saving_does_not_turn_Record_off()
+    {
+        Build();
+        _vm.AutoCreateEnabled = true;
+        Pump();
+
+        _core.AutoMapper.AddNode("Scratch", 0, 0, 0);
+        _vm.SaveMapCommand.Execute().Subscribe();
+        Pump();
+
+        Assert.True(_vm.AutoCreateEnabled);              // recording carries on across a save
+        Assert.True(_core.AutoMapper.IsEnabled);
+        Assert.False(_core.AutoMapper.HasUnsavedChanges);
     }
 }

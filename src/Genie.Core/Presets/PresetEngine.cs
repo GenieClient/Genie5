@@ -31,13 +31,17 @@ public sealed class PresetEngine
 
         // ── Status bars ─────────────────────────────────────────────────────
         // Vitals bars (public #406): Genie 4's stock values (Lists/Globals.cs
-        // SetDefaultPresets). Foreground = fill; background = track and border,
-        // none by default so the bar's normal track shows.
+        // SetDefaultPresets). Foreground = fill; background = the bar's label
+        // text (public #461), none by default so the label keeps its own colour.
         Set("health",           "Maroon");
         Set("mana",             "Navy");
         Set("stamina",          "Green");
         Set("spirit",           "Purple");
         Set("concentration",    "Navy");
+        // Each bar's track and border (Genie 5, #461; Genie 4 used the bar
+        // preset's background). "Default" leaves the bar's normal track.
+        foreach (var bar in VitalsPresets.All)
+            Set(VitalsPresets.TrackOf(bar), "Default");
         // Roundtime countdown bar (public #404): Genie 4's stock MediumBlue fill,
         // no track.
         Set("roundtime",        "MediumBlue");

@@ -299,6 +299,8 @@ public sealed class GameState
         // Status / misc
         ActiveStatuses.Clear();
         Injuries.Clear();
+        // The player's own health reading belongs to the body that was read.
+        PatientHealth.TryRemove(Health.PatientHealth.SelfPatient, out _);
         Components.Clear();
         ActiveStream = "main";
         LastPrompt   = default;

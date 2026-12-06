@@ -79,10 +79,10 @@ public sealed class MapNode
     /// rest were dropped on import and then erased from disk on the next
     /// export.
     /// <para>
-    /// Note that <see cref="AutoMapperEngine"/> still matches arrivals against
-    /// <see cref="Description"/> alone. Preserving the variants here is what
-    /// makes matching against all of them possible later; it does not by
-    /// itself change matching.
+    /// <see cref="AutoMapperEngine"/> matches an arrival against every entry
+    /// (public #407), as Genie 4's <c>Node.Compare</c> did: a room showing its
+    /// night text must resolve whether the night variant is stored first or
+    /// second.
     /// </para>
     /// </remarks>
     public List<string> Descriptions { get; set; } = new();

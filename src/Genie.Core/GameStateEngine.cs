@@ -159,6 +159,10 @@ public sealed partial class GameStateEngine : IDisposable
                 _state.Injuries[inj.Area] = new InjuryReading(inj.Kind, inj.Severity);
                 break;
 
+            case HealthSummaryEvent summary:
+                ApplyHealthSummary(summary);
+                break;
+
             // ── Held items ────────────────────────────────────────────────
             case HeldItemEvent held:
                 if (held.Hand == Hand.Left)
@@ -453,6 +457,79 @@ public sealed partial class GameStateEngine : IDisposable
             _state.PatientHealth[chart.Patient] = chart;
             Emit?.Invoke(new PatientHealthEvent(chart));
         }
+    }
+
+    /// <summary>
+    /// Turn the `health` summary into the player's own chart (public #458), so
+    /// everything that reads a perceive reading — the Healing window's figures,
+    /// the Injuries panel's wound-and-scar detail — fills from a plain `health`.
+    ///
+    /// <para>The summary's wording covers a RANGE of perceive rungs. Where the
+    /// chart already on file has a rung inside that range for the same wound,
+    /// that exact rung is kept: a `health` after a `perceive health self` must
+    /// not blur what the perceive measured. Otherwise the range's lowest rung
+    /// stands in and the chart is marked as an estimate. Vitality, poison and
+    /// disease are carried over from the chart on file: the summary does not
+    /// speak of them.</para>
+    /// </summary>
+    private void ApplyHealthSummary(HealthSummaryEvent summary)
+    {
+        _state.PatientHealth.TryGetValue(Health.PatientHealth.SelfPatient, out var previous);
+
+        // Exact while every rung is one the chart on file already measured;
+        // the first rung taken from the wording alone makes it an estimate.
+        var estimate = previous is null || previous.IsEstimate;
+
+        var regions = new Dictionary<string, Health.RegionInjuries>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (id, axes) in summary.Regions)
+        {
+            Health.RegionInjuries? known = null;
+            previous?.Regions.TryGetValue(id, out known);
+            IReadOnlyDictionary<Health.InjuryAxis, int>? ceilings = null;
+            summary.Ceilings?.TryGetValue(id, out ceilings);
+
+            var rungs = new Dictionary<Health.InjuryAxis, Health.WoundSeverity>();
+            foreach (var (axis, severity) in axes)
+            {
+                var (low, high) = Health.HealthWoundText.RungRange(severity);
+                if (low <= 0) continue;
+                // A wording the game uses for two severities covers both ranges.
+                if (ceilings is not null && ceilings.TryGetValue(axis, out var top) && top > severity)
+                    high = Health.HealthWoundText.RungRange(top).High;
+
+                var had  = known is null ? 0 : (int)known[axis];
+                var kept = had >= low && had <= high;
+                if (!kept) estimate = true;
+                rungs[axis] = (Health.WoundSeverity)(kept ? had : low);
+            }
+            if (rungs.Count > 0)
+                regions[id] = new Health.RegionInjuries { Region = id, Axes = rungs };
+        }
+
+        // Named, but in a wording the table does not know: its state is unknown,
+        // not healed, so what the chart held for it stands.
+        foreach (var id in summary.Unread)
+            if (!regions.ContainsKey(id) && previous is not null
+                && previous.Regions.TryGetValue(id, out var asBefore))
+                regions[id] = asBefore;
+
+        // The summary says nothing about vitality, poison or disease. A plain
+        // `health` after a `perceive health self` must not wipe what that read.
+        var chart = new Health.PatientHealth
+        {
+            Patient            = Health.PatientHealth.SelfPatient,
+            Regions            = regions,
+            VitalityPercent    = previous?.VitalityPercent,
+            VitalityRawPercent = previous?.VitalityRawPercent,
+            VitalityWord       = previous?.VitalityWord,
+            IsPoisoned         = previous?.IsPoisoned ?? false,
+            PoisonLines        = previous?.PoisonLines ?? 0,
+            IsDiseased         = previous?.IsDiseased ?? false,
+            CapturedAt         = _utcNow(),
+            IsEstimate         = estimate,
+        };
+        _state.PatientHealth[chart.Patient] = chart;
+        Emit?.Invoke(new PatientHealthEvent(chart));
     }
 
     private void ApplyText(TextEvent te)

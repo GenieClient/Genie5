@@ -8,7 +8,8 @@
      other depending on which slot was realized.
 
      Bar colours are the Genie 4 vitals presets (public #406): fill = the
-     preset's foreground, track = its background (Controls/PresetBar.cs). -->
+     preset's foreground, label text = its background, track = the bar's
+     .track preset (Controls/PresetBar.cs, #461). -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Genie.App.ViewModels"
@@ -27,7 +28,7 @@
                  CornerRadius="3"/>
     <TextBlock Text="{Binding Vitals.Health, StringFormat='health {0}%'}"
                HorizontalAlignment="Center" VerticalAlignment="Center"
-               FontSize="11" Foreground="#fff" FontWeight="SemiBold"/>
+               FontSize="11" Foreground="#fff" FontWeight="SemiBold" ctl:PresetBar.Label="health"/>
   </Grid>
 
   <Grid Grid.Column="1" Margin="2,0"
@@ -38,7 +39,7 @@
                  CornerRadius="3"/>
     <TextBlock Text="{Binding Vitals.Mana, StringFormat='mana {0}%'}"
                HorizontalAlignment="Center" VerticalAlignment="Center"
-               FontSize="11" Foreground="#fff" FontWeight="SemiBold"/>
+               FontSize="11" Foreground="#fff" FontWeight="SemiBold" ctl:PresetBar.Label="mana"/>
   </Grid>
 
   <Grid Grid.Column="2" Margin="2,0">
@@ -48,7 +49,7 @@
                  CornerRadius="3"/>
     <TextBlock Text="{Binding Vitals.Stamina, StringFormat='fatigue {0}%'}"
                HorizontalAlignment="Center" VerticalAlignment="Center"
-               FontSize="11" Foreground="#fff" FontWeight="SemiBold"/>
+               FontSize="11" Foreground="#fff" FontWeight="SemiBold" ctl:PresetBar.Label="stamina"/>
   </Grid>
 
   <Grid Grid.Column="3" Margin="2,0">
@@ -58,7 +59,7 @@
                  CornerRadius="3"/>
     <TextBlock Text="{Binding Vitals.Spirit, StringFormat='spirit {0}%'}"
                HorizontalAlignment="Center" VerticalAlignment="Center"
-               FontSize="11" Foreground="#fff" FontWeight="SemiBold"/>
+               FontSize="11" Foreground="#fff" FontWeight="SemiBold" ctl:PresetBar.Label="spirit"/>
   </Grid>
 
   <Grid Grid.Column="4" Margin="2,0,0,0">
@@ -68,7 +69,7 @@
                  CornerRadius="3"/>
     <TextBlock Text="{Binding Vitals.Concentration, StringFormat='concentration {0}%'}"
                HorizontalAlignment="Center" VerticalAlignment="Center"
-               FontSize="11" Foreground="#fff" FontWeight="SemiBold"/>
+               FontSize="11" Foreground="#fff" FontWeight="SemiBold" ctl:PresetBar.Label="concentration"/>
   </Grid>
 </Grid>
 

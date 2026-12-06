@@ -105,6 +105,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// </summary>
     private Settings.LayoutStore? _profileLayouts;
 
+    /// <summary>Name of the layout on screen: the last one loaded or saved.
+    /// Null before any, and after a reset. Save Layout As suggests it.</summary>
+    private string? _loadedLayoutName;
+
 
     /// <summary>Current set of saved layouts, refreshed for the Layout
     /// menu each time it opens. ObservableCollection so the menu's
@@ -137,7 +141,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <see cref="ConnectAsync"/> when a saved profile was picked in the Connect
     /// dialog. Drives per-profile config storage paths and the title bar.
     /// </summary>
-    [Reactive] public ConnectionProfile? ConnectedProfile { get; private set; }
+    [Reactive] public ConnectionProfile? ConnectedProfile { get; internal set; }   // internal for tests
 
     /// <summary>
     /// The <see cref="ConnectionConfig"/> used by the most recent successful
@@ -165,6 +169,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public ReactiveCommand<Unit, Unit>                    Genie4ImportCommand      { get; }
     public ReactiveCommand<Unit, Unit>                    ZoneConnectionsCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    SaveLayoutAsCommand      { get; }
+    public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutCommand { get; }
     public ReactiveCommand<LayoutMenuItem, Unit>          LoadLayoutCommand        { get; }
     /// <summary>Load Layout ▸ Browse for Layout: pick a layout file anywhere
     /// on disk. Takes the menu entry like its neighbours; it is not used.</summary>
@@ -431,6 +436,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     // so the dock + display flags both come back to factory defaults.
 
     public Interaction<LayoutSavePrompt, LayoutSaveResult?> ShowLayoutSavePrompt   { get; } = new();
+    /// <summary>Asked before a layout that exists is written over. Output =
+    /// true to replace it.</summary>
+    public Interaction<LayoutOverwriteQuestion, bool>     ConfirmLayoutOverwrite   { get; } = new();
     public ReactiveCommand<Unit, Unit>                    ToggleStatusBarCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    ToggleIconBarCommand     { get; }
     /// <summary>Layout → Type-Ahead Counter. Shows/hides the pip counter beside the command input.</summary>
@@ -570,6 +578,44 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// Composed reactively from <see cref="ConnectionStatus"/>, <see cref="CharacterGuild"/>,
     /// and <see cref="IsRecording"/>.</summary>
     [Reactive] public string WindowTitle      { get; private set; } = "Genie 5";
+
+    /// <summary>The connection status as the title shows it. Only "Connected" names
+    /// the character, so a window that dropped, was refused at login or is
+    /// reconnecting did not say whose it was. Genie 4's title kept the name
+    /// ("DR: Name [Not connected]"); here the statuses of the window's own
+    /// connection get it. Every other status is shown as it is: after a start-up
+    /// error the name would read as the profile that failed.</summary>
+    internal static string StatusForTitle(string status, string who)
+        => who.Length != 0 && IsNotConnectedStatus(status) ? $"{status} — {who}" : status;
+
+    private const string DisconnectedStatus = "Disconnected";
+    private const string FailedStatus       = "Connection failed";
+    private const string ReconnectingStatus = "Reconnecting";
+
+    private static bool IsNotConnectedStatus(string status)
+        => status == DisconnectedStatus || status == FailedStatus
+           || status.StartsWith(ReconnectingStatus + " ", StringComparison.Ordinal);
+
+    /// <summary>Who the Connect dialog would open on: the last connection made in
+    /// this window, else the only saved profile (the dialog's "Initial population").
+    /// Empty when it would open blank.</summary>
+    internal string DefaultConnectionIdentity()
+    {
+        if (LastConnectionConfig is { } last)
+            return Genie.Core.Profiles.CharacterIdentity.Format(last.CharacterName, last.AccountName);
+        return Profiles.Profiles.Count == 1 ? Profiles.Profiles[0].DisplayName() : "";
+    }
+
+    private void UpdateWindowTitle()
+    {
+        var guild = (Display.ShowGuildInTitle && !string.IsNullOrWhiteSpace(CharacterGuild))
+            ? $" — {CharacterGuild}" : "";
+        var sec   = string.IsNullOrEmpty(ConnectionSecurity) ? "" : $"  {ConnectionSecurity}";
+        var rec   = IsRecording ? "  🔴 REC" : "";
+        var cap   = IsCapturing ? "  🔴 CAP" : "";
+        var status = StatusForTitle(ConnectionStatus, DefaultConnectionIdentity());
+        WindowTitle = $"Genie 5 {Genie.Core.GenieCore.HostVersionString} — {status}{sec}{guild}{rec}{cap}";
+    }
 
     /// <summary>Character guild for the title bar, parsed from the <c>info</c>
     /// verb (empty until the player runs <c>info</c>). Appended to the title
@@ -786,6 +832,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// is persistent, so this is NOT repointed per connect — a later connect to a
     /// profile with a different data directory warns instead. See WireCore.</summary>
     private string _sessionDataRoot = "";
+
+    /// <summary>The data folder a test handed to the constructor; null for every
+    /// real start.</summary>
+    private readonly string? _testDataRoot;
 
     /// <summary>Identity ("char\0account") whose rule files are currently loaded into
     /// the persistent engines. Used to clear-then-load on a CHARACTER change while
@@ -1294,6 +1344,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         var dir       = new LocalDirectoryService("Genie5", AppContext.BaseDirectory);
         if (!string.IsNullOrWhiteSpace(dataDirectoryOverride))
             dir.UseExplicitRoot(dataDirectoryOverride);
+        _testDataRoot = string.IsNullOrWhiteSpace(dataDirectoryOverride) ? null : dataDirectoryOverride;
         _configDir    = dir.Current.ValidateDirectory("Config");
         _profilesPath = Path.Combine(_configDir, "profiles.json");
         _displayPath  = Path.Combine(_configDir, "display.json");
@@ -1437,6 +1488,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // quest subfolder toggles) from the same update-feeds.json the Updates
         // dialog and the startup check use.
         Mapper.FeedConfigDir = _configDir;
+        Mapper.Notice = line => Avalonia.Threading.Dispatcher.UIThread.Post(() => GameText.AddSystemLine(line));
 
         Profiles.Load(_profilesPath);
         if (Profiles.LastLoadError is { } profileFault)
@@ -1453,6 +1505,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         Display.Apply();  // push values into Application.Resources
         Mapper.AttachDisplay(Display, _displayPath);
         UpgradeVitalsPresets();
+        MoveVitalsTracks();
         UpgradeRoundtimePreset();
 
         // The map's colours are the automapper.* presets (public #406). Until
@@ -1685,26 +1738,64 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // name = user cancelled the prompt.
         SaveLayoutAsCommand = ReactiveCommand.CreateFromTask(async () =>
         {
+            // Genie 4's Save Layout As opened with the loaded layout's name.
             var prompt = new LayoutSavePrompt(
-                DefaultName:      $"Layout {DateTime.Now:yyyy-MM-dd}",
+                DefaultName:      LoadedLayoutName() is { Length: > 0 } loaded
+                                      ? loaded
+                                      : $"Layout {DateTime.Now:yyyy-MM-dd}",
                 ProfileAvailable: _profileLayouts is not null,
                 ProfileNames:     _profileLayouts?.List() ?? Array.Empty<string>(),
                 GlobalNames:      _globalLayouts.List());
 
-            var result = await ShowLayoutSavePrompt.Handle(prompt);
-            if (result is null || string.IsNullOrWhiteSpace(result.Name)) return;
+            Settings.LayoutStore store;
+            string name;
+            while (true)
+            {
+                var result = await ShowLayoutSavePrompt.Handle(prompt);
+                if (result is null || string.IsNullOrWhiteSpace(result.Name)) return;
 
-            var store = result.Scope == LayoutScope.Profile && _profileLayouts is not null
-                ? _profileLayouts
-                : _globalLayouts;
+                var toProfile = result.Scope == LayoutScope.Profile && _profileLayouts is not null;
+                store = toProfile ? _profileLayouts! : _globalLayouts;
+                name  = result.Name.Trim();
+
+                // The name is pre-filled and OK is the default button, so ask
+                // before a layout is replaced. No goes back to the dialog with
+                // the name and scope as they were.
+                if (!store.Exists(name)) break;
+                var question = new LayoutOverwriteQuestion("Save Layout As",
+                    $"The {(toProfile ? "profile" : "global")} layout '{name}' already exists. Replace it?");
+                if (await ConfirmLayoutOverwrite.Handle(question)) break;
+                prompt = prompt with
+                {
+                    DefaultName  = name,
+                    DefaultScope = toProfile ? LayoutScope.Profile : LayoutScope.Global,
+                };
+            }
 
             var layout  = CaptureCurrentLayout();
-            layout.Name = result.Name.Trim();
+            layout.Name = name;
             store.Save(layout);
+            RememberLoadedLayout(layout.Name);
             RefreshSavedLayoutList();
             GameText.AddSystemLine(
                 $"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
         });
+
+        // Save Default Layout: Genie 4's item of that name. No dialog while the
+        // window has a saved profile (the one it is, or was last, connected on).
+        // With none, it writes the default every profile without its own starts
+        // with, so the menu asks first; the typed command is a deliberate act
+        // and does not.
+        SaveDefaultLayoutCommand = ReactiveCommand.CreateFromTask(async () =>
+        {
+            if (!DefaultLayoutGoesToProfile && !await ConfirmLayoutOverwrite.Handle(
+                    new LayoutOverwriteQuestion("Save Default Layout",
+                        "This window has no saved profile, so this sets the global default layout, " +
+                        "which every profile without a default of its own starts with. Save it?")))
+                return;
+            SaveDefaultLayout();
+        });
+        SaveDefaultLayoutCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutCommand", ex));
 
         // ── Edit → Theme commands (#20) ───────────────────────────────────
         // Apply is instant + persisted; the whole UI repaints live via the
@@ -1837,6 +1928,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ShowEchoText         = true,
                 ShowScriptText       = true,
             });
+            _loadedLayoutName = null;   // the built-in arrangement is not a saved layout
             GameText.AddSystemLine("[layout] reset to default");
             FloatMapperAfterLayout();
         });
@@ -2336,15 +2428,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         this.WhenAnyValue(x => x.ConnectionStatus, x => x.CharacterGuild,
                           x => x.IsRecording, x => x.Display.ShowGuildInTitle,
                           x => x.IsCapturing, x => x.ConnectionSecurity)
-            .Subscribe(_ =>
-            {
-                var guild = (Display.ShowGuildInTitle && !string.IsNullOrWhiteSpace(CharacterGuild))
-                    ? $" — {CharacterGuild}" : "";
-                var sec   = string.IsNullOrEmpty(ConnectionSecurity) ? "" : $"  {ConnectionSecurity}";
-                var rec   = IsRecording ? "  🔴 REC" : "";
-                var cap   = IsCapturing ? "  🔴 CAP" : "";
-                WindowTitle = $"Genie 5 {Genie.Core.GenieCore.HostVersionString} — {ConnectionStatus}{sec}{guild}{rec}{cap}";
-            });
+            .Subscribe(_ => UpdateWindowTitle());
 
         // Compound visibility: ShowRtInCommandBar is true only when the
         // character is in RT AND the user chose the command-bar position.
@@ -2511,6 +2595,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (!Profiles.Save(_profilesPath))
             ErrorLog.Log("ProfileStore.Save",
                 new IOException($"could not write {_profilesPath} — profile changes were not saved."));
+        UpdateWindowTitle();   // the only saved profile is named in the title
     }
 
     /// <summary>
@@ -4125,6 +4210,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         try { Display.Save(_displayPath); } catch { /* retried next launch */ }
     }
 
+    /// <summary>A vitals preset's background was the bar's track; it now colours
+    /// the bar's label and the track has its own preset (public #461). Saved
+    /// backgrounds move to <c>&lt;bar&gt;.track</c>, once, so no bar changes.</summary>
+    private void MoveVitalsTracks()
+    {
+        if (Display.VitalsTracksMoved) return;
+        var profileDirs = new List<string>();
+        foreach (var profile in Profiles.Profiles)
+        {
+            try { profileDirs.Add(GetProfileConfigDir(profile)); } catch { /* unreadable profile: skip */ }
+        }
+        Settings.StockPresetUpgrade.MoveVitalsTracks(
+            Settings.StockPresetUpgrade.ConfigDirs(_configDir, profileDirs));
+        Display.VitalsTracksMoved = true;
+        try { Display.Save(_displayPath); } catch { /* retried next launch */ }
+    }
+
     /// <summary>A saved roundtime preset still holding Genie 5's old stock Aqua
     /// on navy gets the current default (MediumBlue), once: under the countdown
     /// bar's white label it is unreadable (#418 review).</summary>
@@ -4243,7 +4345,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// profiles get a scope — a bare-credential connection stays global so we
     /// don't strand presets under a throwaway dir.
     /// </summary>
-    private void SetProfileLayoutScope(ConnectionProfile? profile)
+    internal void SetProfileLayoutScope(ConnectionProfile? profile)   // internal for tests
     {
         _profileLayouts = profile is null
             ? null
@@ -4283,7 +4385,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// anything configured offline via the Configuration dialog is active
     /// from the moment the connection comes up.
     /// </summary>
-    private void LoadSavedConfiguration(GenieCore core)
+    private void LoadSavedConfiguration(GenieCore core, bool seedMacros = true)
     {
         var p          = new PersistenceService();
         var profileDir = GetProfileConfigDir(ConnectedProfile);
@@ -4328,27 +4430,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // Preset-coloured UI (the vitals bars, #406) repaints from the loaded set.
         Avalonia.Threading.Dispatcher.UIThread.Post(UserHighlights.NotifyRulesChanged);
 
-        var hadAnyMacros = glob.Macros.Rules.Count > 0 || (prof?.Macros.Rules.Count ?? 0) > 0;
-        if (hadAnyMacros)
-        {
-            // #140 migration: profiles seeded before the numpad OPERATOR
-            // hotkeys existed get just those four filled in — but only when
-            // NONE of them are bound (a deliberately-deleted key stays
-            // deleted; rebinds always win). Seeded keys default to Character
-            // scope, so the write-back below touches only the profile file —
-            // global macros are never forked.
-            if (SeedOperatorHotkeys(core.Macros))
-                SaveMacrosSplit(p, core.Macros, profileDir, globalDir, single);
-        }
-        else
-        {
-            // First run for this profile (and no global macros either): seed
-            // Genie 4's classic numpad movement pad so 10-key travel works out
-            // of the box. Persisted to the profile dir so it appears in the
-            // Macros panel and the user can edit/remove any of it freely.
-            SeedDefaultMovementMacros(core.Macros);
-            try { p.SaveMacros(Path.Combine(profileDir, "macros.json"), core.Macros.Rules); } catch { /* best-effort seed */ }
-        }
+        if (seedMacros)
+            SeedMacroDefaults(core, p, profileDir, globalDir, single,
+                hadAnyMacros: glob.Macros.Rules.Count > 0 || (prof?.Macros.Rules.Count ?? 0) > 0);
 
         // windows.json is a LIST keyed by window Id, not a monolithic layout
         // doc — global entries first, profile entries override per Id.
@@ -4376,6 +4460,34 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 foreach (var s in WindowSettings.All.Values)
                     s.NotifyChanged();
             });
+        }
+    }
+
+    /// <summary>The macro defaults a rule load adds and writes back to the macro
+    /// file. A step of its own because the load at program start
+    /// (<see cref="BuildCoreAtStart"/>) must leave the files as they are.</summary>
+    private static void SeedMacroDefaults(GenieCore core, PersistenceService p,
+        string profileDir, string globalDir, bool single, bool hadAnyMacros)
+    {
+        if (hadAnyMacros)
+        {
+            // #140 migration: profiles seeded before the numpad OPERATOR
+            // hotkeys existed get just those four filled in — but only when
+            // NONE of them are bound (a deliberately-deleted key stays
+            // deleted; rebinds always win). Seeded keys default to Character
+            // scope, so the write-back below touches only the profile file —
+            // global macros are never forked.
+            if (SeedOperatorHotkeys(core.Macros))
+                SaveMacrosSplit(p, core.Macros, profileDir, globalDir, single);
+        }
+        else
+        {
+            // First run for this profile (and no global macros either): seed
+            // Genie 4's classic numpad movement pad so 10-key travel works out
+            // of the box. Persisted to the profile dir so it appears in the
+            // Macros panel and the user can edit/remove any of it freely.
+            SeedDefaultMovementMacros(core.Macros);
+            try { p.SaveMacros(Path.Combine(profileDir, "macros.json"), core.Macros.Rules); } catch { /* best-effort seed */ }
         }
     }
 
@@ -4830,6 +4942,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         EnsureCoreBuilt(profile);
         if (_core is null) return;   // ctor failure (already logged) — nothing to connect
+        _macroSeedPending = false;   // this connect's rule load adds the defaults for its profile
         WarnIfDataRootMismatch(profile);
 
         // Auto-reconnect owns its own backoff ladder (ScheduleReconnect), so the
@@ -5129,11 +5242,19 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// it specifies one, else the default discovered (AppData/portable) location.</summary>
     private void EnsureCoreBuilt(ConnectionProfile? rootProfile, bool eagerLoadOfflineRules = false)
     {
-        if (_core is not null) return;
+        if (_core is not null)
+        {
+            // Built at program start: this is the first use, where the macro
+            // defaults would have been written had the core been built here.
+            if (eagerLoadOfflineRules) SeedMacrosLeftOutAtStart();
+            return;
+        }
 
         _sessionDataRoot = rootProfile is { DataDirectory.Length: > 0 } ? rootProfile.DataDirectory : "";
+        // A test's data folder reaches the core too. Without it the core of a
+        // test looked up the real per-user folder and read its settings.cfg.
         _core = new GenieCore(
-            dataDirectoryOverride: string.IsNullOrEmpty(_sessionDataRoot) ? null : _sessionDataRoot,
+            dataDirectoryOverride: string.IsNullOrEmpty(_sessionDataRoot) ? _testDataRoot : _sessionDataRoot,
             aiConfig:              null,
             loggerFactory:         null);
 
@@ -5168,6 +5289,54 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // where ConnectAsync loads the profile's rules itself.
         if (eagerLoadOfflineRules)
             LoadSavedConfiguration(_core);
+    }
+
+    /// <summary>True from <see cref="BuildCoreAtStart"/> until the first use of
+    /// the core: the macro defaults are still to be added.</summary>
+    private bool _macroSeedPending;
+
+    /// <summary>Genie 4 loaded its plugins when the program started. Here they
+    /// load with the core, and the core waits for its first use because its data
+    /// folder is fixed when it is built and a profile may name its own. When no
+    /// saved profile does, every connect uses the default folder, so building at
+    /// start cannot change which folder is used. With no plugin to load, nothing
+    /// is built and the start is as before.</summary>
+    private void BuildCoreAtStart()
+    {
+        if (_core is not null || !PluginFilesPresent()) return;
+
+        var own = Profiles.Profiles.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.DataDirectory));
+        if (own is not null)
+        {
+            GameText.AddSystemLine(
+                $"[plugin] not loaded yet: profile '{own.Name}' has its own data folder, " +
+                "so plugins load at the first connect or command.");
+            return;
+        }
+
+        EnsureCoreBuilt(null);
+        if (_core is null) return;
+
+        // The shared rules, as the first typed command loads them, so a plugin
+        // finds the variables and aliases in place (Genie 4 loaded its config
+        // before its plugins). Reading only: starting Genie writes no file.
+        _macroSeedPending = true;
+        LoadSavedConfiguration(_core, seedMacros: false);
+    }
+
+    private bool PluginFilesPresent()
+    {
+        try { return Directory.Exists(_pluginsDir) && Directory.EnumerateFiles(_pluginsDir, "*.dll").Any(); }
+        catch { return false; }
+    }
+
+    private void SeedMacrosLeftOutAtStart()
+    {
+        if (!_macroSeedPending || _core is null) return;
+        _macroSeedPending = false;
+        var p = new PersistenceService();
+        SeedMacroDefaults(_core, p, _configDir, _configDir, single: true,
+            hadAnyMacros: LayeredRuleLoad.BuildEffectiveScope(_configDir, p).Macros.Rules.Count > 0);
     }
 
     /// <summary>A later connect to a profile whose data directory differs from the
@@ -5643,8 +5812,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ConnectionStatus = e.Kind switch
                 {
                     ConnectionEventKind.Connected    => $"Connected — {Genie.Core.Profiles.CharacterIdentity.Format(LastConnectionConfig?.CharacterName ?? "", LastConnectionConfig?.AccountName ?? "")}",
-                    ConnectionEventKind.Error        => "Connection failed",
-                    ConnectionEventKind.Reconnecting => $"Reconnecting (attempt {e.Attempt})…",
+                    ConnectionEventKind.Error        => FailedStatus,
+                    ConnectionEventKind.Reconnecting => $"{ReconnectingStatus} (attempt {e.Attempt})…",
                     _                                 => e.Kind.ToString(),
                 };
 
@@ -6239,12 +6408,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (_startupConnectDone) return;
         _startupConnectDone = true;
 
-        if (Startup is null || !Startup.HasConnectIntent) return;
+        if (Startup is null || !Startup.HasConnectIntent) { BuildCoreAtStart(); return; }
 
         try
         {
             var (cfg, profile) = ResolveStartupConfig(Startup);
-            if (cfg is null) return;
+            if (cfg is null) { BuildCoreAtStart(); return; }
             await ConnectAsync(cfg, profile);
         }
         catch (Exception ex)
@@ -6727,6 +6896,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
             RefreshVisibilityBools();
         }
+
+        RememberLoadedLayout(layout.Name);
     }
 
     /// <summary>
@@ -7236,7 +7407,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _                               => !current,
     };
 
-    private void HandleLayoutCommand(string args)
+    internal void HandleLayoutCommand(string args)
     {
         var trimmed = (args ?? string.Empty).Trim();
         var split   = trimmed.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
@@ -7250,13 +7421,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             case "load":
             case "apply":   LayoutCmdLoad(rest);          break;
             case "save":    LayoutCmdSave(rest);          break;
+            case "savedefault": SaveDefaultLayout();      break;
             case "default": LayoutCmdSetDefault(rest);    break;
             case "delete":
             case "remove":  LayoutCmdDelete(rest);        break;
             case "reset":   ResetLayoutCommand.Execute().Subscribe(); break;
             default:
                 GameText.AddSystemLine(
-                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | default <name> | delete <name> | reset]");
+                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | savedefault | default <name> | delete <name> | reset]");
                 break;
         }
     }
@@ -7336,9 +7508,91 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         var layout  = CaptureCurrentLayout();
         layout.Name = name.Trim();
         store.Save(layout);
+        RememberLoadedLayout(layout.Name);
         RefreshSavedLayoutList();
         GameText.AddSystemLine($"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
     }
+
+    /// <summary>Name Save Default Layout uses when there is no other.</summary>
+    internal const string DefaultLayoutSaveName = "Default";
+
+    /// <summary>
+    /// Layout ▸ Save Default Layout and <c>#layout savedefault</c>: save what is
+    /// on screen as the layout applied on connect, in one step. Genie 4's item
+    /// of that name wrote its one default layout file. Here the layout goes to
+    /// the connected profile, or to the global set when no saved profile is
+    /// connected, and is marked as that one's default.
+    /// </summary>
+    internal void SaveDefaultLayout()
+    {
+        var layout = CaptureCurrentLayout();
+
+        if (ConnectedProfile is { } profile && _profileLayouts is { } own)
+        {
+            layout.Name = NameForDefaultLayout(profile.DefaultLayoutName, own);
+            own.Save(layout);
+            profile.DefaultLayoutName = layout.Name;
+            SaveProfiles();
+            GameText.AddSystemLine($"[layout] saved '{layout.Name}' as this profile's default.");
+        }
+        else
+        {
+            layout.Name = NameForDefaultLayout(Display.GlobalDefaultLayout, _globalLayouts);
+            _globalLayouts.Save(layout);
+            Display.GlobalDefaultLayout = layout.Name;
+            Display.Save(_displayPath);
+            GameText.AddSystemLine($"[layout] no profile connected — saved '{layout.Name}' as the global default.");
+        }
+
+        RememberLoadedLayout(layout.Name);
+        RefreshSavedLayoutList();
+    }
+
+    /// <summary>True when Save Default Layout writes to the connected profile,
+    /// false when it writes the global default.</summary>
+    private bool DefaultLayoutGoesToProfile => ConnectedProfile is not null && _profileLayouts is not null;
+
+    /// <summary>The layout on screen keeps its name; with none loaded, the
+    /// current default is saved over; with neither, a new one is made. A
+    /// shipped layout's name is passed over, so the save never hides a
+    /// built-in behind a different arrangement. The new one is "Default", or
+    /// "Default 2" and so on when <paramref name="store"/> already holds a
+    /// layout of that name: that one was not asked for and is left alone.</summary>
+    private string NameForDefaultLayout(string? currentDefault, Settings.LayoutStore store)
+    {
+        foreach (var name in new[] { LoadedLayoutName(), currentDefault })
+            if (!string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name))
+                return name;
+
+        var fresh = DefaultLayoutSaveName;
+        for (var n = 2; store.Exists(fresh); n++)
+            fresh = $"{DefaultLayoutSaveName} {n}";
+        return fresh;
+    }
+
+    /// <summary>True when a store held the loaded layout at the time it was
+    /// loaded or saved. One applied from elsewhere is in no store.</summary>
+    private bool _loadedLayoutWasStored;
+
+    private void RememberLoadedLayout(string? name)
+    {
+        _loadedLayoutName      = name;
+        _loadedLayoutWasStored = LoadedLayoutIsInAStore();
+    }
+
+    /// <summary>The loaded layout's name, unless that layout was in a store and
+    /// no store holds it any more: deleted or renamed here, in Manage Layouts
+    /// or by another window. Then the name is forgotten, so the layout is not
+    /// written back under it.</summary>
+    private string? LoadedLayoutName()
+    {
+        if (_loadedLayoutWasStored && !LoadedLayoutIsInAStore()) _loadedLayoutName = null;
+        return _loadedLayoutName;
+    }
+
+    private bool LoadedLayoutIsInAStore() =>
+        _loadedLayoutName is { Length: > 0 } name
+        && ((_profileLayouts?.Exists(name) ?? false) || _globalLayouts.Exists(name));
 
     private void LayoutCmdSetDefault(string name)
     {

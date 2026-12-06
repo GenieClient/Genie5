@@ -13,6 +13,28 @@ namespace Genie.App.Docking;
 
 public class GenieDockFactory : Factory
 {
+    /// <summary>
+    /// Every dockable gets an empty capability-overrides object, and every dock
+    /// an empty capability policy (public #394). Dock's templates bind through
+    /// both (<c>DockCapabilityOverrides.CanDrag</c>,
+    /// <c>Owner.DockCapabilityPolicy.CanClose</c> …) for each tab, title bar,
+    /// document host and windowed-mode child. Left null, as Dock's model
+    /// classes leave them, every one of those bindings logged "Value is null"
+    /// for every window, at startup and whenever a window opened; on Linux that
+    /// went to the system journal. An empty object carries no override and no
+    /// restriction (each of its properties is null, which Dock reads as "not
+    /// set"), so behaviour is unchanged; the bindings just have something to
+    /// read. Dock calls this for every dockable it initialises, including the
+    /// ones created later in the session.
+    /// </summary>
+    public override void InitDockable(IDockable dockable, IDockable? owner)
+    {
+        dockable.DockCapabilityOverrides ??= new DockCapabilityOverrides();
+        if (dockable is IDock dock)
+            dock.DockCapabilityPolicy ??= new DockCapabilityPolicy();
+        base.InitDockable(dockable, owner);
+    }
+
     private readonly MainWindowViewModel _vm;
 
     /// <summary>
@@ -197,6 +219,7 @@ public class GenieDockFactory : Factory
     {
         _vm = vm;
         WireLastKnownPositionTracking();
+        WireFloatTitles();
     }
 
     /// <summary>
@@ -268,6 +291,7 @@ public class GenieDockFactory : Factory
                 // the chrome's X names no tool id, so the window has to tell us
                 // which ones it holds while it still knows (public #359).
                 w.BeforeClose = () => CaptureFloatBoundsForHost(w);
+                w.TitleSource = () => FloatTitleFor(w);
                 return w;
             }
         };
@@ -559,6 +583,7 @@ public class GenieDockFactory : Factory
                     TransparencyLevelHint = new[] { WindowTransparencyLevel.None },
                 };
                 w.BeforeClose = () => CaptureFloatBoundsForHost(w);
+                w.TitleSource = () => FloatTitleFor(w);
                 return w;
             }
         };
@@ -2172,6 +2197,58 @@ public class GenieDockFactory : Factory
         _lastFloatBounds[id] = new FloatBounds(x, y, width, height);
         _floatedLast.Add(id);
         FloatMemoryChanged?.Invoke();
+    }
+
+    /// <summary>The title of a floating window: the windows it holds, and whose
+    /// they are ("Mapper — Name-account"). With nobody to name, "Mapper — Genie 5".</summary>
+    internal static string FloatTitle(IReadOnlyList<string> holds, string who)
+        => $"{string.Join(", ", holds)} — {(who.Length > 0 ? who : "Genie 5")}";
+
+    private string? FloatTitleFor(GenieHostWindow host)
+    {
+        if (_root?.Windows is not { } windows) return null;
+        foreach (var w in windows)
+        {
+            if (!ReferenceEquals(w.Host, host) || w.Layout is not { } layout) continue;
+            var names = new List<string>();
+            CollectLeafTitles(layout, names);
+            return names.Count == 0 ? null : FloatTitle(names, _vm.DefaultConnectionIdentity());
+        }
+        return null;
+    }
+
+    private static void CollectLeafTitles(IDockable node, List<string> names)
+    {
+        if (node is IDock dock)
+        {
+            if (dock.VisibleDockables is { } kids)
+                foreach (var k in kids) CollectLeafTitles(k, names);
+            return;
+        }
+        if (node is not ProportionalDockSplitter && node.Title is { Length: > 0 } title && !names.Contains(title))
+            names.Add(title);
+    }
+
+    private void RefreshFloatTitles()
+    {
+        if (_root?.Windows is not { } windows) return;
+        foreach (var w in windows)
+            if (w.Host is GenieHostWindow g) g.RefreshTitle();
+    }
+
+    /// <summary>Keep the floats' titles true: when a window is moved into or out of
+    /// one, and when the main title changes (another character, a connect).</summary>
+    private void WireFloatTitles()
+    {
+        void Soon() => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshFloatTitles);
+        DockableAdded  += (_, _) => Soon();
+        DockableDocked += (_, _) => Soon();
+        DockableMoved  += (_, _) => Soon();
+        DockableClosed += (_, _) => Soon();
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainWindowViewModel.WindowTitle)) RefreshFloatTitles();
+        };
     }
 
     /// <summary>

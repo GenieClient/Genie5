@@ -73,11 +73,15 @@ public sealed record ScriptFileChange(string Name, bool IsNew, bool Ignored);
 /// <param name="Notes">Per-item remarks that are not failures — e.g. a Maps
 ///   zone listed by two sources, where the later copy was skipped. Null or
 ///   empty when there is nothing to say.</param>
+/// <param name="Changed">How many items the pass wrote (Maps: new plus merged
+///   zones), so a caller can tell "failed and wrote nothing" from "partly
+///   failed". Null when the updater doesn't count.</param>
 public sealed record UpdateApplyResult(
     bool                   Succeeded,
     string                 Summary,
     IReadOnlyList<string>  Errors,
-    IReadOnlyList<string>? Notes = null);
+    IReadOnlyList<string>? Notes = null,
+    int?                   Changed = null);
 
 /// <summary>
 /// One unit of work in an apply pass — file N of M, with a short status word.

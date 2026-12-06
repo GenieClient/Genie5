@@ -141,7 +141,8 @@ public static partial class DefaultHighlights
         PresetEngine is { } p ? GetUserBrush(p.GetForeground(presetId)) : null;
 
     /// <summary>The preset's background as a brush, or null when it has none
-    /// (or no session engine is set). Used for the vitals bars' track (#406).</summary>
+    /// (or no session engine is set). Used for the cast and roundtime bars'
+    /// track (#406) and the vitals bars' label text (#461).</summary>
     public static IBrush? PresetBackground(string presetId) =>
         PresetEngine is { } p ? GetUserBrush(p.GetBackground(presetId)) : null;
 

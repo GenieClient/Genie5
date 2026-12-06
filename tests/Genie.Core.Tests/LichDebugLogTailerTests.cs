@@ -33,17 +33,27 @@ public class LichDebugLogTailerTests
     [Fact]
     public void ResolveTempDirectory_ignores_forms_lich_itself_discards()
     {
-        // Verified against lich.rbw: only /^--temp=(.+)/ sets TEMP_DIR. The space
-        // form and --temp-dir= (which Lich's own --help advertises) are dropped, so
-        // Genie must fall back to {dirname(lich.rbw)}/temp — the directory Lich
-        // really uses — rather than tailing a path nothing writes to.
+        // Verified against lich.rbw: /^--(?:temp|temp-dir)=(.+)/ sets TEMP_DIR. The
+        // space forms are dropped, so Genie must fall back to {dirname(lich.rbw)}/temp
+        // — the directory Lich really uses — rather than tailing a path nothing
+        // writes to.
         var requested = Path.Combine(Path.GetTempPath(), "requested-temp");
         var fallback = Path.Combine(Path.GetTempPath(), "lich-home", "temp");
         var lich = Path.Combine(Path.GetTempPath(), "lich-home", "lich.rbw");
 
         Assert.Equal(fallback, LichDebugLogTailer.ResolveTempDirectory(lich, $"--temp {requested}"));
-        Assert.Equal(fallback, LichDebugLogTailer.ResolveTempDirectory(lich, $"--temp-dir={requested}"));
         Assert.Equal(fallback, LichDebugLogTailer.ResolveTempDirectory(lich, $"--temp-dir {requested}"));
+    }
+
+    [Fact]
+    public void ResolveTempDirectory_reads_the_temp_dir_alias()
+    {
+        // Lich 5.20.0+ accepts --temp-dir= as an alias of --temp= (public #456).
+        // Ignoring it here tailed the default folder while Lich wrote to this one.
+        var requested = Path.Combine(Path.GetTempPath(), "requested-temp");
+        var lich = Path.Combine(Path.GetTempPath(), "lich-home", "lich.rbw");
+
+        Assert.Equal(requested, LichDebugLogTailer.ResolveTempDirectory(lich, $"--temp-dir={requested}"));
     }
 
     [Fact]
