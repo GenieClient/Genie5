@@ -24,7 +24,7 @@ public readonly record struct ShuntedLine(
     IReadOnlyList<BoldSpan>?    Bolds,
     IReadOnlyList<PresetSpan>?  Presets);
 
-public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
+public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Controls.ICopyOnSelectSwitch
 {
     // Scrollback cap — how many rendered lines to keep before trimming the
     // oldest. Read live from GenieConfig.ScrollbackLines (already clamped to
@@ -34,6 +34,14 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
     // provider.
     private Func<int>? _maxLinesProvider;
     private int MaxLines => _maxLinesProvider?.Invoke() ?? 2000;
+
+    // Copy-on-select switch for the game window's drag selection
+    // (Controls.LineSelection asks at each mouse release). Read live from
+    // GenieConfig.CopyOnSelect through a provider set in Attach, like MaxLines,
+    // so #config copyonselect applies to the next drag. Off before Attach: the
+    // saved setting is not read yet, and one saved as off must not be ignored.
+    private Func<bool>? _copyOnSelectProvider;
+    public bool CopyOnSelect => _copyOnSelectProvider?.Invoke() ?? false;
 
     // Tracks whether the most recently appended line was a game prompt, so the
     // PromptEvent subscription can dedup consecutive prompts (Genie 4's
@@ -146,6 +154,8 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink
     {
         // Scrollback cap read live from config — see MaxLines.
         _maxLinesProvider = () => core.Config?.ScrollbackLines ?? 2000;
+        // Copy-on-select read live from config — see CopyOnSelect.
+        _copyOnSelectProvider = () => core.Config?.CopyOnSelect ?? true;
 
         // Live Names engine for the "Name List Only" right-click filter.
         Names = core.NameHighlights;

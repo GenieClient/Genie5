@@ -1,5 +1,16 @@
 # Genie 5 — next release
 
+## ✨ New
+- **Dragging over text in the game window copies it, as in Genie 4** — releasing the
+  mouse after a drag over game text copies the selection to the clipboard and shows a
+  brief `copied N chars to clipboard` notice. A plain click copies nothing, and an
+  empty selection leaves the clipboard alone. **This is on by default, so a drag in
+  the game window now replaces what was on the clipboard.** To turn it off, type
+  `#config copyonselect off`; Ctrl+C and the window menu's **Copy** work either way.
+  It applies to the game window only, not to the stream windows, and has no effect
+  while the experimental editor renderer is on (`#config useeditorgamewindow on`)
+  ([#485](https://github.com/GenieClient/Genie5/issues/485)).
+
 ## 🐛 Fixes
 - **Update and Repair Maps say what they did, as in Genie 4** — **Maps ▸ Update
   from Official Repo…** and **Repair Maps** ran without a word: no sign they had
