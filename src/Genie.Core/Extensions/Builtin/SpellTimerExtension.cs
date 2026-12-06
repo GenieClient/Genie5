@@ -45,7 +45,12 @@ public sealed partial class SpellTimerExtension : IGameExtension
             if (_enabled == value) return;
             _enabled = value;
             if (!value) _host?.SetWindow(WindowName, "(Spell Timer disabled)");
-            else        _dirty = true;
+            else
+            {
+                // The game may have named another character while this was off.
+                if (_host is not null) lock (_gate) SyncSeen();
+                _dirty = true;
+            }
         }
     }
 
@@ -95,15 +100,15 @@ public sealed partial class SpellTimerExtension : IGameExtension
     /// before the next try.</summary>
     internal TimeSpan SeenRetry { get; set; } = TimeSpan.FromSeconds(30);
     private readonly HashSet<string> _seen    = new(StringComparer.Ordinal);   // the owner's list
-    private readonly HashSet<string> _unsaved = new(StringComparer.Ordinal);   // of it, not in the file yet
+    private readonly HashSet<string> _unsaved = new(StringComparer.Ordinal);   // of it, not known to be in the file
     private readonly HashSet<string> _rows    = new(StringComparer.Ordinal);   // seen in Active Spells on this connection
     // Variable name → the value this timer gave it. A reset takes a variable back
     // only while it still holds that value.
     private readonly Dictionary<string, string> _published = new(StringComparer.OrdinalIgnoreCase);
     private int _serial = -1;       // the connection _rows is of
     private bool _named;            // the game has named the character on this connection
-    private string? _owner;         // whose spells the table holds
-    private string? _seenFile;      // the owner's list, once it has been read
+    private string? _seenFile;      // whose spells the table holds: that character's list file
+    private bool _loaded;           // the file has been read
     private DateTime _seenRetryAt = DateTime.MinValue;
 
     private static readonly Regex SpellLineRe = SpellLineRegex();
@@ -143,7 +148,10 @@ public sealed partial class SpellTimerExtension : IGameExtension
 
     public void OnGameLine(string line) { }
     public void OnCommandSent(string command) { }
-    public void Shutdown() { }
+    public void Shutdown()
+    {
+        lock (_gate) SaveSeen(lastTry: true);
+    }
 
     /// <summary>Character switch (clear-then-load connect): drop the accumulated
     /// spell table so the next character's Active Spells window and
@@ -189,7 +197,7 @@ public sealed partial class SpellTimerExtension : IGameExtension
 
     private void ForgetOwner()
     {
-        _owner = null; _seenFile = null;
+        _seenFile = null; _loaded = false;
         _seen.Clear(); _unsaved.Clear();
         _seenRetryAt = DateTime.MinValue;
     }
@@ -247,6 +255,7 @@ public sealed partial class SpellTimerExtension : IGameExtension
         var t = input.Trim();
         if (!t.StartsWith("/spelltimer", StringComparison.OrdinalIgnoreCase)) return false;
         EnsureConfig();
+        lock (_gate) SyncSeen();
 
         List<Spell> active, inactive;
         lock (_gate)
@@ -334,8 +343,10 @@ public sealed partial class SpellTimerExtension : IGameExtension
         Publish(spell);
         _dirty = true;
 
+        // On a connection the game has named, the spell is that character's from
+        // here on, also while its list cannot be read.
         _rows.Add(name);
-        if (_named && _seenFile is not null && _seen.Add(name)) _unsaved.Add(name);
+        if (_named && _seen.Add(name)) _unsaved.Add(name);
     }
 
     /// <summary>A <c>clearStream</c> closes the previous refresh: any known spell the
@@ -368,75 +379,108 @@ public sealed partial class SpellTimerExtension : IGameExtension
     // ── spells seen before ──────────────────────────────────────────────────────
 
     /// <summary>Bring the table and the list in step with who the game says is
-    /// connected. Runs with every Active Spells event and prompt, and when the
-    /// game names the character. Caller holds <see cref="_gate"/>.</summary>
+    /// connected. Runs with every Active Spells event and prompt, when the game
+    /// names the character, and when the timer is switched on. Caller holds
+    /// <see cref="_gate"/>.</summary>
     private void SyncSeen()
     {
         var serial = _host.ConnectionSerial;
         if (serial != _serial)
         {
-            // A new connection. Who it is for is not known yet, so nothing is
-            // written from here on; the table stays until the game says.
+            // A new connection. Who it is for is not known yet; the table stays
+            // until the game says. What a connection showed that was never named
+            // is nobody's we know of, and goes.
+            if (_serial != -1 && !_named) DropRows();
             _serial = serial;
             _named = false;
             _rows.Clear();
         }
 
         var who = _host.GameCharacter;
-        if (string.IsNullOrWhiteSpace(who)) return;
+        if (string.IsNullOrWhiteSpace(who)) { SaveSeen(); return; }
         who = new string(who.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
-        if (who.Length == 0) return;
+        var dir = _host.ProfileDir;
+        if (who.Length == 0 || string.IsNullOrWhiteSpace(dir)) return;
+        var file = Path.Combine(dir, SeenFilePrefix + who + ".cfg");
 
         var firstWord = !_named;
         _named = true;
-        if (!string.Equals(who, _owner, StringComparison.Ordinal))
+        if (firstWord) _seenRetryAt = DateTime.MinValue;   // a login tries again at once
+        if (!string.Equals(file, _seenFile, StringComparison.Ordinal))
         {
-            // Another character than the table's. Of what the table holds, only
-            // the spells seen on this connection are this character's; they keep
-            // their values. Nothing of the other one's list moves over.
-            if (_owner is not null) SaveSeen(lastTry: true);
-            DropAllBut(_rows);
+            // Another character than the table's. The spells seen on this
+            // connection before its first name are this character's and keep
+            // their values; after a first name they were that one's. Nothing of
+            // the other list moves over.
+            SaveSeen(lastTry: true);
+            DropAllBut(firstWord ? _rows : null);
+            if (!firstWord) _rows.Clear();
             ForgetOwner();
-            _owner = who;
-        }
-
-        if (_seenFile is null)
-        {
-            if (DateTime.UtcNow < _seenRetryAt) return;
-            var dir = _host.ProfileDir;
-            if (string.IsNullOrWhiteSpace(dir)) return;
-            var file = Path.Combine(dir, SeenFilePrefix + who + ".cfg");
-            if (!TryReadSeen(file, out var names)) { _seenRetryAt = DateTime.UtcNow + SeenRetry; return; }
-            EnsureConfig();
             _seenFile = file;
-            foreach (var name in names) Adopt(name);
-            firstWord = true;
         }
         if (firstWord)
             foreach (var name in _rows)
                 if (_seen.Add(name)) _unsaved.Add(name);
+
+        // Read the list: once for a new owner, and again at each login of the same
+        // one, for what another window has added meanwhile.
+        if ((firstWord || !_loaded) && DateTime.UtcNow >= _seenRetryAt)
+        {
+            if (TryReadSeen(file, out var names))
+            {
+                EnsureConfig();
+                _loaded = true;
+                foreach (var name in names) Adopt(name);
+                _unsaved.ExceptWith(names);
+            }
+            else if (!_loaded) _seenRetryAt = DateTime.UtcNow + SeenRetry;
+        }
         SaveSeen();
+    }
+
+    /// <summary>Take back what the connection that just ended showed: it was never
+    /// named. A spell of the owner's list goes back to down.</summary>
+    private void DropRows()
+    {
+        foreach (var name in _rows)
+        {
+            if (!_spells.TryGetValue(name, out var spell)) continue;
+            if (_loaded && _seen.Contains(name))
+            {
+                spell.Active = false; spell.Duration = 0; spell.Charge = 0; spell.Fading = false;
+                Publish(spell);
+                continue;
+            }
+            var v = _config.VarToken(name);
+            Unpublish($"SpellTimer.{v}.active");
+            Unpublish($"SpellTimer.{v}.duration");
+            Unpublish($"SpellTimer.{v}.charge");
+            _spells.Remove(name);
+            _poppedThisRound.Remove(name);
+        }
+        _dirty = true;
     }
 
     /// <summary>Take a spell of the list into the table, down, with its variables
     /// set. One that is in the table already keeps its values.</summary>
     private void Adopt(string name)
     {
-        if (!_seen.Add(name) || _spells.ContainsKey(name)) return;
+        _seen.Add(name);
+        if (_spells.ContainsKey(name)) return;
         var spell = new Spell { Name = name };
         _spells[name] = spell;
         Publish(spell);
     }
 
-    /// <summary>The spell names in the file. An absent file is an empty list;
-    /// false when something is there and cannot be read.</summary>
+    /// <summary>The spell names in the file. A file that is not there is an empty
+    /// list; false when it is there, or may be, and cannot be read.</summary>
     private static bool TryReadSeen(string path, out List<string> names)
     {
         names = new List<string>();
         try
         {
-            if (!File.Exists(path)) return !Directory.Exists(path);
-            foreach (var line in File.ReadLines(path))
+            using var reader = new StreamReader(path);
+            while (reader.ReadLine() is { } line)
             {
                 var parts = ArgumentParser.ParseArgs(line);
                 if (parts.Count != 2 || !parts[0].Equals("seen", StringComparison.OrdinalIgnoreCase)) continue;
@@ -445,24 +489,28 @@ public sealed partial class SpellTimerExtension : IGameExtension
             }
             return true;
         }
+        catch (FileNotFoundException)      { return true; }
+        catch (DirectoryNotFoundException) { return true; }
         catch { names.Clear(); return false; }
     }
 
     internal static string SeenTempFile(string file) => $"{file}.{Environment.ProcessId}.tmp";
 
     /// <summary>Write the list when there is something new for it: a spell seen
-    /// on the character for the first time, so the file is rarely written. Only
-    /// once the game has named the character on this connection and its list has
-    /// been read. What the file holds by now is kept: another window of this
-    /// character may have added to it since. A list that cannot be read or
-    /// written is left alone for a while (<paramref name="lastTry"/>: tried now,
-    /// the owner is about to be forgotten), and never written over unread.</summary>
+    /// on the character for the first time, so the file is rarely written. What
+    /// the file holds by now is kept: another window of this character may have
+    /// added to it since. A list that cannot be read or written is left alone for
+    /// a while (<paramref name="lastTry"/>: tried now, the owner is about to be
+    /// forgotten), and never written over unread.</summary>
     private void SaveSeen(bool lastTry = false)
     {
-        if (!_named || _seenFile is null || _unsaved.Count == 0) return;
+        if (_seenFile is null || _unsaved.Count == 0) return;
         if (!lastTry && DateTime.UtcNow < _seenRetryAt) return;
         if (!TryReadSeen(_seenFile, out var onDisk)) { _seenRetryAt = DateTime.UtcNow + SeenRetry; return; }
+        _loaded = true;
         foreach (var name in onDisk) Adopt(name);
+        _unsaved.ExceptWith(onDisk);
+        if (_unsaved.Count == 0) return;
 
         var lines = new List<string>
         {

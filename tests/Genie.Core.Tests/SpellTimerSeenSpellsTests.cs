@@ -277,6 +277,61 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Equal("1", host.Globals["SpellTimer.EtherealShield.active"]);
     }
 
+    /// <summary>While this window was not connected, another window had the
+    /// character and saw a new spell. This one learns of it at its next login.</summary>
+    [Fact]
+    public void AtEachLogin_TheListIsReadAgain_ForWhatAnotherWindowAdded()
+    {
+        var a = NewHost(); var extA = Login(a);
+        Refresh(extA, "Khri Silence  (5 roisaen)");
+
+        Refresh(Login(NewHost()), "Ethereal Shield  (20 roisaen)");   // the other window
+
+        a.Reconnect();
+        Name(extA, a, "Tester");
+
+        Assert.Equal("0", a.Globals["SpellTimer.EtherealShield.active"]);
+        Assert.Equal("1", a.Globals["SpellTimer.KhriSilence.active"]);
+    }
+
+    /// <summary>A connection that ended before the game named anyone: what it
+    /// showed is not taken for the character's.</summary>
+    [Fact]
+    public void WhatAConnectionShowedThatWasNeverNamed_IsTakenBack()
+    {
+        var host = NewHost(profile: "Config");
+        var ext = Login(host);
+        Refresh(ext, "Khri Silence  (5 roisaen)");
+        var file = File.ReadAllText(SeenFile(host));
+
+        host.Reconnect();
+        Refresh(ext, "Khri Silence  (9 roisaen)", "Ethereal Shield  (8 roisaen)");   // whose, is not known
+        host.Reconnect();
+        Name(ext, host, "Tester");
+
+        Assert.False(host.Globals.ContainsKey("SpellTimer.EtherealShield.active"));
+        Assert.Equal("0", host.Globals["SpellTimer.KhriSilence.active"]);
+        Assert.Equal(file, File.ReadAllText(SeenFile(host)));
+    }
+
+    /// <summary>Two names on one connection: what was seen under the first is
+    /// the first one's, and does not move to the second.</summary>
+    [Fact]
+    public void ASecondNameOnOneConnection_CarriesNothingOver()
+    {
+        var host = NewHost(profile: "Config");
+        var ext = Login(host, "Thief");
+        Refresh(ext, "Khri Silence  (5 roisaen)");
+
+        host.GameCharacter = "Mage";
+        ext.OnGameEvent(new CharacterNameEvent("Mage"));
+        ext.OnPrompt();
+
+        Assert.False(host.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
+        Assert.False(File.Exists(SeenFile(host, "mage")));
+        Assert.Equal(new[] { "seen {Khri Silence}" }, Seen(SeenFile(host, "thief")));
+    }
+
     // ── a character switch in one window ────────────────────────────────────────
 
     [Fact]
@@ -398,6 +453,31 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Equal(new[] { "seen {Khri Hasten}", "seen {Khri Silence}" }, Seen(SeenFile(host)));
     }
 
+    /// <summary>A spell seen while the list could not be read stays the
+    /// character's across a reconnect, and across a character switch.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASpellSeenWhileTheListCouldNotBeRead_IsNotLostAtAReconnectOrASwitch(bool aSwitch)
+    {
+        var host = NewHost();
+        File.WriteAllLines(SeenFile(host), new[] { "seen {Khri Silence}" });
+
+        SpellTimerExtension ext;
+        using (new FileStream(SeenFile(host), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            ext = Start(host, retry: TimeSpan.FromHours(1));
+            Name(ext, host, "Tester");
+            ext.OnGameEvent(new ClearStreamEvent("percWindow"));
+            ext.OnGameEvent(new TextEvent("percWindow", "Khri Hasten  (3 roisaen)"));
+        }
+
+        if (aSwitch) ext.OnReset();
+        else { host.Reconnect(); Name(ext, host, "Tester"); }
+
+        Assert.Equal(new[] { "seen {Khri Hasten}", "seen {Khri Silence}" }, Seen(SeenFile(host)));
+    }
+
     [Fact]
     public void AFolderInTheListsPlace_IsAListThatCannotBeRead()
     {
@@ -480,6 +560,22 @@ public class SpellTimerSeenSpellsTests : IDisposable
         ext.OnReset();
 
         Assert.Equal(new[] { "seen {Khri Hasten}", "seen {Khri Silence}" }, Seen(SeenFile(host)));
+    }
+
+    [Fact]
+    public void WhatCouldNotBeWritten_IsTriedOnceMoreWhenTheProgramCloses()
+    {
+        var host = NewHost();
+        var ext = Start(host, retry: TimeSpan.FromHours(1));
+        Name(ext, host, "Tester");
+        var temp = SpellTimerExtension.SeenTempFile(SeenFile(host));
+        Directory.CreateDirectory(temp);
+        Refresh(ext, "Khri Silence  (5 roisaen)");
+        Directory.Delete(temp);
+
+        ext.Shutdown();
+
+        Assert.Equal(new[] { "seen {Khri Silence}" }, Seen(SeenFile(host)));
     }
 
     /// <summary>A spell that could not be written for one character is not
@@ -649,6 +745,28 @@ public class SpellTimerSeenSpellsTests : IDisposable
 
         Assert.Equal("0", engine.Globals["SpellTimer.KhriSilence.active"]);
         Assert.Equal(new[] { "seen {Khri Hasten}", "seen {Khri Silence}" }, Seen(EngineSeenFile("tester")));
+    }
+
+    /// <summary>Switched on after the game named another character: the table
+    /// is in step at once, before the next event.</summary>
+    [Fact]
+    public void ATimerSwitchedOn_IsInStepAtOnce()
+    {
+        var echoed = new List<string>();
+        var engine = NewEngine(echoed, "echo done\n");
+        engine.OnGameEvent(new AppEvent("Thief", "DR", ""));
+        Refresh(engine, "Khri Silence  (5 roisaen)");
+        var timer = engine.Extensions.Extensions.Single(e => e.Name == "SpellTimer");
+
+        timer.Enabled = false;
+        engine.OnConnecting();
+        engine.OnGameEvent(new CharacterNameEvent("Mage"));
+        timer.Enabled = true;
+
+        Assert.False(engine.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
+        echoed.Clear();
+        engine.Extensions.DispatchSlashCommand("/spelltimer");
+        Assert.DoesNotContain(echoed, l => l.Contains("Khri Silence"));
     }
 
     /// <summary>The engine forgets at each connect who the game named.</summary>
