@@ -716,9 +716,11 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         LoadFromMenu(vm, "Hunting", LayoutScope.Global);
 
         SaveDefault(vm);
+        vm.Display.ShowStatusBar = false;                      // rearranged since the first save
         SaveDefault(vm);
 
         Assert.Equal("Hunting 2", profile.DefaultLayoutName);
+        Assert.False(OwnLayouts(vm, profile).Load("Hunting 2")!.ShowStatusBar);
         Assert.Null(OwnLayouts(vm, profile).Load("Hunting 3"));
     }
 
@@ -795,11 +797,10 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void A_profiles_default_found_in_the_shared_set_is_copied_to_the_profile_under_its_name()
+    public void A_shared_layout_is_copied_to_a_profile_that_has_none_of_its_name()
     {
-        // The profile's default names a shared layout and the profile has none
-        // of that name: connect applies the shared one, and the save makes the
-        // profile's own, as it did.
+        // No namesake in the profile: the save makes the profile's own under
+        // the shared layout's name, as it did, and leaves the shared one alone.
         var vm = NewVm();
         vm.HandleLayoutCommand("save global Hunting");
         var shared = File.ReadAllText(Path.Combine(DataDir, "Layouts", "Hunting.json"));
@@ -811,6 +812,69 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         Assert.Equal("Hunting", profile.DefaultLayoutName);
         Assert.NotNull(OwnLayouts(vm, profile).Load("Hunting"));
         Assert.Equal(shared, File.ReadAllText(Path.Combine(DataDir, "Layouts", "Hunting.json")));
+    }
+
+    // ── the layout on screen has left its store ──────────────────────────────
+    // Deleted or renamed while it was on screen, it is no stored layout any
+    // more. That is not "none loaded": what is on screen did not come from the
+    // current default, so the save must not go over that one either.
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_layout_deleted_while_on_screen_does_not_go_over_the_profiles_default(bool sharedNamesake)
+    {
+        var vm = NewVm();
+        ConnectionProfile profile;
+        if (sharedNamesake)
+            TwoLayoutsNamedHunting(vm, out profile);
+        else
+        {
+            profile = Connect(vm);
+            vm.Display.ShowStatusBar = false;
+            vm.HandleLayoutCommand("save profile Hunting");
+        }
+        vm.Display.ShowStatusBar = true;
+        vm.HandleLayoutCommand("save profile Town");
+        vm.HandleLayoutCommand("default Town");
+        Assert.Equal("Town", profile.DefaultLayoutName);
+        var townFile = Path.Combine(vm.GetProfileConfigDir(profile), "Layouts", "Town.json");
+        var town = File.ReadAllText(townFile);
+        LoadFromMenu(vm, "Hunting", LayoutScope.Profile);      // on screen, status bar off
+        vm.HandleLayoutCommand("delete Hunting");              // the profile's own
+
+        SaveDefault(vm);
+
+        Assert.Equal(town, File.ReadAllText(townFile));
+        Assert.Equal("Default", profile.DefaultLayoutName);
+        Assert.False(OwnLayouts(vm, profile).Load("Default")!.ShowStatusBar);     // what was on screen
+        Assert.Null(OwnLayouts(vm, profile).Load("Hunting"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shared_layout_deleted_or_renamed_while_on_screen_does_not_go_over_the_profiles_default(bool rename)
+    {
+        var vm = NewVm();
+        var ownFile = TwoLayoutsNamedHunting(vm, out var profile);
+        vm.HandleLayoutCommand("default Hunting");             // the profile's own is its default
+        Assert.Equal("Hunting", profile.DefaultLayoutName);
+        var own = File.ReadAllText(ownFile);
+        LoadFromMenu(vm, "Hunting", LayoutScope.Global);       // on screen, status bar on
+        ManageLayouts(vm, manage =>
+        {
+            manage.Selected = manage.Entries.First(e => e.Name == "Hunting" && e.Scope == LayoutScope.Global);
+            if (rename) manage.Rename("Camp");
+            else manage.DeleteCommand.Execute().Subscribe();
+        });
+        Assert.Null(GlobalLayouts().Load("Hunting"));
+
+        SaveDefault(vm);
+
+        Assert.Equal(own, File.ReadAllText(ownFile));
+        Assert.Equal("Default", profile.DefaultLayoutName);
+        Assert.True(OwnLayouts(vm, profile).Load("Default")!.ShowStatusBar);      // the shared arrangement
     }
 
     // ── the typed command and the menu ───────────────────────────────────────

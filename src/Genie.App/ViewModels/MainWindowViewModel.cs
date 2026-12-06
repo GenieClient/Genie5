@@ -7603,8 +7603,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     /// <summary>The layout on screen keeps its name; with none loaded, the
     /// current default is saved over; with neither, a new one is made. A
-    /// shipped layout's name is passed over, so the save never hides a
-    /// built-in behind a different arrangement. The new one is "Default", or
+    /// layout deleted or renamed while it was on screen is not "none loaded":
+    /// what is on screen came from it and not from the current default, so a
+    /// new one is made and the default's file is left alone. A shipped
+    /// layout's name is passed over, so the save never hides a built-in
+    /// behind a different arrangement. The new one is "Default", or
     /// "Default 2" and so on when <paramref name="store"/> already holds a
     /// layout of that name: that one was not asked for and is left alone. The
     /// same goes for a layout that is not <paramref name="store"/>'s own, one
@@ -7616,7 +7619,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         if (LoadedLayoutName() is { } loaded && Usable(loaded))
             return store.Folder == _loadedLayoutFolder ? loaded : FreeLayoutName(loaded, store);
-        if (Usable(currentDefault)) return currentDefault!;
+        if (!_loadedLayoutLostItsStore && Usable(currentDefault)) return currentDefault!;
         return FreeLayoutName(DefaultLayoutSaveName, store);
     }
 
@@ -7634,10 +7637,15 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// hold a "Hunting".</summary>
     private string? _loadedLayoutFolder;
 
+    /// <summary>True from the moment the loaded layout is found gone from its
+    /// store until another layout is loaded or saved, or the layout is reset.</summary>
+    private bool _loadedLayoutLostItsStore;
+
     private void RememberLoadedLayout(string? name, Settings.LayoutStore? store)
     {
         _loadedLayoutName   = name;
         _loadedLayoutFolder = store?.Folder;
+        _loadedLayoutLostItsStore = false;
     }
 
     /// <summary>The loaded layout's name, unless the store it was in no longer
@@ -7649,7 +7657,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         if (_loadedLayoutName is { Length: > 0 } name && _loadedLayoutFolder is not null
             && !(LoadedLayoutStore()?.Exists(name) ?? false))
+        {
             RememberLoadedLayout(null, null);
+            _loadedLayoutLostItsStore = true;
+        }
         return _loadedLayoutName;
     }
 
