@@ -1,17 +1,159 @@
-# Genie 5 — next release
+# Genie 5 — v5.1.0-beta.1
+
+The first test build of 5.1.0. It is a pre-release: installs on the **beta** channel
+are offered it (**Help ▸ Check for Updates**, **Channel** set to **beta**); installs
+on the stable channel are not. 5.1.0 is due on Saturday 19 December, and more test
+builds will follow as the rest of its changes land.
+
+What is in it: plugins load when Genie starts, as in Genie 4. A vitals preset can
+colour a bar's label. Rules you switched off stay off after `#save all`, and a typed
+line fires a trigger once. Scripts written for Genie 4 that log out and back in, keep
+steps in variables like `%direction(1)`, or set the same `action` up again each pass
+now behave as they did there. The mapper stops guessing between rooms that look the
+same, finds your map again on `#mapper reset`, and turns Record off when a map loads.
+Dragging over game text copies it, the Layout menu gains Save Default Layout, and the
+title names the character when the window is not connected.
+
+Some things behave differently, most of them to match Genie 4. Each is marked
+**Behaviour change** below.
 
 ## ✨ New
-- **Dragging over text in the game window copies it, as in Genie 4** — releasing the
-  mouse after a drag over game text copies the selection to the clipboard and shows a
+- **Plugins load when Genie starts, as in Genie 4** — plugins loaded with the first
+  connect or the first typed command, so a Genie started and left alone had none:
+  **Plugins ▸ Reload Plugins** answered "connect first", and a plugin with a window
+  or a timer of its own did nothing until a line was typed. Now, when the Plugins
+  folder holds a plugin, they load at start. The one exception: if a saved profile
+  has a **Data folder** of its own, the start is as before and one line says why,
+  because the data folder is fixed once plugins are loaded. For the same reason, a
+  profile given its own Data folder after the start needs a restart to use it.
+  Thanks @syntaki ([#487](https://github.com/GenieClient/Genie5/issues/487)).
+- ⚠ **Behaviour change: a vitals preset's background colours the bar's label; the
+  track has its own preset** — on `health`, `mana`, `stamina`, `spirit` and
+  `concentration` the foreground is still the bar's fill. The background used to
+  colour the track and border, which do not show on a full bar; it now colours the
+  label text, on the status strip and in the Vitals panel. Each track has a preset
+  of its own: `health.track`, `mana.track`, `stamina.track`, `spirit.track`,
+  `concentration.track`. Backgrounds you had saved were tracks, so they move to the
+  `.track` presets once at startup and no bar changes colour. A Genie 4 import does
+  the same ([#461](https://github.com/GenieClient/Genie5/issues/461)).
+- ⚠ **Behaviour change: dragging over text in the game window copies it, as in
+  Genie 4** — releasing the mouse after a drag over game text copies the selection to the clipboard and shows a
   brief `copied N chars to clipboard` notice. A plain click copies nothing, and an
   empty selection leaves the clipboard alone. **This is on by default, so a drag in
   the game window now replaces what was on the clipboard.** To turn it off, type
   `#config copyonselect off`; Ctrl+C and the window menu's **Copy** work either way.
   It applies to the game window only, not to the stream windows, and has no effect
-  while the experimental editor renderer is on (`#config useeditorgamewindow on`)
-  ([#485](https://github.com/GenieClient/Genie5/issues/485)).
+  while the experimental editor renderer is on (`#config useeditorgamewindow on`).
+  Nothing is copied on a drag until the first command or connect of a session. Thanks
+  @syntaki ([#485](https://github.com/GenieClient/Genie5/issues/485)).
+- **Save Layout As opens with the loaded layout's name and asks before replacing** —
+  the name box starts with the name of the layout on screen, with the scope it was
+  loaded from. Saving under a name that already exists, a shipped layout's name
+  included, asks first; **No** goes back to the dialog with the name as it was. The
+  typed `#layout save` does not ask. Thanks @syntaki
+  ([#477](https://github.com/GenieClient/Genie5/issues/477)).
+- **Layout ▸ Save Default Layout, as in Genie 4** — one click, or
+  `#layout savedefault`, saves what is on screen as the layout the connected profile
+  starts with. The layout keeps the name it was loaded under; with none loaded the
+  current default is saved over, and with neither it is saved as `Default`. A shipped
+  layout's name is never used. In a window with no saved profile it sets the global
+  default, and the menu item asks before it does. Thanks @syntaki
+  ([#479](https://github.com/GenieClient/Genie5/issues/479)).
+- **The title names the character when the window is not connected** — after a drop
+  or a disconnect the title read "Disconnected" and did not say whose window it was.
+  "Disconnected", "Connection failed" and "Reconnecting…" now end with the character
+  and account: the last connection made in the window, or the only saved profile
+  when nothing has been connected yet. A floating window is titled after the windows
+  it holds and the same character, for example `Mapper — Name-account`, and follows
+  a connect or disconnect. Thanks @syntaki
+  ([#483](https://github.com/GenieClient/Genie5/issues/483)).
 
 ## 🐛 Fixes
+- **A script goes on after the connection ends** — a script that sent `quit` stopped
+  at its next game command for good, and so did every script still running when a
+  connection was lost and any script started offline. A script's commands are no
+  longer held when there is no connection. Thanks @syntaki
+  ([#453](https://github.com/GenieClient/Genie5/issues/453)).
+- **Scripts are given Genie 4's "Connection closed." line** — when a connection ends,
+  scripts and triggers get `[HH:mm] Connection closed.`, or
+  `[HH:mm] Connection lost. (reason)` for a broken link, as Genie 4 printed. Scripts
+  that `matchre` on it after `quit`, to wait and connect again, work. The game window
+  keeps its own "disconnected" line. Thanks @syntaki
+  ([#454](https://github.com/GenieClient/Genie5/issues/454)).
+- ⚠ **Behaviour change: a script holds one action per trigger, as in Genie 4** — a
+  script that runs the same `action … when …` lines each time it passes its set-up
+  code added a new copy every time, and every copy ran its command on a match. Setting
+  up a trigger that is already there now replaces that action. If a script puts two
+  different commands on the same trigger, only the last one runs, as in Genie 4.
+  `action remove eval <expression>` now removes the evaluated action; it never
+  matched before. Thanks @syntaki
+  ([#473](https://github.com/GenieClient/Genie5/issues/473)).
+- **A variable with brackets in its name is read back, as in Genie 4** — after
+  `var direction(1) south`, `%direction(1)` was left in the line as written and sent
+  to the game. It now reads the stored value; square brackets work the same
+  (`%sq[1]`). A list read still comes first: with `list` defined, `%list(1)` is the
+  element. One difference for `$global` lists, as in Genie 4: an index past the end
+  of the list now reads a variable stored under that name, if there is one. Thanks
+  @syntaki ([#503](https://github.com/GenieClient/Genie5/issues/503)).
+- **`$SpellTimer.<Spell>.duration` and `.active` read 0 for a spell not yet seen** —
+  the Spell Timer set these the first time a spell showed in Active Spells. Before
+  that the name was undefined, so `if ($SpellTimer.SwirlingWinds.duration = 0)` was
+  never true and "is it down? then cast it" did nothing until the spell had been up
+  once ([#448](https://github.com/GenieClient/Genie5/issues/448)).
+- **The game window shows lines in the order they happened** — while a script ran,
+  the window could show several of its commands together and the game's replies
+  after them. The commands were sent in the right order; the window lost it. Thanks
+  @syntaki ([#452](https://github.com/GenieClient/Genie5/issues/452)).
+- **The mapper stops guessing between rooms that look the same** — a map room can
+  store several descriptions (day and night, seasons), and only the first was
+  compared, so a room showing another one could be matched to the wrong room on a
+  road of same-named rooms. Every stored description is compared now. When several
+  rooms fit equally, the mapper says the position is ambiguous in its status line
+  and does not pick one; Record does not add a duplicate room
+  ([#407](https://github.com/GenieClient/Genie5/issues/407)).
+- **`#mapper reset` finds your map when another one is showing** — with a map picked
+  by hand that your character is not in, the reset stayed on it, `$roomid` stayed 0
+  and `#goto` could not start. It now goes looking for the right map, as in Genie 4.
+  Thanks @Azothy ([#459](https://github.com/GenieClient/Genie5/issues/459)).
+- ⚠ **Behaviour change: loading a map turns Record off, as in Genie 4** — Record
+  turned on by hand carried into the next map, where its rooms could be recorded as
+  new ones. Any map load now ends Record: walking into another zone, picking a map
+  from the list, `#mapper load`, and a `#mapper reset` that reloads. Genie says so
+  in the game window. Saving does not end it. When `#mapper reset` will not reload
+  because of unsaved changes, it names the map, counts the changes and gives both
+  ways out. Thanks @dylb0t
+  ([#401](https://github.com/GenieClient/Genie5/issues/401)).
+- **An Empath's own wound and scar on the same part both show** — a fresh wound on a
+  scarred part never reached the Injuries panel, and the Healing window's own-body
+  figures filled only after `perceive health self`. Both now read the `health`
+  summary as well: a part shows its wound and its scar, and the Healing figures fill
+  from `health`, marked approximate. A new session starts with no reading carried
+  over ([#458](https://github.com/GenieClient/Genie5/issues/458)).
+- **The rested-EXP gauge reads a time under an hour** — the game gives rested EXP as
+  "59 minutes" in the last hour. That read as zero, so the gauge showed 0:00 in red
+  and "Bank is empty" ([#496](https://github.com/GenieClient/Genie5/issues/496)).
+- **Lich's `-dir` path flags are accepted** — `#config lichargs` refused
+  `--temp-dir=`, `--script-dir=` and `--data-dir=`, which Lich 5.20 made real. The
+  debug-log view follows `--temp-dir=` too. The Lich wiki pages are brought up to
+  date ([#456](https://github.com/GenieClient/Genie5/issues/456)).
+- **Loading a layout no longer grows memory** — each `#layout load`, float or re-dock
+  kept the layout it replaced, with all the text its windows showed: about 45 MB a
+  time with two full windows. Thanks @syntaki
+  ([#469](https://github.com/GenieClient/Genie5/issues/469)).
+- **A flashing unread tab no longer keeps the window redrawing** — the title of a tab
+  with unread text faded in and out, which redrew the whole window on every frame
+  for as long as it stayed unread: about 30% of a processor core on a remote desktop
+  or in a virtual machine. It now blinks in two steps, bright and dim, twice a
+  second. Thanks @syntaki
+  ([#471](https://github.com/GenieClient/Genie5/issues/471)).
+- **A rule no longer misses its first match on a busy machine** — the first time a
+  trigger, highlight, gag, substitute or script action was tried, a slow moment
+  could run it past its time limit and the match was dropped without a word. The
+  first match gets one more try.
+- **No error lines for every docked window** — each tab and title bar logged a
+  "Value is null" binding error at startup and whenever a window opened; on Linux
+  they went to the system journal
+  ([#394](https://github.com/GenieClient/Genie5/issues/394)).
 - **Update and Repair Maps say what they did, as in Genie 4** — **Maps ▸ Update
   from Official Repo…** and **Repair Maps** ran without a word: no sign they had
   started, and no result. Now the game window gets a `[mapper]` line when one
