@@ -20,8 +20,12 @@ namespace Genie.Core.Mapper;
 public static class Genie4MapImporter
 {
     public static MapZone Import(string xmlPath)
-        => ImportFromContent(File.ReadAllText(xmlPath),
-                             Path.GetFileNameWithoutExtension(xmlPath));
+    {
+        var file = Path.GetFileNameWithoutExtension(xmlPath);
+        var zone = ImportFromContent(File.ReadAllText(xmlPath), file);
+        zone.SourceFile = file;
+        return zone;
+    }
 
     /// <summary>
     /// Parse a Genie4-format zone XML from a string (e.g. one fetched
