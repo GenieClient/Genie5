@@ -484,6 +484,8 @@ Every rule editor has a **Scope** field ("This character" / "All characters" —
 
 Shared rules get per-character safeguards: deleting a shared rule while connected asks whether to **disable it just for this character** (a reversible local opt-out) or remove it for everyone, and the Toggle button on a shared rule quietly writes the same local opt-out. Going the other way, **deleting a this-character rule that was overriding a shared one brings the shared one back straight away**, with no reconnect needed. The status line says so. On the Presets and Layout tabs, **Reset** on a this-character override does the same: it goes back to the shared setting when there is one, and to the built-in default otherwise.
 
+When you connect a different character in the same window, their name highlights and preset colours load over the shared settings. A built-in preset with no saved colour uses its stock colour.
+
 A variable or class that a script or command changes while you play (for example `#var`, `#class combat off`) becomes this character's value when it's next saved, so one character's session never rewrites the shared set. See [Application Folders](Application-Folders) for the full layout.
 
 **Hand-editing is supported — even live.** External edits to the eight rule `.json` files (all of the above except `macros.json`) — in either layer — apply to the running client **without a reconnect**: Genie watches them, reloads the engines, and prints a `[config] … reloaded` line in the game window. (A file with a syntax error is left alone — nothing is cleared until it parses.) Other config files — display settings, themes, layouts, macro keybindings — still load at startup/connect.

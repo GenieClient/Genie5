@@ -2398,17 +2398,6 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         }
     }
 
-    /// <summary>
-    /// Clear every per-character rule set from the persistent engines (classes,
-    /// user variables, aliases, triggers, highlights, substitutes, gags, macros)
-    /// so the NEXT character's saved rules load into a clean slate instead of
-    /// inheriting the previous character's. The host calls this on a character
-    /// change before re-loading rule files (clear-then-load); a same-character
-    /// reconnect skips it so runtime-added rules and a running script's state
-    /// survive (issue #88 / #46 Phase 3). NameHighlights and Presets are
-    /// session/global (not per-character loaded), so they are left intact; only
-    /// USER-scope variables are dropped (system/reserved globals persist).
-    /// </summary>
     /// <summary>Persist the dialog layout mappings to the connected profile.
     /// Returns false rather than throwing — a settings write must not take the
     /// session down.</summary>
@@ -2433,6 +2422,9 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     public string? LookupVariable(string name)
         => Scripts.Globals.TryGetValue(name, out var g) ? g : Variables.Store.Get(name);
 
+    /// <summary>Prepare the persistent rule engines for a different character's
+    /// shared and profile files. Presets start from the stock palette and
+    /// system variables survive. A same-character reconnect skips this reset.</summary>
     public void ResetRuleEngines()
     {
         Classes.Clear();
@@ -2440,6 +2432,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         Aliases.Clear();
         Triggers.Clear();
         Highlights.Clear();
+        NameHighlights.Clear();
+        Presets.ResetToDefaults();
         Substitutes.Clear();
         Gags.Clear();
         Shunts.Clear();
