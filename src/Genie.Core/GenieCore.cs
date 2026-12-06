@@ -103,6 +103,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// (public #433). Game-loop only.</summary>
     private bool _feedingServerRead;
     private IDisposable?       _settingsInfoSub;
+    private IDisposable?       _flagsProbeSub;
     private IDisposable?       _gameHostSub;
     private IDisposable?       _connectedVarSub;
     private IDisposable?       _gameEventSub;
@@ -1232,6 +1233,12 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 .OfType<SettingsInfoEvent>()
                 .Take(1)
                 .Subscribe(_ => OnConnectReady());
+            // On a login of our own the game answers nothing that is sent before
+            // its login text is out, so the flags probe waits for the first prompt.
+            _flagsProbeSub = events
+                .OfType<PromptEvent>()
+                .Take(1)
+                .Subscribe(_ => { var __ = SendFlagsProbeAsync(); });
         }
 
         // ── $gamehost / $gameport ──────────────────────────────────────────────
@@ -1838,18 +1845,29 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                         "n=XMLData.name.to_s; respond \"GENIE5-IDENT #{n}\" unless n.empty?")
                     .ConfigureAwait(false);
 
-            // Flag-state probe (issue #29): silently read the DR `flags` verb and
-            // warn if any stream-affecting flag is in a state the parser wasn't
-            // verified against. Arm the parser's suppression window FIRST so the
-            // response never displays, then send. Skipped in Wizard/plain-text
-            // mode and when #config flagscheck is off.
-            if (Config.FlagsCheck && _flagsProbeEligible && _parser is not null)
-            {
-                _parser.BeginFlagsCaptureWindow();
-                await _connection.SendCommandAsync("flags").ConfigureAwait(false);
-            }
+            // Lich logged in before we attached, so the game answers at once.
+            // A login of our own sends the probe at the first prompt instead.
+            if (lichAttach)
+                await SendFlagsProbeAsync().ConfigureAwait(false);
         }
         catch { /* connection dropped during the seed — nothing to do */ }
+    }
+
+    /// <summary>Flag-state probe (issue #29): silently read the DR `flags` verb and
+    /// warn if any stream-affecting flag is in a state the parser wasn't verified
+    /// against. Arms the parser's suppression window first so the response never
+    /// displays, then sends. Skipped in Wizard/plain-text mode and when
+    /// <c>#config flagscheck</c> is off.</summary>
+    private async Task SendFlagsProbeAsync()
+    {
+        try
+        {
+            if (!Config.FlagsCheck || !_flagsProbeEligible) return;
+            if (_parser is not { } parser || _connection is not { } connection) return;
+            parser.BeginFlagsCaptureWindow();
+            await connection.SendCommandAsync("flags").ConfigureAwait(false);
+        }
+        catch { /* connection dropped — nothing to do */ }
     }
 
     /// <summary>False in Wizard/plain-text mode (no XML stream to verify against);
@@ -2469,6 +2487,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // that matched a line of its last read (public #433).
         RunOnLoop(() => Guard("scripts", () => Scripts.OnServerReadEnd()));
         _settingsInfoSub?.Dispose(); _settingsInfoSub = null;
+        _flagsProbeSub?.Dispose();   _flagsProbeSub   = null;
         _gameHostSub?.Dispose();     _gameHostSub     = null;
         _globalsSync?.Dispose();     _globalsSync     = null;
         _skillHistory?.Dispose();    _skillHistory    = null;
