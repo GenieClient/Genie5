@@ -319,6 +319,9 @@ public sealed class ScriptEngine
         public void SetWindow(string window, string content)
             => _engine.SetWindow?.Invoke(window, content);
         public string ConfigDir                     => _engine.Config?.ConfigDir ?? _engine._scriptsDir;
+        public string ProfileDir                    => _engine.Config?.ConfigProfileDir ?? ConfigDir;
+        public string? GameCharacter                => _engine._gameCharacter;
+        public int ConnectionSerial                 => Volatile.Read(ref _engine._connectionSerial);
         public void Log(string message)             => _engine._echo(message);
         public string? GetUserVar(string name)      => _engine.UserVarLookup?.Invoke(name);
         public string? GetConfig(string key)        => _engine.Config?.GetSetting(key);
@@ -347,7 +350,33 @@ public sealed class ScriptEngine
     /// boundaries, unlike raw XML.</summary>
     public void OnGameEvent(Genie.Core.Events.GameEvent ev)
     {
-        if (ev is not null) Extensions.DispatchGameEvent(ev);
+        if (ev is null) return;
+        switch (ev)
+        {
+            case Genie.Core.Events.AppEvent app when !string.IsNullOrWhiteSpace(app.Character):
+                _gameCharacter = app.Character.Trim();
+                break;
+            case Genie.Core.Events.CharacterNameEvent cn when !string.IsNullOrWhiteSpace(cn.Name):
+                _gameCharacter = cn.Name.Trim();
+                break;
+        }
+        Extensions.DispatchGameEvent(ev);
+    }
+
+    // The character as the game named it on the current connection: <app char>
+    // on a direct login, the ident reply through Lich. Null from each connect
+    // until then. Kept here, not in an extension, so one that was switched off
+    // when the name came still gets it.
+    private volatile string? _gameCharacter;
+    private int _connectionSerial;
+
+    /// <summary>A connection is being made. Who the game said was connected on
+    /// the last one no longer holds: a profile that goes through Lich can reach
+    /// another character the next time.</summary>
+    public void OnConnecting()
+    {
+        _gameCharacter = null;
+        Interlocked.Increment(ref _connectionSerial);
     }
 
     public string ScriptsDir => _scriptsDir;
@@ -3928,10 +3957,6 @@ public sealed class ScriptEngine
     /// a pseudo-variable like <c>%timer</c>. The output is the resolved
     /// value (possibly an empty string if the var was set explicitly empty).
     /// </summary>
-    private static readonly Regex SpellTimerVarRe = new(
-        @"^SpellTimer\.[^.\s]+\.(?:active|duration|charge)$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
     private bool TryResolveVar(string name, char prefix, ScriptInstance inst, out string value)
     {
         value = string.Empty;
@@ -4043,16 +4068,6 @@ public sealed class ScriptEngine
             // final fallback so a user var of the same name can still shadow.
             if (TryClockVar(name, out var clock))
             { value = clock; return true; }
-            // $SpellTimer.<Spell>.active / .duration / .charge for a spell the
-            // Spell Timer has not published yet read as 0 (public #448). The
-            // built-in sets them the first time a spell shows in Active Spells;
-            // Genie 4's plugin kept them in the saved variables, so they were
-            // there, as 0, from the first line of the first script. Without
-            // this `if ($SpellTimer.SwirlingWinds.duration = 0)` compares the
-            // literal name with 0 and "is it down? then cast it" never runs.
-            // Last of all, so a published value or a #var always wins.
-            if (SpellTimerVarRe.IsMatch(name))
-            { value = "0"; return true; }
             return false;
         }
 

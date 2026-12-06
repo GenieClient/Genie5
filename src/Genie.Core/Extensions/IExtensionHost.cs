@@ -16,6 +16,23 @@ public interface IExtensionHost
     /// when one is in effect), so an extension can load its own <c>*.cfg</c>.</summary>
     string ConfigDir { get; }
 
+    /// <summary>The connected character's own config folder
+    /// (<c>Profiles/{Char}-{Acct}/</c>), for what an extension keeps per character.
+    /// It is the shared <see cref="ConfigDir"/> when no character is in effect.
+    /// Default falls back to <see cref="ConfigDir"/>.</summary>
+    string ProfileDir => ConfigDir;
+
+    /// <summary>The character as the game named it on the current connection
+    /// (<c>&lt;app char&gt;</c> on a direct login, the ident reply through Lich), or
+    /// null while it has not. A profile's name is who was asked for; this is who
+    /// answered. Default null.</summary>
+    string? GameCharacter => null;
+
+    /// <summary>A number that changes at every connect, so an extension can tell
+    /// what it saw on this connection from what it saw on the one before.
+    /// Default 0.</summary>
+    int ConnectionSerial => 0;
+
     /// <summary>Write to the diagnostic log (not the game window).</summary>
     void Log(string message);
 
