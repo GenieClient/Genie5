@@ -3,6 +3,7 @@ using Genie.Core.Classes;
 using Genie.Core.Gags;
 using Genie.Core.Highlights;
 using Genie.Core.Macros;
+using Genie.Core.Presets;
 using Genie.Core.Shunts;
 using Genie.Core.Substitutes;
 using Genie.Core.Triggers;
@@ -25,6 +26,32 @@ namespace Genie.Core.Persistence;
 /// </summary>
 public static class LayeredRuleLoad
 {
+    public static void LoadNames(NameHighlightEngine engine, PersistenceService persistence,
+        string globalDir, string? profileDir)
+    {
+        var global = persistence.LoadNames(Path.Combine(globalDir, "names.json"));
+        var character = profileDir is null ? [] : persistence.LoadNames(Path.Combine(profileDir, "names.json"));
+        engine.AddRange(ScopedRuleLoader.Layer(character, global, n => n.Name)
+            .Select(entry => new NameRule(entry.Item.Name, entry.Item.ForegroundColor, entry.Item.BackgroundColor)
+                { Scope = entry.Scope }));
+    }
+
+    public static void LoadPresets(PresetEngine engine, PersistenceService persistence,
+        string globalDir, string? profileDir)
+    {
+        var global = persistence.LoadPresets(Path.Combine(globalDir, "presets.json"));
+        var character = profileDir is null ? [] : persistence.LoadPresets(Path.Combine(profileDir, "presets.json"));
+        foreach (var (preset, scope) in ScopedRuleLoader.Layer(character, global, p => p.Id))
+        {
+            engine.Apply(new PresetRule
+            {
+                Id = preset.Id, ForegroundColor = preset.ForegroundColor,
+                BackgroundColor = preset.BackgroundColor, HighlightLine = preset.HighlightLine,
+                Scope = scope,
+            });
+        }
+    }
+
     /// <summary>One directory's effective rule engines (json + cfg-over-json).</summary>
     public sealed record EffectiveScope(
         HighlightEngine     Highlights,

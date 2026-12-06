@@ -756,8 +756,23 @@ public class ConfigurationViewModel : ReactiveObject
         return _draftHighlights;
     }
 
-    private NameHighlightEngine GetDraftNames()   => _draftNames   ??= new NameHighlightEngine();
-    private PresetEngine        GetDraftPresets() => _draftPresets ??= new PresetEngine();
+    private NameHighlightEngine GetDraftNames()
+    {
+        if (_draftNames is not null) return _draftNames;
+        _draftNames = new NameHighlightEngine();
+        LayeredRuleLoad.LoadNames(_draftNames, _persistence, _configRoot,
+            SingleLayer ? null : _profileDirResolver(SelectedProfile));
+        return _draftNames;
+    }
+
+    private PresetEngine GetDraftPresets()
+    {
+        if (_draftPresets is not null) return _draftPresets;
+        _draftPresets = new PresetEngine();
+        LayeredRuleLoad.LoadPresets(_draftPresets, _persistence, _configRoot,
+            SingleLayer ? null : _profileDirResolver(SelectedProfile));
+        return _draftPresets;
+    }
 
     private TriggerEngineFinal GetDraftTriggers()
     {

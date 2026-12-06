@@ -33,6 +33,13 @@ public sealed class NameHighlightEngine
         RebuildIndex();
     }
 
+    internal void AddRange(IEnumerable<NameRule> names)
+    {
+        foreach (var rule in names)
+            _rules[rule.Name] = rule;
+        RebuildIndex();
+    }
+
     public bool Remove(string name) { var r = _rules.TryRemove(name, out _); if (r) RebuildIndex(); return r; }
     public void Clear() { _rules.Clear(); _regex = null; }
     public NameRule? Get(string name) => _rules.TryGetValue(name, out var r) ? r : null;

@@ -141,7 +141,12 @@ public sealed class PersistenceService
     public List<NamePersistenceModel> LoadNames(string path)
     {
         if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<NamePersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
+        try
+        {
+            var entries = JsonSerializer.Deserialize<List<NamePersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read);
+            entries?.RemoveAll(entry => string.IsNullOrWhiteSpace(entry?.Name));
+            return entries ?? new();
+        }
         catch { return new(); }
     }
 
@@ -243,7 +248,12 @@ public sealed class PersistenceService
     public List<PresetPersistenceModel> LoadPresets(string path)
     {
         if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<PresetPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
+        try
+        {
+            var entries = JsonSerializer.Deserialize<List<PresetPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read);
+            entries?.RemoveAll(entry => string.IsNullOrWhiteSpace(entry?.Id));
+            return entries ?? new();
+        }
         catch { return new(); }
     }
 
