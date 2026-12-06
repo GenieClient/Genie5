@@ -31,7 +31,9 @@ public partial class SaveLayoutDialog : Window
 
         if (prompt.ProfileAvailable)
         {
-            dlg.ProfileRadio.IsChecked = true;   // default to the profile when connected
+            // default to the profile when connected, unless the caller asks for Global
+            if (prompt.DefaultScope == LayoutScope.Global) dlg.GlobalRadio.IsChecked = true;
+            else                                           dlg.ProfileRadio.IsChecked = true;
         }
         else
         {

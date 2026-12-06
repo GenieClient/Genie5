@@ -391,6 +391,20 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 }
             }));
 
+            d(ViewModel!.ConfirmLayoutOverwrite.RegisterHandler(async ctx =>
+            {
+                try
+                {
+                    var dlg = new ConfirmDialog(ctx.Input.Title, ctx.Input.Text);
+                    ctx.SetOutput(await dlg.ShowDialog<bool>(this));
+                }
+                catch (Exception ex)
+                {
+                    Genie.App.Diagnostics.ErrorLog.Log("ConfirmDialog.Show", ex);
+                    ctx.SetOutput(false);
+                }
+            }));
+
             // #20: "Save Current As…" theme name prompt. Existing custom
             // theme names show as a click-to-overwrite list, mirroring the
             // layout save dialog's affordance.

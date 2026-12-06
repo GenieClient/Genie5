@@ -105,6 +105,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// </summary>
     private Settings.LayoutStore? _profileLayouts;
 
+    /// <summary>Name of the layout on screen: the last one loaded or saved.
+    /// Null before any, and after a reset. Save Layout As suggests it.</summary>
+    private string? _loadedLayoutName;
+
 
     /// <summary>Current set of saved layouts, refreshed for the Layout
     /// menu each time it opens. ObservableCollection so the menu's
@@ -427,6 +431,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     // so the dock + display flags both come back to factory defaults.
 
     public Interaction<LayoutSavePrompt, LayoutSaveResult?> ShowLayoutSavePrompt   { get; } = new();
+    /// <summary>Asked before a layout that exists is written over. Output =
+    /// true to replace it.</summary>
+    public Interaction<LayoutOverwriteQuestion, bool>     ConfirmLayoutOverwrite   { get; } = new();
     public ReactiveCommand<Unit, Unit>                    ToggleStatusBarCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    ToggleIconBarCommand     { get; }
     /// <summary>Layout → Type-Ahead Counter. Shows/hides the pip counter beside the command input.</summary>
@@ -1688,22 +1695,44 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // name = user cancelled the prompt.
         SaveLayoutAsCommand = ReactiveCommand.CreateFromTask(async () =>
         {
+            // Genie 4's Save Layout As opened with the loaded layout's name.
             var prompt = new LayoutSavePrompt(
-                DefaultName:      $"Layout {DateTime.Now:yyyy-MM-dd}",
+                DefaultName:      string.IsNullOrWhiteSpace(_loadedLayoutName)
+                                      ? $"Layout {DateTime.Now:yyyy-MM-dd}"
+                                      : _loadedLayoutName,
                 ProfileAvailable: _profileLayouts is not null,
                 ProfileNames:     _profileLayouts?.List() ?? Array.Empty<string>(),
                 GlobalNames:      _globalLayouts.List());
 
-            var result = await ShowLayoutSavePrompt.Handle(prompt);
-            if (result is null || string.IsNullOrWhiteSpace(result.Name)) return;
+            Settings.LayoutStore store;
+            string name;
+            while (true)
+            {
+                var result = await ShowLayoutSavePrompt.Handle(prompt);
+                if (result is null || string.IsNullOrWhiteSpace(result.Name)) return;
 
-            var store = result.Scope == LayoutScope.Profile && _profileLayouts is not null
-                ? _profileLayouts
-                : _globalLayouts;
+                var toProfile = result.Scope == LayoutScope.Profile && _profileLayouts is not null;
+                store = toProfile ? _profileLayouts! : _globalLayouts;
+                name  = result.Name.Trim();
+
+                // The name is pre-filled and OK is the default button, so ask
+                // before a layout is replaced. No goes back to the dialog with
+                // the name and scope as they were.
+                if (!store.Exists(name)) break;
+                var question = new LayoutOverwriteQuestion("Save Layout As",
+                    $"The {(toProfile ? "profile" : "global")} layout '{name}' already exists. Replace it?");
+                if (await ConfirmLayoutOverwrite.Handle(question)) break;
+                prompt = prompt with
+                {
+                    DefaultName  = name,
+                    DefaultScope = toProfile ? LayoutScope.Profile : LayoutScope.Global,
+                };
+            }
 
             var layout  = CaptureCurrentLayout();
-            layout.Name = result.Name.Trim();
+            layout.Name = name;
             store.Save(layout);
+            _loadedLayoutName = layout.Name;
             RefreshSavedLayoutList();
             GameText.AddSystemLine(
                 $"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
@@ -1831,6 +1860,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ShowEchoText         = true,
                 ShowScriptText       = true,
             });
+            _loadedLayoutName = null;   // the built-in arrangement is not a saved layout
             GameText.AddSystemLine("[layout] reset to default");
             FloatMapperAfterLayout();
         });
@@ -6805,6 +6835,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
             RefreshVisibilityBools();
         }
+
+        _loadedLayoutName = layout.Name;
     }
 
     /// <summary>
@@ -7234,7 +7266,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _                               => !current,
     };
 
-    private void HandleLayoutCommand(string args)
+    internal void HandleLayoutCommand(string args)
     {
         var trimmed = (args ?? string.Empty).Trim();
         var split   = trimmed.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
@@ -7334,6 +7366,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         var layout  = CaptureCurrentLayout();
         layout.Name = name.Trim();
         store.Save(layout);
+        _loadedLayoutName = layout.Name;
         RefreshSavedLayoutList();
         GameText.AddSystemLine($"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
     }
