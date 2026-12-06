@@ -240,15 +240,24 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
         if (string.Equals(newName, Selected.Name, StringComparison.Ordinal)) return;
 
         var store  = StoreFor(Selected.Scope);
-        var layout = store?.Load(Selected.Name);
-        if (store is null || layout is null) { Status = $"Could not read '{Selected.Name}'."; return; }
+        if (store?.Load(Selected.Name) is null) { Status = $"Could not read '{Selected.Name}'."; return; }
 
         var wasDefault = Selected.IsDefault;
         var oldName    = Selected.Name;
 
-        layout.Name = newName;
-        store.Save(layout);
-        store.Delete(oldName);
+        try
+        {
+            if (!store.TryRename(oldName, newName, out newName))
+            {
+                Status = $"A layout named '{newName}' already exists.";
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = $"Could not rename '{oldName}': {ex.Message}";
+            return;
+        }
 
         if (wasDefault)
         {

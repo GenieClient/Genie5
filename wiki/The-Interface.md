@@ -298,6 +298,8 @@ Rearrange the panels however you like, then keep the arrangement — the **Layou
 
 ***Manage Layouts…** — copy, rename, delete, and pick the default.*
 
+Rename needs an unused filename in the selected layout’s store. If the name is taken, the dialog keeps both layouts and their default selection.
+
 ![The Layout menu with the Roundtime submenu open — Command Bar or Hands Strip, the three indicator styles, and Keep Visible](images/menu-layout-roundtime.png)
 
 ***Layout → Roundtime** — where the indicator sits and how it is drawn.*
