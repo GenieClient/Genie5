@@ -42,8 +42,26 @@ public sealed class GenieHostWindow : HostWindow
     /// way back).</summary>
     private bool _titleBarHidden;
 
+    /// <summary>What the title should read. Dock shows a float under a copy of the
+    /// main window's title, taken when the float opens and never brought up to
+    /// date, so a float could say "Disconnected" beside a connected main window.
+    /// Asked on open, and again whenever the title is set from elsewhere.</summary>
+    public Func<string?>? TitleSource { get; set; }
+    private string? _ownTitle;
+
+    public void RefreshTitle()
+    {
+        if (TitleSource?.Invoke() is not { Length: > 0 } wanted) return;
+        _ownTitle = wanted;
+        if (Title != wanted) Title = wanted;
+    }
+
     public GenieHostWindow()
     {
+        Opened += (_, _) => RefreshTitle();
+        this.GetObservable(TitleProperty)
+            .Subscribe(new AnonymousObserver<string?>(t => { if (_ownTitle is not null && t != _ownTitle) Title = _ownTitle; }));
+
         // #170: floated panels are secondary tool windows of the one Genie
         // instance — they must not each claim a taskbar button (a layout with
         // several floats filled the taskbar with identical Genie entries).

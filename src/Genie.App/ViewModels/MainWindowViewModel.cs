@@ -575,6 +575,44 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// and <see cref="IsRecording"/>.</summary>
     [Reactive] public string WindowTitle      { get; private set; } = "Genie 5";
 
+    /// <summary>The connection status as the title shows it. Only "Connected" names
+    /// the character, so a window that dropped, was refused at login or is
+    /// reconnecting did not say whose it was. Genie 4's title kept the name
+    /// ("DR: Name [Not connected]"); here the statuses of the window's own
+    /// connection get it. Every other status is shown as it is: after a start-up
+    /// error the name would read as the profile that failed.</summary>
+    internal static string StatusForTitle(string status, string who)
+        => who.Length != 0 && IsNotConnectedStatus(status) ? $"{status} — {who}" : status;
+
+    private const string DisconnectedStatus = "Disconnected";
+    private const string FailedStatus       = "Connection failed";
+    private const string ReconnectingStatus = "Reconnecting";
+
+    private static bool IsNotConnectedStatus(string status)
+        => status == DisconnectedStatus || status == FailedStatus
+           || status.StartsWith(ReconnectingStatus + " ", StringComparison.Ordinal);
+
+    /// <summary>Who the Connect dialog would open on: the last connection made in
+    /// this window, else the only saved profile (the dialog's "Initial population").
+    /// Empty when it would open blank.</summary>
+    internal string DefaultConnectionIdentity()
+    {
+        if (LastConnectionConfig is { } last)
+            return Genie.Core.Profiles.CharacterIdentity.Format(last.CharacterName, last.AccountName);
+        return Profiles.Profiles.Count == 1 ? Profiles.Profiles[0].DisplayName() : "";
+    }
+
+    private void UpdateWindowTitle()
+    {
+        var guild = (Display.ShowGuildInTitle && !string.IsNullOrWhiteSpace(CharacterGuild))
+            ? $" — {CharacterGuild}" : "";
+        var sec   = string.IsNullOrEmpty(ConnectionSecurity) ? "" : $"  {ConnectionSecurity}";
+        var rec   = IsRecording ? "  🔴 REC" : "";
+        var cap   = IsCapturing ? "  🔴 CAP" : "";
+        var status = StatusForTitle(ConnectionStatus, DefaultConnectionIdentity());
+        WindowTitle = $"Genie 5 {Genie.Core.GenieCore.HostVersionString} — {status}{sec}{guild}{rec}{cap}";
+    }
+
     /// <summary>Character guild for the title bar, parsed from the <c>info</c>
     /// verb (empty until the player runs <c>info</c>). Appended to the title
     /// as " — {Guild}" only when non-empty.</summary>
@@ -2377,15 +2415,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         this.WhenAnyValue(x => x.ConnectionStatus, x => x.CharacterGuild,
                           x => x.IsRecording, x => x.Display.ShowGuildInTitle,
                           x => x.IsCapturing, x => x.ConnectionSecurity)
-            .Subscribe(_ =>
-            {
-                var guild = (Display.ShowGuildInTitle && !string.IsNullOrWhiteSpace(CharacterGuild))
-                    ? $" — {CharacterGuild}" : "";
-                var sec   = string.IsNullOrEmpty(ConnectionSecurity) ? "" : $"  {ConnectionSecurity}";
-                var rec   = IsRecording ? "  🔴 REC" : "";
-                var cap   = IsCapturing ? "  🔴 CAP" : "";
-                WindowTitle = $"Genie 5 {Genie.Core.GenieCore.HostVersionString} — {ConnectionStatus}{sec}{guild}{rec}{cap}";
-            });
+            .Subscribe(_ => UpdateWindowTitle());
 
         // Compound visibility: ShowRtInCommandBar is true only when the
         // character is in RT AND the user chose the command-bar position.
@@ -2552,6 +2582,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (!Profiles.Save(_profilesPath))
             ErrorLog.Log("ProfileStore.Save",
                 new IOException($"could not write {_profilesPath} — profile changes were not saved."));
+        UpdateWindowTitle();   // the only saved profile is named in the title
     }
 
     /// <summary>
@@ -5768,8 +5799,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ConnectionStatus = e.Kind switch
                 {
                     ConnectionEventKind.Connected    => $"Connected — {Genie.Core.Profiles.CharacterIdentity.Format(LastConnectionConfig?.CharacterName ?? "", LastConnectionConfig?.AccountName ?? "")}",
-                    ConnectionEventKind.Error        => "Connection failed",
-                    ConnectionEventKind.Reconnecting => $"Reconnecting (attempt {e.Attempt})…",
+                    ConnectionEventKind.Error        => FailedStatus,
+                    ConnectionEventKind.Reconnecting => $"{ReconnectingStatus} (attempt {e.Attempt})…",
                     _                                 => e.Kind.ToString(),
                 };
 
