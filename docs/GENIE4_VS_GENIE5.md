@@ -147,7 +147,7 @@ The hands-strip, roundtime, bar-position and Reset Layout items that V2 listed h
 | Manage Layouts... | n/a | 🆕 | 🆕 | Rename / delete saved layouts |
 | Built-in layouts | ✅ Basic Layout | 🆕 Strongbox, Shadowveil, Heirloom (the Genie 4 workspace), Windowed Genie 4 Retro, Windowed Genie 5 Starter | 🆕 | Under Load Layout (#425) |
 | Load Default Layout | ✅ | ✅ Reset to Default Layout / Reset Layout | ✅ | Equivalent functionality |
-| Save Default Layout / Save Sized Default | ✅ | ⚠️ via Save Layout As | ⚠️ | Named layouts cover it; the specific G4 "default / sized-default" verbs aren't 1:1 |
+| Save Default Layout / Save Sized Default | ✅ | ✅ Layout ▸ Save Default Layout (`#layout savedefault`); no sized default | ⚠️ | Saves what is on screen as the connected profile's startup layout; in a window with no saved profile it sets the global default, and the menu item asks first. The G4 "sized default" verb has no counterpart |
 | Windowed Mode (MDI) | ✅ (G4's only mode) | ✅ Layout ▸ Windowed Mode (MDI) | ✅ | Free-floating child windows as in Genie 4; docked mode stays the default. Imported Genie 4 `.layout` files arrive as windowed layouts (#319) |
 | Icon Bar | ✅ submenu | ✅ Icon Bar toggle + Icon Bar Position (Top / Bottom) | ✅ | Text-chip strip: posture chip (dead > standing > kneeling > sitting > prone) + STUNNED / BLEEDING / POISONED / DISEASED / HIDDEN / INVISIBLE / WEBBED / JOINED, fed by IndicatorEvent, dimmed while disconnected. Poison/disease chips are new over G4's six slots (#349) |
 | Script Bar | ✅ Dock Top / Dock Bottom | ✅ Script Bar toggle + Script Bar Position (Top / Bottom) | ✅ | Auto-hides when empty. G4 defaults to Top; Genie 5 keeps Bottom as the default and offers Top (#357) |

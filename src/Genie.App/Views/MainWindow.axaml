@@ -129,6 +129,9 @@
         <MenuItem Header="_Save Layout As..."
                   Command="{Binding SaveLayoutAsCommand}"
                   ToolTip.Tip="Save the current arrangement of panels + hands strip + RT badge etc as a named preset. Each preset lives at {AppData}/Genie5/Layouts/{Name}.json so you can copy / share between machines."/>
+        <MenuItem Header="Save _Default Layout"
+                  Command="{Binding SaveDefaultLayoutCommand}"
+                  ToolTip.Tip="Save the current arrangement as the layout this character starts with, in one step. It keeps the name of the layout on screen, or is saved as 'Default'. With no saved profile connected it becomes the default for every character that has none of its own."/>
         <MenuItem Header="_Load Layout"
                   Classes="layouts-host"
                   ItemsSource="{Binding SavedLayouts}"

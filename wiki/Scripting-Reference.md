@@ -174,7 +174,7 @@ The rest of Genie's `#` commands. Like everything above, each works typed at the
 | `#comment window text` | Annotate a panel's title bar, Genie 4 style — `#comment Room $zoneid. $roomid` titles the Room panel "Room (69. 120)". No text clears it. |
 | `#beep` / `#bell` | Sound the system alert (silent while `#config muted on`). |
 | `#browser url` | Open `url` in your default browser; `https://` is added when no scheme is given. |
-| `#layout [list]` / `load name` / `save [global\|profile] name` / `default name` / `delete name` / `reset` | Manage saved window layouts from the command bar; `save` goes to the connected profile unless you say `global`. See [The Interface → Layouts](The-Interface#layouts). |
+| `#layout [list]` / `load name` / `save [global\|profile] name` / `savedefault` / `default name` / `delete name` / `reset` | Manage saved window layouts from the command bar; `save` goes to the connected profile unless you say `global`, and `savedefault` saves what is on screen as that profile's startup layout (the global default in a window with no saved profile). See [The Interface → Layouts](The-Interface#layouts). |
 | `#dialogs [list]` / `report id` / `forget id` | List the server dialog windows seen this session, draft a report for an unsupported one, or forget the placement answer you gave one so Genie asks again. |
 | `#audit on\|off\|xmlhunting` | Start or stop the **Live Audit** log (raw game XML, parsed events, room/zone changes) for troubleshooting; it prints the log's path. `xmlhunting` also flags XML Genie doesn't yet use. |
 | `#lichsettings` / `#ls` | Print the Lich launch settings — see [Lich 5 Integration](Lich-5-Integration). |
