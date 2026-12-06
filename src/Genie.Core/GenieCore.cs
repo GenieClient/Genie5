@@ -1233,8 +1233,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 .OfType<SettingsInfoEvent>()
                 .Take(1)
                 .Subscribe(_ => OnConnectReady());
-            // On a login of our own the game answers nothing that is sent before
-            // its login text is out, so the flags probe waits for the first prompt.
+            // On a login of our own a `flags` sent before the game's login text is
+            // out gets no answer (#526), so the probe waits for the first prompt.
             _flagsProbeSub = events
                 .OfType<PromptEvent>()
                 .Take(1)

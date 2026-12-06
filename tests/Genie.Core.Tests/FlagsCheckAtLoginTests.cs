@@ -41,19 +41,21 @@ public class FlagsCheckAtLoginTests
         "For other setting options, see AVOID, SET, and TOGGLE.\n" +
         "<prompt time=\"2\">&gt;</prompt>\n";
 
-    private enum Game { Login, LoginThatNeverComes, LoggedInByLich }
+    private enum Game { Login, LoginWithALatePrompt, LoginThatNeverComes, LoggedInByLich }
 
     /// <summary>A stand-in for the game. On a login of the client's own it does what
     /// DragonRealms does: it drops the client's first line and whatever follows
     /// within a moment, then sends its login text and a prompt, and from there
-    /// answers <c>flags</c> with the report. Logged in by Lich, it answers from
-    /// the start.</summary>
+    /// answers <c>flags</c> with the report. With a late prompt, the login text
+    /// comes half a second before the prompt and what the client sends in
+    /// between is kept apart. Logged in by Lich, it answers from the start.</summary>
     private sealed class FakeGame : IAsyncDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource _cts = new();
         private readonly object _gate = new();
         private readonly List<string> _dropped = new();
+        private readonly List<string> _beforePrompt = new();
         private readonly List<string> _answered = new();
         private readonly Task _serving;
 
@@ -65,6 +67,7 @@ public class FlagsCheckAtLoginTests
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
         public List<string> Dropped  { get { lock (_gate) return new List<string>(_dropped); } }
+        public List<string> BeforePrompt { get { lock (_gate) return new List<string>(_beforePrompt); } }
         public List<string> Answered { get { lock (_gate) return new List<string>(_answered); } }
 
         private async Task ServeAsync(Game kind, CancellationToken ct)
@@ -95,10 +98,20 @@ public class FlagsCheckAtLoginTests
                     await Say("<settingsInfo/>\n");
                     Drop(await lines.Reader.ReadAsync(ct));
                     using var moment = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    if (kind == Game.Login) moment.CancelAfter(300);
+                    if (kind != Game.LoginThatNeverComes) moment.CancelAfter(300);
                     try { while (true) Drop(await lines.Reader.ReadAsync(moment.Token)); }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
-                    await Say("Welcome to the game.\n<prompt time=\"1\">&gt;</prompt>\n");
+                    if (kind == Game.LoginWithALatePrompt)
+                    {
+                        await Say("Welcome to the game.\n");
+                        using var hold = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        hold.CancelAfter(500);
+                        try { while (true) Early(await lines.Reader.ReadAsync(hold.Token)); }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                        await Say("<prompt time=\"1\">&gt;</prompt>\n");
+                    }
+                    else
+                        await Say("Welcome to the game.\n<prompt time=\"1\">&gt;</prompt>\n");
                 }
 
                 while (true)
@@ -115,6 +128,7 @@ public class FlagsCheckAtLoginTests
         }
 
         private void Drop(string line) { lock (_gate) _dropped.Add(line); }
+        private void Early(string line) { lock (_gate) _beforePrompt.Add(line); }
 
         public async ValueTask DisposeAsync()
         {
@@ -126,7 +140,7 @@ public class FlagsCheckAtLoginTests
     }
 
     private sealed record Seen(List<string> Echoed, List<string> Text, List<string> Sent,
-                               List<string> Dropped, List<string> Answered);
+                               List<string> Dropped, List<string> BeforePrompt, List<string> Answered);
 
     private static async Task WaitFor(Func<bool> done, int ms = 15000)
     {
@@ -159,7 +173,7 @@ public class FlagsCheckAtLoginTests
             {
                 lock (gate)
                     return new Seen(new List<string>(echoed), new List<string>(text), new List<string>(sent),
-                                    game.Dropped, game.Answered);
+                                    game.Dropped, game.BeforePrompt, game.Answered);
             }
 
             await core.ConnectAsync(new ConnectionConfig
@@ -200,6 +214,16 @@ public class FlagsCheckAtLoginTests
     }
 
     [Fact]
+    public async Task The_probe_waits_for_the_prompt_not_for_the_login_text()
+    {
+        var seen = await ConnectAsync(Game.LoginWithALatePrompt, Warned);
+
+        Assert.Empty(seen.BeforePrompt);
+        Assert.Equal(new[] { "flags" }, seen.Answered);
+        Assert.Single(seen.Echoed, l => l.Contains("flags check"));
+    }
+
+    [Fact]
     public async Task Nothing_is_sent_for_the_check_while_the_login_text_is_not_out()
     {
         var seen = await ConnectAsync(Game.LoginThatNeverComes, s => s.Dropped.Count > 0);
@@ -213,6 +237,7 @@ public class FlagsCheckAtLoginTests
     {
         var seen = await ConnectAsync(Game.Login, Warned);
 
+        Assert.Equal(new[] { "flags" }, seen.Answered);        // a report did come
         Assert.Contains("Welcome to the game.", seen.Text);
         Assert.DoesNotContain(seen.Text, l => l.Contains("RoomBrief") || l.Contains("For other setting options"));
     }
