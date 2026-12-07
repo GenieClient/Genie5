@@ -189,4 +189,46 @@ public sealed class LayeredRuleLoadTests : IDisposable
         var rule = Assert.Single(target.Rules);
         Assert.Equal(RuleScope.Global, rule.Scope);
     }
+
+    [Fact]
+    public void Names_ALaterLoadDropsASharedNameGoneFromTheFile_AndKeepsATypedOne()
+    {
+        var shared = Path.Combine(_globalDir, "names.json");
+        _p.SaveNames(shared, new[] { new NameRule("Gone", "Red"), new NameRule("Kept", "Blue") });
+        var names = new NameHighlightEngine();
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, null);            // at program start
+        names.Add("Typed", "Green");                                       // #names add, not saved
+        _p.SaveNames(shared, new[] { new NameRule("Kept", "Blue") });      // removed for all characters
+
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, _profileDir);     // the first connect
+
+        Assert.Null(names.Get("Gone"));
+        Assert.Null(names.Match("Gone again."));
+        Assert.Equal(RuleScope.Global, names.Get("Kept")!.Scope);
+        Assert.Equal("Green", names.Get("Typed")!.ForegroundColor);
+        Assert.NotNull(names.Match("Typed waves."));
+    }
+
+    [Fact]
+    public void Names_ASharedFileThatCannotBeReadLeavesTheHeldSharedNames_AMissingOneDoesNot()
+    {
+        var shared = Path.Combine(_globalDir, "names.json");
+        _p.SaveNames(shared, new[] { new NameRule("Xander", "Red"), new NameRule("Yara", "Blue") });
+        _p.SaveNames(Path.Combine(_profileDir, "names.json"), new[] { new NameRule("Zed", "Purple") });
+        var names = new NameHighlightEngine();
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, null);            // at program start
+        File.WriteAllText(shared, "[{\"Name\": \"Xander\", ");             // half written by another window
+
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, _profileDir);
+
+        Assert.Equal(RuleScope.Global, names.Get("Xander")?.Scope);
+        Assert.Equal(RuleScope.Global, names.Get("Yara")?.Scope);
+        Assert.Equal(RuleScope.Character, names.Get("Zed")?.Scope);
+
+        File.Delete(shared);
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, _profileDir);
+        Assert.Null(names.Get("Xander"));
+        Assert.Null(names.Get("Yara"));
+        Assert.Equal(RuleScope.Character, names.Get("Zed")?.Scope);
+    }
 }

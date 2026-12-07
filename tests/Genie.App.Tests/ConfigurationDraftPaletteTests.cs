@@ -17,9 +17,21 @@ public sealed class ConfigurationDraftPaletteTests : IDisposable
     private readonly PersistenceService _disk = new();
     private readonly ProfileStore _profiles = new();
 
+    private int _unreachable;   // resolver calls that fail, as for a profile folder that cannot be reached
+
     private ConfigurationViewModel Open(ConnectionProfile? connected = null) =>
         new(null, _root, _profiles, connected, new WindowSettingsStore(),
-            profileDirResolver: p => p is null ? _root : Path.Combine(_root, p.Name));
+            profileDirResolver: ProfileDir);
+
+    private string ProfileDir(ConnectionProfile? p)
+    {
+        if (_unreachable > 0)
+        {
+            _unreachable--;
+            throw new IOException("profile folder unreachable");
+        }
+        return p is null ? _root : Path.Combine(_root, p.Name);
+    }
 
     [Fact]
     public void ReopeningConfigurationKeepsEarlierEditsToBothLists()
@@ -94,6 +106,32 @@ public sealed class ConfigurationDraftPaletteTests : IDisposable
         draft.OnPresetsChanged();
         Assert.Equal("Gold", Assert.Single(_disk.LoadNames(Path.Combine(_root, "names.json"))).ForegroundColor);
         Assert.Equal("Red", _disk.LoadPresets(Path.Combine(_root, "presets.json")).Single(p => p.Id == "speech").ForegroundColor);
+    }
+
+    [Fact]
+    public void AFailedDraftLoadIsTriedAgainSoTheNextSaveKeepsTheFiles()
+    {
+        var profile = _profiles.Add("Two", "host", 1, "acct", "", characterName: "Two");
+        var dir = Directory.CreateDirectory(Path.Combine(_root, profile.Name)).FullName;
+        _disk.SaveNames(Path.Combine(dir, "names.json"), [new NameRule("Ada", "White")]);
+        _disk.SavePresets(Path.Combine(dir, "presets.json"), [new PresetRule { Id = "speech", ForegroundColor = "Green" }]);
+        var draft = Open();
+
+        _unreachable = 1;
+        Assert.Throws<IOException>(() => draft.NameHighlightEngine);
+        _unreachable = 1;
+        Assert.Throws<IOException>(() => draft.PresetEngine);
+
+        draft.NameHighlightEngine!.Add("Bob", "Purple");
+        draft.OnNamesChanged();
+        draft.PresetEngine!.Apply(new PresetRule { Id = "whispers", ForegroundColor = "Blue" });
+        draft.OnPresetsChanged();
+
+        Assert.Equal(new[] { "Ada", "Bob" }, _disk.LoadNames(Path.Combine(dir, "names.json"))
+            .Select(n => n.Name).OrderBy(n => n));
+        var presets = _disk.LoadPresets(Path.Combine(dir, "presets.json")).ToDictionary(p => p.Id);
+        Assert.Equal("Green", presets["speech"].ForegroundColor);
+        Assert.Equal("Blue", presets["whispers"].ForegroundColor);
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);

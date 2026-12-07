@@ -26,14 +26,17 @@ namespace Genie.Core.Persistence;
 /// </summary>
 public static class LayeredRuleLoad
 {
+    /// <summary>The profile's names over the shared ones. They take the place of
+    /// the shared names the engine holds already, as from the load at start. A
+    /// shared file that exists and can't be read leaves the held shared names.</summary>
     public static void LoadNames(NameHighlightEngine engine, PersistenceService persistence,
         string globalDir, string? profileDir)
     {
-        var global = persistence.LoadNames(Path.Combine(globalDir, "names.json"));
+        var sharedRead = persistence.TryLoadNames(Path.Combine(globalDir, "names.json"), out var global, out _);
         var character = profileDir is null ? [] : persistence.LoadNames(Path.Combine(profileDir, "names.json"));
-        engine.AddRange(ScopedRuleLoader.Layer(character, global, n => n.Name)
+        engine.ReplaceShared(ScopedRuleLoader.Layer(character, global, n => n.Name)
             .Select(entry => new NameRule(entry.Item.Name, entry.Item.ForegroundColor, entry.Item.BackgroundColor)
-                { Scope = entry.Scope }));
+                { Scope = entry.Scope }), sharedRead);
     }
 
     public static void LoadPresets(PresetEngine engine, PersistenceService persistence,

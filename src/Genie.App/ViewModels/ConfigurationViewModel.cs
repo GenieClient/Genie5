@@ -756,22 +756,24 @@ public class ConfigurationViewModel : ReactiveObject
         return _draftHighlights;
     }
 
+    // Kept only once loaded: an empty draft left by a failed load would be
+    // saved over the files.
     private NameHighlightEngine GetDraftNames()
     {
         if (_draftNames is not null) return _draftNames;
-        _draftNames = new NameHighlightEngine();
-        LayeredRuleLoad.LoadNames(_draftNames, _persistence, _configRoot,
+        var names = new NameHighlightEngine();
+        LayeredRuleLoad.LoadNames(names, _persistence, _configRoot,
             SingleLayer ? null : _profileDirResolver(SelectedProfile));
-        return _draftNames;
+        return _draftNames = names;
     }
 
     private PresetEngine GetDraftPresets()
     {
         if (_draftPresets is not null) return _draftPresets;
-        _draftPresets = new PresetEngine();
-        LayeredRuleLoad.LoadPresets(_draftPresets, _persistence, _configRoot,
+        var presets = new PresetEngine();
+        LayeredRuleLoad.LoadPresets(presets, _persistence, _configRoot,
             SingleLayer ? null : _profileDirResolver(SelectedProfile));
-        return _draftPresets;
+        return _draftPresets = presets;
     }
 
     private TriggerEngineFinal GetDraftTriggers()

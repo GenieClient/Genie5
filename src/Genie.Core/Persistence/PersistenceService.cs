@@ -139,15 +139,26 @@ public sealed class PersistenceService
     }
 
     public List<NamePersistenceModel> LoadNames(string path)
+        => TryLoadNames(path, out var models, out _) ? models : new();
+
+    /// <summary>As <see cref="TryLoadPresets"/> does for presets: true with an empty
+    /// list for a missing file, false for one that can't be read or parsed.</summary>
+    public bool TryLoadNames(string path, out List<NamePersistenceModel> models, out string? error)
     {
-        if (!File.Exists(path)) return new();
+        models = new();
+        error  = null;
+        if (!File.Exists(path)) return true;
         try
         {
-            var entries = JsonSerializer.Deserialize<List<NamePersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read);
-            entries?.RemoveAll(entry => string.IsNullOrWhiteSpace(entry?.Name));
-            return entries ?? new();
+            models = JsonSerializer.Deserialize<List<NamePersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new();
+            models.RemoveAll(entry => string.IsNullOrWhiteSpace(entry?.Name));
+            return true;
         }
-        catch { return new(); }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
     }
 
     public void SaveSubstitutes(string path, IEnumerable<SubstituteRule> rules)
