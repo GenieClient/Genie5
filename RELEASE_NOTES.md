@@ -1,3 +1,29 @@
+# Genie 5 — next release
+
+## ✨ New
+- **Load Layout ▸ Browse for Layout…, as in Genie 4** — Load Layout listed the saved
+  layouts and could not reach a file anywhere else. The list now ends with **Browse
+  for Layout…**, which loads a layout file from any folder, a Genie 4 `.layout` file
+  included. The file is applied, not added to the list; **Save Layout As…** keeps
+  it. A file that is not a layout, or that names no window Genie has, is refused and
+  nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
+
+## 🐛 Fixes
+- **Two Genie windows no longer undo each other's saved profiles** — each window used
+  to write its whole profile list at every save. A profile added in one window, saved
+  password included, was dropped by the next save in another, and a startup layout set
+  in one was undone by the other. A save now reads the file again and adds only what
+  that window changed, and the Connect, Manage Layouts and Configuration windows show
+  profiles made in another window. A profile deleted in one window goes from the
+  others too. A window that is connected on it keeps it in its own list until the
+  connection ends, and does not write it back.
+  Deletions are noted in a small file beside the list,
+  `Config/profiles.json.deleted`. **Close every Genie window when you update**: a
+  window still running an older version saves the old way. It can undo changes made in
+  the others until it is closed, and a profile deleted in the older window is written
+  back by a newer one, because nothing records that it was deleted
+  ([#443](https://github.com/GenieClient/Genie5/issues/443)).
+
 # Genie 5 — v5.1.0-beta.1
 
 The first test build of 5.1.0. It is a pre-release: installs on the **beta** channel
@@ -67,12 +93,6 @@ Some things behave differently, most of them to match Genie 4. Each is marked
   it holds and the same character, for example `Mapper — Name-account`, and follows
   a connect or disconnect. Thanks @syntaki
   ([#483](https://github.com/GenieClient/Genie5/issues/483)).
-- **Load Layout ▸ Browse for Layout…, as in Genie 4** — Load Layout listed the saved
-  layouts and could not reach a file anywhere else. The list now ends with **Browse
-  for Layout…**, which loads a layout file from any folder, a Genie 4 `.layout` file
-  included. The file is applied, not added to the list; **Save Layout As…** keeps
-  it. A file that is not a layout, or that names no window Genie has, is refused and
-  nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
 
 ## 🐛 Fixes
 - **A script goes on after the connection ends** — a script that sent `quit` stopped
@@ -189,20 +209,6 @@ Some things behave differently, most of them to match Genie 4. Each is marked
   once, on the text sent to the game; a typed `#` command does not reach them, and an
   alias fires them on what it expands to. Script actions already ran once and are
   unchanged. Thanks @syntaki for spotting it.
-- **Two Genie windows no longer undo each other's saved profiles** — each window used
-  to write its whole profile list at every save. A profile added in one window, saved
-  password included, was dropped by the next save in another, and a startup layout set
-  in one was undone by the other. A save now reads the file again and adds only what
-  that window changed, and the Connect, Manage Layouts and Configuration windows show
-  profiles made in another window. A profile deleted in one window goes from the
-  others too. A window that is connected on it keeps it in its own list until the
-  connection ends, and does not write it back.
-  Deletions are noted in a small file beside the list,
-  `Config/profiles.json.deleted`. **Close every Genie window when you update**: a
-  window still running an older version saves the old way. It can undo changes made in
-  the others until it is closed, and a profile deleted in the older window is written
-  back by a newer one, because nothing records that it was deleted
-  ([#443](https://github.com/GenieClient/Genie5/issues/443)).
 
 # Genie 5 — v5.0.1
 
