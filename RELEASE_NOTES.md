@@ -23,6 +23,11 @@
   the others until it is closed, and a profile deleted in the older window is written
   back by a newer one, because nothing records that it was deleted
   ([#443](https://github.com/GenieClient/Genie5/issues/443)).
+- **The first command of a connection no longer has three stray bytes in front** —
+  Genie sent a UTF-8 byte order mark (`EF BB BF`) before the first line it wrote after
+  the login, which is its own `look`. Through Lich that line reached Lich with the
+  bytes on it. The line now goes out as the command alone, as in Genie 4
+  ([#514](https://github.com/GenieClient/Genie5/issues/514)).
 
 # Genie 5 — v5.1.0-beta.1
 
@@ -209,11 +214,6 @@ Some things behave differently, most of them to match Genie 4. Each is marked
   once, on the text sent to the game; a typed `#` command does not reach them, and an
   alias fires them on what it expands to. Script actions already ran once and are
   unchanged. Thanks @syntaki for spotting it.
-- **The first command of a connection no longer has three stray bytes in front** —
-  Genie sent a UTF-8 byte order mark (`EF BB BF`) before the first line it wrote after
-  the login, which is its own `look`. Through Lich that line reached Lich with the
-  bytes on it. The line now goes out as the command alone, as in Genie 4
-  ([#514](https://github.com/GenieClient/Genie5/issues/514)).
 
 # Genie 5 — v5.0.1
 
