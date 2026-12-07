@@ -191,10 +191,10 @@ public sealed class CoreAppUpdater : IUpdater
         }
         catch (Exception ex)
         {
-            return new UpdateCheckResult(
-                UpdateAvailable: false,
-                LatestVersion:   $"unreachable ({ex.Message})",
-                Notes:           null);
+            // Failed, not "up to date": the caller must not report a check
+            // that never got an answer as a clean bill of health.
+            _pendingUpdate = null;
+            return UpdateCheckFailure.ToResult(ex);
         }
     }
 

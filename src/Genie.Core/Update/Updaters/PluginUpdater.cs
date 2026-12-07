@@ -79,10 +79,7 @@ public sealed class PluginUpdater : IUpdater
         }
         catch (Exception ex)
         {
-            return new UpdateCheckResult(
-                UpdateAvailable: false,
-                LatestVersion:   $"unreachable ({ex.Message})",
-                Notes:           null);
+            return UpdateCheckFailure.ToResult(ex);
         }
 
         if (latest is null)

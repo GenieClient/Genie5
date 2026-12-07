@@ -69,6 +69,11 @@ public sealed class UpdatesDialogViewModel : ReactiveObject
     /// <summary>True after a successful Check that found a newer release — gates the Update button.</summary>
     [Reactive] public bool   CoreUpdateAvailable { get; private set; }
 
+    /// <summary>True when the last Core check could not complete (offline,
+    /// GitHub rate limit) — the status line then shows the reason in the
+    /// warning colour instead of the success green.</summary>
+    [Reactive] public bool   CoreCheckFailed     { get; private set; }
+
     /// <summary>True while a Check or Update is in flight on the Core tab.</summary>
     [Reactive] public bool   CoreIsBusy          { get; private set; }
 
@@ -181,6 +186,7 @@ public sealed class UpdatesDialogViewModel : ReactiveObject
                 RebuildCoreUpdater();
                 CoreLatestVersion   = "(not checked yet)";
                 CoreUpdateAvailable = false;
+                CoreCheckFailed     = false;
             });
 
         RefreshRows();
@@ -216,6 +222,15 @@ public sealed class UpdatesDialogViewModel : ReactiveObject
         {
             var r = await _coreUpdater.CheckAsync();
             CoreUpdateAvailable = r.UpdateAvailable;
+            CoreCheckFailed     = r.Failed;
+            if (r.Failed)
+            {
+                // The check never got an answer (offline, GitHub rate limit).
+                // "Core is up to date." here would be a guess — say it failed.
+                CoreLatestVersion = r.LatestVersion;
+                Status            = "Core check failed — see the Core tab.";
+                return;
+            }
             // Leaving the beta channel: the stable release on offer is OLDER
             // than the installed pre-release. Say so before the user clicks —
             // "update available" would be misleading for a roll-back (#455).
@@ -232,7 +247,11 @@ public sealed class UpdatesDialogViewModel : ReactiveObject
                     ? $"Core update available: {r.LatestVersion}"
                     : "Core is up to date.";
         }
-        catch (Exception ex) { Status = $"Core check failed: {ex.Message}"; }
+        catch (Exception ex)
+        {
+            CoreCheckFailed = true;
+            Status = $"Core check failed: {ex.Message}";
+        }
         finally { CoreIsBusy = false; }
     }
 
@@ -374,6 +393,7 @@ public sealed class UpdatesDialogViewModel : ReactiveObject
             var r = await u.CheckAsync(ct);
             feed.LastChecked = DateTimeOffset.UtcNow;
             _store.Save(_config);
+            if (r.Failed) return ($"Check failed: {r.LatestVersion}", null);
             var status = r.UpdateAvailable
                 ? $"Update available: {u.CurrentVersion} → {r.LatestVersion}"
                 : $"Up to date ({u.CurrentVersion}).";

@@ -3013,6 +3013,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         try
         {
             var check = await updater.CheckAsync();
+            if (check.Failed)
+            {
+                GameText.AddSystemLine($"[plugin:{feed.Name}] check failed: {check.LatestVersion}");
+                return;
+            }
             if (!check.UpdateAvailable)
             {
                 GameText.AddSystemLine($"[plugin:{feed.Name}] up to date ({check.LatestVersion}).");

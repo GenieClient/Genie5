@@ -54,11 +54,17 @@ public interface IUpdater
 ///   Per-file detail for file-list updaters (Maps, Scripts): which remote files
 ///   are new or changed. Null for release-shaped updaters. Drives the hover
 ///   list on the Updates dialog's status line.</param>
+/// <param name="Failed">
+///   True when the check itself could not complete (network down, GitHub rate
+///   limit) — <see cref="LatestVersion"/> then holds the reason, and
+///   <see cref="UpdateAvailable"/> = false means "unknown", NOT "up to date".
+///   See <see cref="UpdateCheckFailure"/>.</param>
 public sealed record UpdateCheckResult(
     bool                          UpdateAvailable,
     string                        LatestVersion,
     string?                       Notes,
-    IReadOnlyList<UpdateChange>?  Changes = null);
+    IReadOnlyList<UpdateChange>?  Changes = null,
+    bool                          Failed = false);
 
 /// <summary>One file a check found out of date — new locally, or changed upstream.</summary>
 public sealed record UpdateChange(string Name, bool IsNew);
