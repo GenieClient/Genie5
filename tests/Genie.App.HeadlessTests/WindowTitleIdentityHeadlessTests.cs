@@ -200,6 +200,29 @@ public class WindowTitleIdentityHeadlessTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void A_refresh_brings_the_title_in_line_with_what_another_window_saved()
+    {
+        var shared = Path.Combine(_dir, "Config");
+        Directory.CreateDirectory(shared);
+        var file = Path.Combine(shared, "profiles.json");
+        var other = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        var vm    = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        Assert.EndsWith("— Disconnected", vm.WindowTitle);
+
+        // Another window saves the first profile: it is the only one, so it is named.
+        var only = other.Profiles.Add("TesterDR", "eaccess.play.net", 7900, "acct", "", characterName: "Tester");
+        Assert.True(other.Profiles.Save(file));
+        vm.RefreshProfiles();
+        Assert.EndsWith("— Disconnected — Tester-acct", vm.WindowTitle);
+
+        // And deletes it again. This window never connected on it.
+        other.Profiles.Remove(only.Id);
+        Assert.True(other.Profiles.Save(file));
+        vm.RefreshProfiles();
+        Assert.EndsWith("— Disconnected", vm.WindowTitle);
+    }
+
+    [AvaloniaFact]
     public async Task A_start_up_error_is_not_given_the_saved_profiles_name()
     {
         var shared = Path.Combine(_dir, "Config");
