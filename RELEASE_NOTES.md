@@ -28,6 +28,14 @@
   the login, which is its own `look`. Through Lich that line reached Lich with the
   bytes on it. The line now goes out as the command alone, as in Genie 4
   ([#514](https://github.com/GenieClient/Genie5/issues/514)).
+- **A second character in the same window starts with its own names and preset colours** —
+  connecting a different character in one window kept the first character's name
+  highlights and preset colours, and the next save wrote them into the second
+  character's files. The switch now clears them and loads the second character's own
+  over the shared set; a built-in preset with no saved colour goes back to its stock
+  colour. A name or colour set by command and not saved is dropped at the switch, as
+  other unsaved rules already were
+  ([#519](https://github.com/GenieClient/Genie5/issues/519)).
 
 # Genie 5 — v5.1.0-beta.1
 
