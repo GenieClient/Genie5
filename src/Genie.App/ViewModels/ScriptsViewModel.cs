@@ -184,10 +184,11 @@ public class ScriptsViewModel : ReactiveObject
         });
 
         // Re-filter as the user types; the throttle keeps a fast typist from
-        // re-scanning the folder per keystroke.
+        // re-scanning the folder per keystroke. The throttle's timer runs on
+        // the UI scheduler so no thread-pool thread touches the dispatcher
+        // (see the note in InventoryViewViewModel).
         this.WhenAnyValue(x => x.Filter)
-            .Throttle(TimeSpan.FromMilliseconds(200))
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .Throttle(TimeSpan.FromMilliseconds(200), RxApp.MainThreadScheduler)
             .Subscribe(_ => RefreshLibrary());
 
         // Arming Delete is per-selection.

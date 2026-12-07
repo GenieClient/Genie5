@@ -129,9 +129,16 @@ public class InventoryViewViewModel : ReactiveObject
             .Subscribe(_ => ApplyItemInfo());
 
         // Live filter: rebuild the tree as the search text settles.
+        //
+        // The throttle's timer runs ON the UI scheduler, not on Rx's default
+        // (thread-pool) one followed by ObserveOn. WhenAnyValue emits the
+        // starting value, so with the default a pool thread reaches for
+        // Dispatcher.UIThread 200 ms after every construction; in the headless
+        // tests that lands while a later test's dispatcher is being rebuilt,
+        // and that test fails with PlatformNotSupportedException in
+        // Dispatcher.PushFrame.
         this.WhenAnyValue(vm => vm.SearchText)
-            .Throttle(TimeSpan.FromMilliseconds(200))
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .Throttle(TimeSpan.FromMilliseconds(200), RxApp.MainThreadScheduler)
             .Subscribe(_ => Rebuild());
 
         this.WhenAnyValue(vm => vm.ThisCharacterOnly)
