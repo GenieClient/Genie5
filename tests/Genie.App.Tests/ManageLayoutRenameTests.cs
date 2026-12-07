@@ -114,5 +114,83 @@ public sealed class ManageLayoutRenameTests : IDisposable
         Assert.Equal(new[] { "first", "second" }, names.Select(n => store.Load(n)!.Description).OrderBy(d => d));
     }
 
+    [Fact]
+    public void ALayoutAnotherWindowDeletedIsReportedAndNothingIsMade()
+    {
+        var store = new LayoutStore(_dir);
+        store.Save(new SavedLayout { Name = "Old", Description = "my windows" });
+        var vm = Select(store, new DisplaySettings(), "Old");
+        store.Delete("Old");
+
+        vm.Rename("New");
+
+        Assert.Equal("Could not read 'Old'.", vm.Status);
+        Assert.Empty(store.List());
+    }
+
+    [Fact]
+    public void AnUnwritableDestinationIsReportedAndChangesNothing()
+    {
+        var store = new LayoutStore(_dir);
+        store.Save(new SavedLayout { Name = "Old", Description = "my windows" });
+        Directory.CreateDirectory(Path.Combine(_dir, "New.json"));
+        var display = new DisplaySettings { GlobalDefaultLayout = "Old" };
+        var vm = Select(store, display, "Old");
+
+        vm.Rename("New");
+
+        Assert.StartsWith("Could not rename 'Old'", vm.Status);
+        Assert.Equal("Old", display.GlobalDefaultLayout);
+        Assert.Equal(new[] { "Old" }, store.List());
+        Assert.Equal("my windows", store.Load("Old")?.Description);
+    }
+
+    [Theory]
+    [InlineData("New")]
+    [InlineData("OLD")]
+    public void AReadOnlyFolderIsReportedAndChangesNothing(string destination)
+    {
+        // Unix only: Windows has no mode bits, and root is not held by them.
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var store = new LayoutStore(_dir);
+        store.Save(new SavedLayout { Name = "Old", Description = "my windows" });
+        var display = new DisplaySettings { GlobalDefaultLayout = "Old" };
+        var vm = Select(store, display, "Old");
+
+        File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try { vm.Rename(destination); }
+        finally { File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+
+        Assert.StartsWith("Could not rename 'Old'", vm.Status);
+        Assert.Equal("Old", display.GlobalDefaultLayout);
+        Assert.Equal(new[] { "Old" }, store.List());
+        Assert.Equal("my windows", store.Load("Old")?.Description);
+    }
+
+    [Fact]
+    public void ACopyThatFailsLeavesOnlyTheSource()
+    {
+        var store = new LayoutStore(_dir);
+        store.Save(new SavedLayout { Name = "Old", Description = "my windows" });
+
+        using (new FileStream(Path.Combine(_dir, "Old.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.ThrowsAny<IOException>(() => store.TryRename("Old", "New", out _));
+
+        Assert.Equal(new[] { "Old" }, store.List());
+        Assert.Equal("my windows", store.Load("Old")?.Description);
+    }
+
+    [Fact]
+    public void AShippedLayoutSavedOverIsListedOnceAndAFileWithNoNameNotAtAll()
+    {
+        var shipped = Directory.CreateDirectory(Path.Combine(_dir, "shipped")).FullName;
+        new LayoutStore(shipped).Save(new SavedLayout { Name = "Shipped" });
+        var store = new LayoutStore(Path.Combine(_dir, "user"), shipped);
+        store.Save(new SavedLayout { Name = "shipped" });
+        File.WriteAllText(Path.Combine(store.Folder, ".json"), "{}");
+
+        Assert.Equal(new[] { "shipped" }, store.List());
+    }
+
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 }
