@@ -6981,7 +6981,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// the global default (<see cref="DisplaySettings.GlobalDefaultLayout"/>),
     /// else leave the current/built-in layout untouched.
     /// </summary>
-    private void ApplyDefaultLayoutForConnect(ConnectionProfile? profile)
+    internal void ApplyDefaultLayoutForConnect(ConnectionProfile? profile)
     {
         var profileDefault = profile?.DefaultLayoutName;
         if (!string.IsNullOrWhiteSpace(profileDefault))

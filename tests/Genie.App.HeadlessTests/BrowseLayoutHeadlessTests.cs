@@ -382,6 +382,144 @@ public class BrowseLayoutHeadlessTests : IDisposable
         Assert.Equal($"[layout] could not load '{path}': {NotUsable}its dock tree holds more than 200 windows", LastLine(vm));
     }
 
+    /// <summary>A file with the Room and game windows in one group, then
+    /// <paramref name="count"/> more entries beside the group.</summary>
+    private string FileWith(string fileName, string filler, int count)
+    {
+        var path = Path.Combine(_elsewhere, fileName);
+        File.WriteAllText(path,
+            """{"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Children":[{"Kind":"leaf","Id":"room"},{"Kind":"leaf","Id":"game-text"}]}"""
+            + string.Concat(Enumerable.Repeat("," + filler, count))
+            + "]}}");
+        return path;
+    }
+
+    // A group with nothing in it and a splitter are built like a window, so a
+    // file of thousands of them kept the window busy for seconds.
+    [AvaloniaTheory]
+    [InlineData("""{"Kind":"tooldock","Children":[]}""")]
+    [InlineData("""{"Kind":"splitter"}""")]
+    public async Task A_dock_tree_over_the_entry_limit_is_refused_and_builds_nothing(string filler)
+    {
+        var vm = NewVm();
+        var before = vm.DockLayout;
+        var open = Factory(vm).OpenPanelIds().ToArray();
+        var path = FileWith("filler.json", filler, GenieDockFactory.MaxTreeNodes);
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal(open, Factory(vm).OpenPanelIds().ToArray());
+        Assert.Equal($"[layout] could not load '{path}': {NotUsable}its dock tree holds more than 800 groups, splitters and windows", LastLine(vm));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("""{"Kind":"tooldock","Children":[]}""")]
+    [InlineData("""{"Kind":"splitter"}""")]
+    public async Task A_dock_tree_at_the_entry_limit_loads(string filler)
+    {
+        var vm = NewVm();
+        var path = FileWith("full.json", filler, GenieDockFactory.MaxTreeNodes - 4);   // the root, the group, its two windows
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(path), LastLine(vm));
+
+        Assert.Equal(new[] { "game-text", "room" }, Factory(vm).OpenPanelIds().OrderBy(id => id).ToArray());
+    }
+
+    private const string DocumentGroup = """{"Kind":"documentdock","Children":[]}""";
+
+    // A document group takes several times what a tool group takes to show:
+    // a full tree of them kept the window busy for seconds.
+    [AvaloniaFact]
+    public async Task A_dock_tree_over_the_document_group_limit_is_refused_and_builds_nothing()
+    {
+        var vm = NewVm();
+        var before = vm.DockLayout;
+        var open = Factory(vm).OpenPanelIds().ToArray();
+        var path = FileWith("documents.json", DocumentGroup, GenieDockFactory.MaxTreeDocumentGroups + 1);
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal(open, Factory(vm).OpenPanelIds().ToArray());
+        Assert.Equal($"[layout] could not load '{path}': {NotUsable}its dock tree holds more than 32 document groups", LastLine(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task A_dock_tree_at_the_document_group_limit_loads()
+    {
+        var vm = NewVm();
+        var path = FileWith("documents.json", DocumentGroup, GenieDockFactory.MaxTreeDocumentGroups);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(path), LastLine(vm));
+
+        Assert.Equal(new[] { "game-text", "room" }, Factory(vm).OpenPanelIds().OrderBy(id => id).ToArray());
+    }
+
+    // Groups one inside the other, 29 deep: the slowest files of all to show.
+    // The program's groups of tabs hold windows only. Tool groups, 26 chains
+    // of them, are under every count, and so is one chain of document groups;
+    // 26 chains of document groups are over the 32 as well.
+    [AvaloniaTheory]
+    [InlineData("tooldock", 26)]
+    [InlineData("documentdock", 1)]
+    [InlineData("documentdock", 26)]
+    public async Task Groups_of_tabs_one_inside_the_other_are_refused_and_build_nothing(string kind, int chains)
+    {
+        var vm = NewVm();
+        var before = vm.DockLayout;
+        var open = Factory(vm).OpenPanelIds().ToArray();
+        var chain = string.Concat(Enumerable.Repeat("{\"Kind\":\"" + kind + "\",\"Children\":[", 29))
+                  + string.Concat(Enumerable.Repeat("]}", 29));
+        var path = FileWith("nested.json", chain, chains);
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal(open, Factory(vm).OpenPanelIds().ToArray());
+        Assert.Equal($"[layout] could not load '{path}': {NotUsable}a group of tabs in its dock tree holds a group or a splitter", LastLine(vm));
+    }
+
+    // The game window named in 200 groups: 13 KB, under every count, and
+    // seconds to show. The program shows a window in one place.
+    [AvaloniaFact]
+    public async Task A_dock_tree_that_names_a_window_in_many_groups_is_refused_and_builds_nothing()
+    {
+        var vm = NewVm();
+        var before = vm.DockLayout;
+        var open = Factory(vm).OpenPanelIds().ToArray();
+        var path = Path.Combine(_elsewhere, "many.json");
+        File.WriteAllText(path, """{"DockTree":{"Kind":"proportional","Children":["""
+            + string.Join(",", Enumerable.Repeat("""{"Kind":"tooldock","Children":[{"Kind":"leaf","Id":"game-text"}]}""", 200)) + "]}}");
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal(open, Factory(vm).OpenPanelIds().ToArray());
+        Assert.Equal($"[layout] could not load '{path}': {NotUsable}its dock tree names a window more than once", LastLine(vm));
+    }
+
+    // Each id a floating window lists is looked up in the whole tree when the
+    // windows are floated again: 240,000 of them took seconds.
+    [AvaloniaFact]
+    public async Task A_floating_window_that_lists_240_000_ids_is_refused_and_nothing_changes()
+    {
+        var vm = NewVm();
+        var before = vm.DockLayout;
+        var open = Factory(vm).OpenPanelIds().ToArray();
+        var path = FileWith("ids.json", """{"Kind":"tooldock","Children":[]}""", GenieDockFactory.MaxTreeNodes - 4);
+        var text = File.ReadAllText(path);
+        File.WriteAllText(path, text[..^1] + ""","FloatingWindows":[{"ToolIds":["""
+            + string.Join(",", Enumerable.Repeat("\"a\"", 240_000)) + """],"X":10,"Y":10,"Width":300,"Height":200}]}""");
+        Assert.True(new FileInfo(path).Length < LayoutFile.MaxBytes);
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(path));
+
+        Assert.Same(before, vm.DockLayout);
+        Assert.Equal(open, Factory(vm).OpenPanelIds().ToArray());
+        Assert.Equal($"[layout] could not load '{path}': {NotUsable}its floating windows list more than 200 windows", LastLine(vm));
+    }
+
     public static TheoryData<string> ShippedLayoutFiles()
     {
         var data = new TheoryData<string>();

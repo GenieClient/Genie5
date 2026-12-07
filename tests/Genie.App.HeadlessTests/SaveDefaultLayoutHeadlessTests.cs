@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Genie.App.Docking;
 using Genie.App.Settings;
 using Genie.App.ViewModels;
 using Genie.Core.Profiles;
@@ -665,6 +666,89 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         Assert.Equal(stored, File.ReadAllText(storedFile));
     }
 
+    // ── a browsed file of many entries, then this save ───────────────────────
+    // What a file puts on screen, this save stores, and the next connect builds
+    // it from the store with no check.
+
+    private const string EmptyGroup = """{"Kind":"tooldock","Children":[]}""";
+    private const string Splitter   = """{"Kind":"splitter"}""";
+
+    /// <summary>A file outside the stores, with the status bar on: the Room and
+    /// game windows in one group, then <paramref name="count"/> more entries
+    /// beside the group.</summary>
+    private string FileOfEntries(string fileName, string filler, int count)
+    {
+        var dir = Path.Combine(_dir, "somewhere else");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, fileName);
+        File.WriteAllText(path,
+            """{"ShowStatusBar":true,"DockTree":{"Kind":"proportional","Children":[{"Kind":"tooldock","Children":[{"Kind":"leaf","Id":"room"},{"Kind":"leaf","Id":"game-text"}]}"""
+            + string.Concat(Enumerable.Repeat("," + filler, count))
+            + "]}}");
+        return path;
+    }
+
+    private static int Entries(DockNodeSnapshot? node)
+        => node is null ? 0 : 1 + (node.Children?.Sum(Entries) ?? 0);
+
+    private static string[] OpenPanels(MainWindowViewModel vm)
+        => ((GenieDockFactory)vm.DockFactory!).OpenPanelIds().OrderBy(id => id).ToArray();
+
+    [AvaloniaTheory]
+    [InlineData(EmptyGroup)]
+    [InlineData(Splitter)]
+    public async Task A_file_at_the_entry_limit_saved_as_the_default_is_what_the_next_connect_gets(string filler)
+    {
+        const int limit = GenieDockFactory.MaxTreeNodes;
+        var vm = NewVm();
+        var profile = Connect(vm);
+        var file = FileOfEntries("camp.json", filler, limit - 4);      // the root, the group, its two windows
+        Assert.True(await vm.LoadLayoutFromFileAsync(file), LastLine(vm));
+
+        SaveDefault(vm);
+
+        Assert.Equal("camp", profile.DefaultLayoutName);
+        Assert.Equal(limit, Entries(OwnLayouts(vm, profile).Load("camp")!.DockTree));
+
+        // The next session: a new window on the same data, connected on the profile.
+        var next = NewVm();
+        var again = next.Profiles.Profiles.Single(p => p.Name == profile.Name);
+        next.ConnectedProfile = again;
+        next.SetProfileLayoutScope(again);
+        next.ApplyDefaultLayoutForConnect(again);
+
+        Assert.Equal(new[] { "game-text", "room" }, OpenPanels(next));
+        // Saved again from there it has not grown, and it is still a file Browse takes.
+        SaveDefault(next);
+        Assert.Equal(limit, Entries(OwnLayouts(next, again).Load("camp")!.DockTree));
+        var stored = Path.Combine(next.GetProfileConfigDir(again), "Layouts", "camp.json");
+        Assert.True(await next.LoadLayoutFromFileAsync(stored), LastLine(next));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(EmptyGroup)]
+    [InlineData(Splitter)]
+    public async Task After_a_file_over_the_entry_limit_the_save_stores_what_was_on_screen(string filler)
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.Display.ShowStatusBar = false;
+        vm.HandleLayoutCommand("save Hunting");
+        var panels = OpenPanels(vm);
+        var entries = Entries(vm.CaptureCurrentLayout().DockTree);
+
+        Assert.False(await vm.LoadLayoutFromFileAsync(FileOfEntries("camp.json", filler, GenieDockFactory.MaxTreeNodes)));
+        SaveDefault(vm);
+
+        // Under the name it had, and nothing of the file.
+        Assert.Equal("Hunting", profile.DefaultLayoutName);
+        Assert.Equal(new[] { "Hunting" }, OwnLayouts(vm, profile).List().ToArray());
+        var stored = OwnLayouts(vm, profile).Load("Hunting")!;
+        Assert.Equal(entries, Entries(stored.DockTree));
+        Assert.False(stored.ShowStatusBar);
+        Assert.Equal(panels, OpenPanels(vm));
+    }
+
     // ── a shared layout with the name of one of the profile's own ────────────
     // The Load Layout menu lists both. The window knew the loaded layout by its
     // name only, so with the shared "Hunting" on screen this save went over the
@@ -706,6 +790,24 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         Assert.Equal("Hunting 2", profile.DefaultLayoutName);
         Assert.True(OwnLayouts(vm, profile).Load("Hunting 2")!.ShowStatusBar);     // the shared arrangement
         Assert.Equal("[layout] saved 'Hunting 2' as this profile's default.", LastLine(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task The_shared_sets_own_file_browsed_does_not_replace_the_profiles_own_of_its_name()
+    {
+        // Load Layout ▸ Browse can pick the shared set's own Hunting.json. That
+        // is the shared layout, as from the menu, and not the profile's.
+        var vm = NewVm();
+        var ownFile = TwoLayoutsNamedHunting(vm, out var profile);
+        var own = File.ReadAllText(ownFile);
+
+        Assert.True(await vm.LoadLayoutFromFileAsync(Path.Combine(DataDir, "Layouts", "Hunting.json")));
+        var asked = SaveDefault(vm);
+
+        Assert.Empty(asked);
+        Assert.Equal(own, File.ReadAllText(ownFile));
+        Assert.Equal("Hunting 2", profile.DefaultLayoutName);
+        Assert.True(OwnLayouts(vm, profile).Load("Hunting 2")!.ShowStatusBar);     // the shared arrangement
     }
 
     [AvaloniaFact]

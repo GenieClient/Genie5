@@ -127,8 +127,16 @@ public static class LayoutFile
         else if (layout.VisibleTools is null)
             return "its list of open windows is missing";
 
-        if (layout.FloatingWindows is { } floats && floats.Any(f => f?.ToolIds is null))
-            return "a floating window lists no windows";
+        if (layout.FloatingWindows is { } floats)
+        {
+            if (floats.Any(f => f?.ToolIds is null))
+                return "a floating window lists no windows";
+            // Each listed id is looked up in the whole tree when the windows
+            // are floated again. The limit is the tree's.
+            const int most = Docking.GenieDockFactory.MaxTreeWindows;
+            if (floats.Sum(f => (long)f.ToolIds.Count) > most)
+                return $"its floating windows list more than {most} windows";
+        }
         return null;
     }
 }
