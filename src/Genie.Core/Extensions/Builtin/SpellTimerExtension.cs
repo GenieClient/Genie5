@@ -445,7 +445,7 @@ public sealed partial class SpellTimerExtension : IGameExtension
         foreach (var name in _rows)
         {
             if (!_spells.TryGetValue(name, out var spell)) continue;
-            if (_loaded && _seen.Contains(name))
+            if (_seen.Contains(name))
             {
                 spell.Active = false; spell.Duration = 0; spell.Charge = 0; spell.Fading = false;
                 Publish(spell);

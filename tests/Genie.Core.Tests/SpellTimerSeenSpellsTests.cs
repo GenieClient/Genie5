@@ -357,6 +357,49 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Equal("0", host.Globals["SpellTimer.StellarCollector.charge"]);
     }
 
+    /// <summary>Hasten is seen while the list cannot be read, then a connection
+    /// the game never names shows it, then the game names someone.</summary>
+    private static void HastenSeenWhileTheListIsLocked_ThenANeverNamedConnection(Host host, string next)
+    {
+        File.WriteAllLines(SeenFile(host), new[] { "seen {Khri Silence}" });
+        var ext = Start(host, retry: TimeSpan.FromHours(1));
+        using (new FileStream(SeenFile(host), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Name(ext, host, "Tester");
+            Refresh(ext, "Khri Hasten  (3 roisaen)");
+        }
+        host.Reconnect();
+        Refresh(ext, "Khri Hasten  (2 roisaen)");       // whose, is not known
+        host.Reconnect();
+        Name(ext, host, next);
+        ext.OnSlashCommand("/spelltimer");
+    }
+
+    /// <summary>A spell seen while the list could not be read is the character's
+    /// as well: after such a connection it is down, not undefined.</summary>
+    [Fact]
+    public void ASpellSeenWhileTheListCouldNotBeRead_IsDownAfterAConnectionNeverNamed()
+    {
+        var host = NewHost(profile: "Config");
+        HastenSeenWhileTheListIsLocked_ThenANeverNamedConnection(host, "Tester");
+
+        Assert.Equal("0", host.Globals["SpellTimer.KhriHasten.active"]);
+        Assert.Equal("0", host.Globals["SpellTimer.KhriHasten.duration"]);
+        Assert.Contains(host.Echoed, l => l.Contains("Khri Hasten"));
+        Assert.Equal(new[] { "seen {Khri Hasten}", "seen {Khri Silence}" }, Seen(SeenFile(host)));
+    }
+
+    [Fact]
+    public void ASpellSeenWhileTheListCouldNotBeRead_DoesNotReachTheNextCharacterNamed()
+    {
+        var host = NewHost(profile: "Config");
+        HastenSeenWhileTheListIsLocked_ThenANeverNamedConnection(host, "Mage");
+
+        Assert.False(host.Globals.ContainsKey("SpellTimer.KhriHasten.active"));
+        Assert.DoesNotContain(host.Echoed, l => l.Contains("Khri Hasten"));
+        Assert.Equal(new[] { "seen {Khri Hasten}", "seen {Khri Silence}" }, Seen(SeenFile(host)));
+    }
+
     /// <summary>Two names on one connection: what was seen under the first is
     /// the first one's, and does not move to the second.</summary>
     [Fact]
