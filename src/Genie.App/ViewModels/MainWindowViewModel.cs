@@ -115,7 +115,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// ItemsControl picks up additions / deletions live. Each item wraps
     /// the layout name together with a pre-bound <see cref="LoadLayoutCommand"/>
     /// reference so the menu DataTemplate can bind without an ancestor
-    /// cast — see <see cref="LayoutMenuItem"/>.</summary>
+    /// cast — see <see cref="LayoutMenuItem"/>. The list ends with a
+    /// separator and the Browse entry.</summary>
     public System.Collections.ObjectModel.ObservableCollection<LayoutMenuItem> SavedLayouts { get; }
         = new();
 
@@ -170,6 +171,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public ReactiveCommand<Unit, Unit>                    SaveLayoutAsCommand      { get; }
     public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutCommand { get; }
     public ReactiveCommand<LayoutMenuItem, Unit>          LoadLayoutCommand        { get; }
+    /// <summary>Load Layout ▸ Browse for Layout: pick a layout file anywhere
+    /// on disk. Takes the menu entry like its neighbours; it is not used.</summary>
+    public ReactiveCommand<LayoutMenuItem, Unit>          BrowseLayoutCommand      { get; }
     public ReactiveCommand<Unit, Unit>                    RefreshLayoutListCommand { get; }
     public ReactiveCommand<Unit, Unit>                    ManageLayoutsCommand     { get; }
     public Interaction<ManageLayoutsViewModel, Unit>      ShowManageLayoutsDialog  { get; } = new();
@@ -1890,6 +1894,15 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             GameText.AddSystemLine(
                 $"[layout] loaded '{item.Name}'{(item.Scope == LayoutScope.Global ? " (global)" : "")}");
         });
+
+        // Browse: Genie 4's "Load Layout..." was a file dialog. The file is
+        // applied, not copied into a store; Save Layout As keeps it.
+        BrowseLayoutCommand = ReactiveCommand.CreateFromTask<LayoutMenuItem>(async _ =>
+        {
+            if (await PickLayoutFileAsync() is { } path)
+                await LoadLayoutFromFileAsync(path);
+        });
+        BrowseLayoutCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("BrowseLayoutCommand", ex));
 
         // Reset: bin the current state and let the dock factory rebuild
         // from the canonical 3-column default. Useful as an "I broke
@@ -7005,7 +7018,97 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ? "(Built-in)" : "(Global)";
             SavedLayouts.Add(new LayoutMenuItem($"{name} {suffix}", name, LayoutScope.Global, LoadLayoutCommand));
         }
+
+        // Last, under a separator (a "-" header draws as one): load from a file.
+        SavedLayouts.Add(new LayoutMenuItem("-", "", LayoutScope.Global, LoadLayoutCommand));
+        SavedLayouts.Add(new LayoutMenuItem(BrowseLayoutLabel, "", LayoutScope.Global, BrowseLayoutCommand));
     }
+
+    internal const string BrowseLayoutLabel = "_Browse for Layout...";
+
+    /// <summary>Folder of the last file picked with Browse, for this session.</summary>
+    private string? _layoutBrowseDir;
+
+    /// <summary>File picker for Load Layout ▸ Browse. Opens where the last
+    /// pick was, else in the character's Layouts folder, else the shared one.
+    /// Null on cancel or without a desktop window.</summary>
+    private async Task<string?> PickLayoutFileAsync()
+    {
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+            return null;
+        if (desktop.MainWindow?.StorageProvider is not { } sp) return null;
+
+        var dir = _layoutBrowseDir is { } last && Directory.Exists(last)
+            ? last
+            : (_profileLayouts ?? _globalLayouts).Folder;
+        IStorageFolder? start = null;
+        try   { start = await sp.TryGetFolderFromPathAsync(dir); }
+        catch { /* picker falls back to its default location */ }
+
+        var picked = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title                  = "Load Layout",
+            AllowMultiple          = false,
+            SuggestedStartLocation = start,
+            FileTypeFilter         = new[]
+            {
+                new FilePickerFileType("Genie layouts") { Patterns = new[] { "*.json", "*.layout" } },
+                new FilePickerFileType("All files")     { Patterns = new[] { "*" } },
+            },
+        });
+        var path = picked?.FirstOrDefault()?.Path.LocalPath;
+        if (string.IsNullOrWhiteSpace(path)) return null;
+
+        _layoutBrowseDir = Path.GetDirectoryName(path);
+        return path;
+    }
+
+    /// <summary>Apply a layout file from anywhere on disk: a Genie 5 layout, or
+    /// a Genie 4 <c>.layout</c>, which is converted. False when the file is
+    /// refused, and then nothing has changed. False also when a file that
+    /// passed the check still fails while it is applied; the bars may be set
+    /// by then.</summary>
+    internal async Task<bool> LoadLayoutFromFileAsync(string path)
+    {
+        // Read, converted and checked off the UI thread, so a slow disk or a
+        // wrong pick does not freeze the window. Applied back on it. The window
+        // ids are copied first: the factory's own list belongs to this thread.
+        var windows = (DockFactory as GenieDockFactory)?.ToolIds.ToArray() ?? Array.Empty<string>();
+        var read = await Task.Run(() => Settings.LayoutFile.Read(path, windows));
+        if (read.Layout is not { } layout)
+        {
+            GameText.AddSystemLine($"[layout] could not load '{path}': {read.Error}");
+            return false;
+        }
+
+        // A file from outside the stores can hold anything; a throw here would
+        // otherwise end the session.
+        try { ApplyLayout(layout); }
+        catch (Exception ex)
+        {
+            ErrorLog.Log("LoadLayoutFromFile", ex);
+            GameText.AddSystemLine($"[layout] could not load '{path}': {ex.Message}");
+            return false;
+        }
+        // The file is in no store, whatever a store holds under its name,
+        // unless it was picked from a store's own folder.
+        if (!IsAStoresOwnFile(path)) _loadedLayoutWasStored = false;
+
+        if (read.Genie4 is { } g4)
+        {
+            GameText.AddSystemLine(
+                $"[layout] loaded Genie 4 layout '{layout.Name}' from {path}: {g4.Converted} windows, in windowed mode");
+            if (g4.Skipped.Count > 0)
+                GameText.AddSystemLine(
+                    $"[layout] windows with no Genie 5 panel (skipped): {string.Join(", ", g4.Skipped)}");
+        }
+        else
+            GameText.AddSystemLine($"[layout] loaded '{layout.Name}' from {path}");
+        return true;
+    }
+
+    private bool IsAStoresOwnFile(string path)
+        => (_profileLayouts?.IsOwnFile(path) ?? false) || _globalLayouts.IsOwnFile(path);
 
     /// <summary>Rebuild <see cref="ThemeMenuItems"/> for the Edit → Theme
     /// submenu (#20): re-scan Config/Themes for hand-dropped files and
@@ -7489,21 +7592,30 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// shipped layout's name is passed over, so the save never hides a
     /// built-in behind a different arrangement. The new one is "Default", or
     /// "Default 2" and so on when <paramref name="store"/> already holds a
-    /// layout of that name: that one was not asked for and is left alone.</summary>
+    /// layout of that name: that one was not asked for and is left alone. The
+    /// same goes for a layout browsed from a file: a stored layout that only
+    /// shares its name is not it, so "Hunting" is saved as "Hunting 2".</summary>
     private string NameForDefaultLayout(string? currentDefault, Settings.LayoutStore store)
     {
-        foreach (var name in new[] { LoadedLayoutName(), currentDefault })
-            if (!string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name))
-                return name;
+        bool Usable(string? name) => !string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name);
 
-        var fresh = DefaultLayoutSaveName;
-        for (var n = 2; store.Exists(fresh); n++)
-            fresh = $"{DefaultLayoutSaveName} {n}";
-        return fresh;
+        if (LoadedLayoutName() is { } loaded && Usable(loaded))
+            return _loadedLayoutWasStored ? loaded : FreeLayoutName(loaded, store);
+        if (Usable(currentDefault)) return currentDefault!;
+        return FreeLayoutName(DefaultLayoutSaveName, store);
+    }
+
+    private static string FreeLayoutName(string name, Settings.LayoutStore store)
+    {
+        var free = name;
+        for (var n = 2; store.Exists(free); n++)
+            free = $"{name} {n}";
+        return free;
     }
 
     /// <summary>True when a store held the loaded layout at the time it was
-    /// loaded or saved. One applied from elsewhere is in no store.</summary>
+    /// loaded or saved. One browsed from a file is in no store, even when a
+    /// store holds a layout of its name.</summary>
     private bool _loadedLayoutWasStored;
 
     private void RememberLoadedLayout(string? name)

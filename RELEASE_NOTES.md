@@ -67,6 +67,12 @@ Some things behave differently, most of them to match Genie 4. Each is marked
   it holds and the same character, for example `Mapper — Name-account`, and follows
   a connect or disconnect. Thanks @syntaki
   ([#483](https://github.com/GenieClient/Genie5/issues/483)).
+- **Load Layout ▸ Browse for Layout…, as in Genie 4** — Load Layout listed the saved
+  layouts and could not reach a file anywhere else. The list now ends with **Browse
+  for Layout…**, which loads a layout file from any folder, a Genie 4 `.layout` file
+  included. The file is applied, not added to the list; **Save Layout As…** keeps
+  it. A file that is not a layout, or that names no window Genie has, is refused and
+  nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
 
 ## 🐛 Fixes
 - **A script goes on after the connection ends** — a script that sent `quit` stopped

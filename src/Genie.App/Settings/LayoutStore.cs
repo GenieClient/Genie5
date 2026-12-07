@@ -40,6 +40,9 @@ public sealed class LayoutStore
         Directory.CreateDirectory(_dir);
     }
 
+    /// <summary>The folder the user's own saves live in.</summary>
+    public string Folder => _dir;
+
     /// <summary>List all saved layouts (file basename without `.json`),
     /// including shipped built-ins not shadowed by a user save.
     /// Sorted alphabetically for stable menu order.</summary>
@@ -126,6 +129,14 @@ public sealed class LayoutStore
     /// <summary>True when the user has their own saved file for this name
     /// (as opposed to only the shipped built-in).</summary>
     public bool HasUserCopy(string name) => File.Exists(ResolvePath(name));
+
+    /// <summary>True when <paramref name="path"/> is the very file this store
+    /// keeps the layout of that file's name in. A file beside it whose name
+    /// only comes to the same once it is sanitised is another file.</summary>
+    public bool IsOwnFile(string path)
+        => string.Equals(Path.GetFullPath(path),
+                         Path.GetFullPath(ResolvePath(Path.GetFileNameWithoutExtension(path))),
+                         OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     private string ResolvePath(string name)
     {

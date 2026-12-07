@@ -64,6 +64,7 @@ The **✕** on a tab or title bar closes that window. To bring it back, open the
 Everything on this page is remembered automatically between sessions. Beyond that:
 
 - **Layout → Save Layout As… / Load Layout / Manage Layouts…** — keep several named arrangements and switch between them.
+- **Layout → Load Layout → Browse for Layout…** — load a layout file from any folder, a Genie 4 `.layout` file included, without adding it to the list; **Save Layout As…** keeps it.
 - **Layout → Reset to Default Layout** — back to the out-of-the-box three-column arrangement.
 - **Layout → Windowed Mode (MDI)** — prefer free-floating child windows over docked panes entirely, Genie 4-style. See below.
 

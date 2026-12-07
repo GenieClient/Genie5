@@ -143,7 +143,7 @@ The hands-strip, roundtime, bar-position and Reset Layout items that V2 listed h
 
 | Menu Item | Genie 4 | Genie 5 | Status | Notes |
 |---|---|---|---|---|
-| Load Layout... / Save Layout As... | ✅ | ✅ | ✅ | **Shipped since V1** — global + per-profile scopes (`SaveLayoutDialog.axaml`) |
+| Load Layout... / Save Layout As... | ✅ | ✅ | ✅ | **Shipped since V1** — global + per-profile scopes (`SaveLayoutDialog.axaml`). Genie 4's file dialog is **Load Layout ▸ Browse for Layout…**: a layout file from any folder, a Genie 4 `.layout` included |
 | Manage Layouts... | n/a | 🆕 | 🆕 | Rename / delete saved layouts |
 | Built-in layouts | ✅ Basic Layout | 🆕 Strongbox, Shadowveil, Heirloom (the Genie 4 workspace), Windowed Genie 4 Retro, Windowed Genie 5 Starter | 🆕 | Under Load Layout (#425) |
 | Load Default Layout | ✅ | ✅ Reset to Default Layout / Reset Layout | ✅ | Equivalent functionality |
