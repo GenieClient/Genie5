@@ -160,7 +160,9 @@ public sealed class PluginUpdater : IUpdater
         var pluginId  = (string?)null;
         if (_manager is not null && File.Exists(localPath) && _manager.IsFileLoaded(localPath))
         {
-            pluginId  = _manager.Plugins.FirstOrDefault(p => string.Equals(
+            // The test ignores p on purpose: Update unloads only when the feed names
+            // this file literally, so a feed with {os} or {arch} unloads nothing.
+            pluginId  = _manager.PluginsFromFile(localPath).FirstOrDefault(p => string.Equals(
                 Path.GetFileName(localPath),
                 Path.GetFileName(_feed.AssetPattern),
                 StringComparison.OrdinalIgnoreCase))?.Id;
@@ -230,32 +232,47 @@ public sealed class PluginUpdater : IUpdater
             .Replace("{arch}", arch, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Apply saves the release asset's spelling, which can differ in case from
+    // the feed's. Prefer an exact file; never guess between two spellings.
+    private string? InstalledPath(string configuredName)
+    {
+        if (!FeedPath.TryResolveUnder(_pluginsDir, configuredName, allowSubdirectories: false, out var configured))
+            return null;
+        if (File.Exists(configured)) return configured;
+        if (!Directory.Exists(_pluginsDir)) return configured;
+
+        try
+        {
+            var matches = Directory.EnumerateFiles(_pluginsDir)
+                .Where(path => string.Equals(Path.GetFileName(path), configuredName, StringComparison.OrdinalIgnoreCase))
+                .Take(2).ToArray();
+            return matches.Length switch { 0 => configured, 1 => matches[0], _ => null };
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>
-    /// Best-effort installed-version lookup. Prefers a loaded plugin's
-    /// declared <see cref="Genie.Plugins.IGeniePlugin.Version"/>; falls back
-    /// to the DLL's FileVersionInfo when present-but-unloaded; returns null
-    /// when no file exists in the Plugins folder.
+    /// Best-effort installed-version lookup for the feed's DLL: the declared
+    /// <see cref="Genie.Plugins.IGeniePlugin.Version"/> of a plugin loaded from
+    /// it, else the DLL's FileVersionInfo. Null when the feed's name is not a
+    /// plain file name, when no such DLL is in the Plugins folder, or when two
+    /// spellings of it are there and neither matches the feed exactly.
     /// </summary>
     private string? ResolveInstalledVersion()
     {
         var assetName = ResolveAssetName(_feed.AssetPattern);
-        if (!FeedPath.TryResolveUnder(_pluginsDir, assetName, allowSubdirectories: false, out var localPath))
-            return null;   // an unusable pattern has nothing installed under it
+        var localPath = InstalledPath(assetName);
+        if (localPath is null) return null;
 
-        // 1. Loaded plugin (most authoritative — Version is what the plugin
+        // Loaded plugin (most authoritative — Version is what the plugin
         // declares in its own Id metadata, not the assembly version).
-        if (_manager is not null && File.Exists(localPath))
-        {
-            var byPath = _manager.Plugins.FirstOrDefault(p => string.Equals(
-                Path.GetFileName(localPath),
-                assetName,
-                StringComparison.OrdinalIgnoreCase));
-            if (byPath is not null) return byPath.Version;
-        }
-
-        // 2. File exists but isn't loaded — read its FileVersion.
         if (File.Exists(localPath))
         {
+            var loaded = _manager?.PluginsFromFile(localPath).FirstOrDefault();
+            if (loaded is not null) return loaded.Version;
+
+            // The file is installed but unloaded.
             try
             {
                 var fvi = FileVersionInfo.GetVersionInfo(localPath);

@@ -22,6 +22,7 @@
        (logging abstractions, System.Reactive, …) now flow normally. -->
   <ItemGroup>
     <ProjectReference Include="../../src/Genie.Core/Genie.Core.csproj" />
+    <ProjectReference Include="../Genie.TestPlugin/Genie.TestPlugin.csproj" />
   </ItemGroup>
 
   <!-- Small data fixtures read by tests at run time (e.g. a trimmed copy of the

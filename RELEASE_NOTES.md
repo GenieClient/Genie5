@@ -36,6 +36,15 @@
   colour. A name or colour set by command and not saved is dropped at the switch, as
   other unsaved rules already were
   ([#519](https://github.com/GenieClient/Genie5/issues/519)).
+- **Check for Updates compares each plugin with its own installed version** — on the
+  Plugins tab, a source whose DLL was in the Plugins folder was compared with the
+  version of whichever plugin had loaded first, so an update could be offered for a
+  plugin that was already newer, or held back for one that was older. A source is now
+  compared with the plugin loaded from its own DLL, or with that DLL's file version
+  when it is not loaded. On Linux a DLL whose name differs from the source's only in
+  capitals is found too, where it read "(not installed)". **Update** no longer unloads
+  whichever plugin had loaded first in place of one loaded from the DLL it replaces
+  ([#523](https://github.com/GenieClient/Genie5/issues/523)).
 - **A `#goto` to another map no longer reports arrival in the wrong room** — room
   numbers are local to a map, and the walker compared them without asking which map
   was loaded. A walk to a room in another map stopped, with the arrival line, in the

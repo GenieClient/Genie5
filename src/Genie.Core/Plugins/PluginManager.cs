@@ -75,6 +75,15 @@ public sealed class PluginManager
         return _pluginFiles.Values.Any(p => string.Equals(p, full, StringComparison.OrdinalIgnoreCase));
     }
 
+    internal IEnumerable<IGeniePlugin> PluginsFromFile(string dllPath)
+    {
+        var full = Path.GetFullPath(dllPath);
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return _plugins.Where(plugin => _pluginFiles.TryGetValue(plugin.Id, out var path)
+            && string.Equals(path, full, comparison));
+    }
+
     private void LoadAssembly(string dllPath)
     {
         var fullPath = Path.GetFullPath(dllPath);

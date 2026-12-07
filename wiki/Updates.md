@@ -43,7 +43,7 @@ The Maps tab (equivalently **Maps ▸ Update from Official Repo…**) pulls the 
 
 ## Plugins
 
-The Plugins tab checks each installed plugin against its configured release feed and offers updates. See [Plugins](Plugins) for installing and managing them.
+The Plugins tab checks each installed plugin against its configured release feed and offers updates. It uses the version declared by the plugin loaded from that feed’s DLL, or the file version if the DLL is installed and unloaded. See [Plugins](Plugins) for installing and managing them.
 
 ![The Plugins tab with no plugin sources yet — the description, Add Source and the trust tip](images/updates-dialog-plugins.png)
 
