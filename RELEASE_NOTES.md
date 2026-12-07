@@ -52,6 +52,14 @@
   example, now sees the `[genie] flags check` line at each login.
   `#config flagscheck off` turns the check off
   ([#526](https://github.com/GenieClient/Genie5/issues/526)).
+- **An update check that fails no longer reads as "up to date"** — when GitHub refused
+  a check, most often with its limit of 60 anonymous requests an hour for one internet
+  connection, the Updates window showed the raw error in the green of a good result
+  and said "Core is up to date." in the footer. A failed check now says it failed, in
+  the warning colour, on the Core tab and on each plugin row, and the rate
+  limit gets a plain explanation: nothing is wrong with the install, try again within
+  the hour. `#plugin update` reports `check failed` where it said "up to date
+  (unreachable …)".
 
 # Genie 5 — v5.1.0-beta.1
 
