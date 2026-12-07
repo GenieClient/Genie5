@@ -100,17 +100,29 @@ public sealed class LayoutStore
 
     /// <summary>Move the user file within this store. The filename is the
     /// authoritative layout name on load. An occupied destination, including
-    /// a shipped layout or another spelling of the source, is refused.</summary>
+    /// a shipped layout or the source's own name, is refused; the source's
+    /// name in another case renames its file in place.</summary>
     public bool TryRename(string oldName, string newName, out string storedName)
     {
         var name = Sanitize(newName);
+        var own  = Sanitize(oldName);
         storedName = name;
-        if (Exists(name) || FileNames(_builtinDir).Contains(name, StringComparer.OrdinalIgnoreCase)
-            || FileNames(_dir).Any(n => n != oldName && n.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        if (name == own || FileNames(_builtinDir).Contains(name, StringComparer.OrdinalIgnoreCase)
+            || FileNames(_dir).Any(n => n != own && n.Equals(name, StringComparison.OrdinalIgnoreCase)))
             return false;
 
         var source = ResolvePath(oldName);
         var destination = ResolvePath(name);
+
+        // Only the case changes. Where case is ignored that is the source's own
+        // file, so it is moved, not copied. Decided from the names, so every
+        // file system takes this path.
+        if (name.Equals(own, StringComparison.OrdinalIgnoreCase))
+        {
+            File.Move(source, destination);
+            return true;
+        }
+
         FileStream output;
         try
         {
