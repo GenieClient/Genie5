@@ -267,6 +267,10 @@ public sealed partial class AutoWalkService : ReactiveObject
     /// </summary>
     private string? _departureServerRoomId;
 
+    /// <summary>The map file <see cref="_departureNodeId"/> belongs to. The
+    /// first room of the next map may carry the number of the room just left.</summary>
+    private string? _departureZoneFile;
+
     /// <summary>
     /// Cancel the current walk. Wired to the Cancel button in the indicator
     /// strip; also fires from Esc handler in MainWindow code-behind.
@@ -385,13 +389,14 @@ public sealed partial class AutoWalkService : ReactiveObject
     /// Start a <b>cross-zone</b> attended walk from the current room, using a plan
     /// the caller produced with <see cref="Genie.Core.Mapper.MultiZonePathfinder"/>
     /// (the ViewModel owns the maps dir / connections needed to build it). The
-    /// walker already executes cross-zone <see cref="Genie.Core.Mapper.WalkStep"/>s —
-    /// wait countdown + destination-zone fingerprint arrival — so this just feeds
-    /// it the multi-zone plan. <paramref name="destinationLabel"/> is a display-only
-    /// node (the resolved target's title/id); arrival is confirmed by zone
-    /// fingerprint, not its id. Returns false if already walking or no route.
+    /// walker already executes cross-zone <see cref="Genie.Core.Mapper.WalkStep"/>s,
+    /// so this just feeds it the multi-zone plan. <paramref name="destinationLabel"/>
+    /// carries the target's title and its node id in <paramref name="destinationZone"/>
+    /// (a map file's name without extension); the walk has arrived when the mapper
+    /// stands on that node with that map loaded (#516). Returns false if already
+    /// walking or no route.
     /// </summary>
-    public bool StartCrossZone(MapNode origin, MapNode destinationLabel,
+    public bool StartCrossZone(MapNode origin, MapNode destinationLabel, string destinationZone,
                                Genie.Core.Mapper.MultiZonePath? plan)
     {
         if (Current is { State: AutoWalkState.Active or AutoWalkState.Paused })
@@ -403,15 +408,16 @@ public sealed partial class AutoWalkService : ReactiveObject
             EmitAutomapperSignal(Genie.Core.Mapper.AutomapperSignals.DestinationNotFound);
             return false;
         }
-        return BeginPlan(origin, destinationLabel, plan.Steps, plan.HasCrossZoneHop);
+        return BeginPlan(origin, destinationLabel, plan.Steps, plan.HasCrossZoneHop, destinationZone);
     }
 
     /// <summary>Shared session setup + first-step kick-off for both the single-zone
     /// (<see cref="Start"/>) and cross-zone (<see cref="StartCrossZone"/>) paths.</summary>
     private bool BeginPlan(MapNode origin, MapNode destination,
-                           IReadOnlyList<Genie.Core.Mapper.WalkStep> steps, bool hasCrossZoneHop)
+                           IReadOnlyList<Genie.Core.Mapper.WalkStep> steps, bool hasCrossZoneHop,
+                           string? destinationZone = null)
     {
-        var session = new AutoWalkSession(origin, destination, steps, hasCrossZoneHop);
+        var session = new AutoWalkSession(origin, destination, steps, hasCrossZoneHop, destinationZone);
         session.StatusMessage = $"Walking to {destination.Title} — {session.ProgressText} · Esc to cancel";
         Current = session;
         _sessionChanges.OnNext(session);
@@ -425,6 +431,7 @@ public sealed partial class AutoWalkService : ReactiveObject
         _hiddenExitSearch      = null;
         _departureNodeId       = origin.Id;
         _departureServerRoomId = _mapEngine.CurrentServerRoomId;
+        _departureZoneFile     = _mapEngine.ActiveZone.SourceFile;
 
         // Kick off the first step. Subsequent steps fire from OnRoomChanged
         // when the player arrives at the expected next room.
@@ -632,6 +639,21 @@ public sealed partial class AutoWalkService : ReactiveObject
         // another move (doing so floods DR's typeahead buffer and stalls).
         if (node is null) return;
 
+        // A walk to another map goes by map and node id: an id names a room
+        // only inside its map (#516).
+        var crossMap = Current.DestinationZone is not null;
+        string? zoneFile = null;
+        if (crossMap)
+        {
+            // A map the user is only looking at is not where the character is.
+            if (_mapEngine.ViewIsBrowsing) return;
+            // The game thread may be changing maps under this handler; the
+            // event after the change has the node and its map together.
+            var zone = _mapEngine.ActiveZone;
+            if (!zone.Nodes.TryGetValue(node.Id, out var placed) || !ReferenceEquals(placed, node)) return;
+            zoneFile = zone.SourceFile;
+        }
+
         // Confirm a REAL move before advancing. Normally the mapper node id
         // changing is the signal. But in same-description areas (Lava Field,
         // marsh) the map pins many identical rooms to one node, so node.Id
@@ -640,7 +662,10 @@ public sealed partial class AutoWalkService : ReactiveObject
         // reports, so a uid change rescues pacing when the node id can't.
         // Either signal counts as "we moved"; if both are unchanged it's a
         // repeat/partial CurrentNodeChanged fire and we must not pump a move.
-        var nodeUnchanged = _departureNodeId is { } fromId && node.Id == fromId;
+        // The first room of the next map may carry the id of the room just
+        // left, so a change of map is a move too (#516).
+        var mapChanged    = crossMap && !string.Equals(zoneFile, _departureZoneFile, StringComparison.OrdinalIgnoreCase);
+        var nodeUnchanged = !mapChanged && _departureNodeId is { } fromId && node.Id == fromId;
         var srvUid        = _mapEngine.CurrentServerRoomId;
         var uidChanged    = !string.IsNullOrEmpty(srvUid)
                             && !string.IsNullOrEmpty(_departureServerRoomId)
@@ -660,8 +685,11 @@ public sealed partial class AutoWalkService : ReactiveObject
         // is no longer meaningful.
         if (IsWaitingForCrossZone) StopWaitCountdown();
 
-        // Did we arrive at the destination?
-        if (node.Id == Current.Destination.Id)
+        // Did we arrive at the destination? On a walk to another map its id
+        // counts only in that map: a room on the way can have the same id (#516).
+        var inDestinationMap = !crossMap
+                               || string.Equals(zoneFile, Current.DestinationZone, StringComparison.OrdinalIgnoreCase);
+        if (inDestinationMap && node.Id == Current.Destination.Id)
         {
             Current.StepsCompleted = Current.StepsTotal;
             Current.State          = AutoWalkState.Finished;
@@ -767,6 +795,7 @@ public sealed partial class AutoWalkService : ReactiveObject
         // send: this is the room the next move takes us out of.
         _departureNodeId       = _mapEngine.CurrentNode?.Id;
         _departureServerRoomId = _mapEngine.CurrentServerRoomId;
+        _departureZoneFile     = _mapEngine.ActiveZone.SourceFile;
 
         // Map arcs may carry Genie 4 automapper pacing prefixes
         // (e.g. move="rt north", move="slow south") — directives meaning

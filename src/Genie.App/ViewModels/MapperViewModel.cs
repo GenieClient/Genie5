@@ -2899,10 +2899,11 @@ public partial class MapperViewModel : ReactiveObject
         var plan = pathfinder.FindPath(
             origin.Zone, origin.NodeId.ToString(), destZone, destNodeId.ToString());
 
-        // Display-only nodes (arrival is confirmed by zone fingerprint, not ids).
+        // Stand-in nodes: each id is a node number in its own map, so the walker
+        // is told the destination's map as well (#516).
         var originNode = new MapNode { Id = origin.NodeId, Title = "current location" };
         var destNode   = new MapNode { Id = destNodeId,   Title = destTitle };
-        if (!AutoWalk.StartCrossZone(originNode, destNode, plan))
+        if (!AutoWalk.StartCrossZone(originNode, destNode, destZone, plan))
             LoadStatus = AutoWalk.LastStatusFlash ?? $"No cross-zone path to '{destTitle}'.";
         return true;
     }

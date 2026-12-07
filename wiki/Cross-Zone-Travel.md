@@ -62,7 +62,7 @@ Rooms can be referenced by integer node id or by DragonRealms server-room id (`#
 
 ## The walker
 
-The walker executes cross-zone steps like any other: it sends the transit verb, and when a step carries a wait window (a boat schedule) it shows a countdown ("~4:23 left") in the Mapper indicator strip while it waits for the destination zone's room to fingerprint in. Arrival is confirmed by the destination zone matching, and the same attended-mode rules apply as for a single-zone walk — Esc, any typed command, or a disconnect cancels it.
+The walker executes cross-zone steps like any other: it sends the transit verb, and when a step carries a wait window (a boat schedule) it shows a countdown ("~4:23 left") in the Mapper indicator strip while it waits for the destination zone's room to fingerprint in. The walk has arrived when the mapper stands on the destination room with the destination zone's map loaded. Room numbers repeat from map to map, so a room on the way that has the destination's number does not end the walk. The same attended-mode rules apply as for a single-zone walk — Esc, any typed command, or a disconnect cancels it.
 
 ## How a cross-zone walk starts
 

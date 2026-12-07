@@ -38,6 +38,11 @@ public sealed class AutoWalkSession
     public MapNode Origin      { get; }
     public MapNode Destination { get; }
 
+    /// <summary>The map file the destination is in, for a walk to another map;
+    /// null for a walk inside one map. Node numbers are local to a map, so the
+    /// number alone does not say the walk has arrived (#516).</summary>
+    public string? DestinationZone { get; }
+
     /// <summary>The full ordered list of walk steps produced by the
     /// pathfinder. Each step is either an intra-zone move (just a verb)
     /// or a cross-zone hop carrying wait-time hints.</summary>
@@ -63,10 +68,12 @@ public sealed class AutoWalkSession
     public string ProgressText => $"{StepsCompleted} of {StepsTotal} rooms";
 
     public AutoWalkSession(MapNode origin, MapNode destination,
-                           IReadOnlyList<WalkStep> plan, bool hasCrossZoneHop = false)
+                           IReadOnlyList<WalkStep> plan, bool hasCrossZoneHop = false,
+                           string? destinationZone = null)
     {
         Origin          = origin;
         Destination     = destination;
+        DestinationZone = destinationZone;
         Plan            = plan;
         StepsTotal      = plan.Count;
         HasCrossZoneHop = hasCrossZoneHop;
