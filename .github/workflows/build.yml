@@ -91,8 +91,30 @@ jobs:
       # Avalonia.Headless (#181 float title-bar). A separate project because
       # booting the headless platform breaks Genie.App.Tests' platform-free
       # [Fact]s (see that csproj's comment).
+      #
+      # One retry, for one known failure only. Avalonia's headless harness
+      # rebuilds the UI dispatcher before every test; if another thread reads
+      # Dispatcher.UIThread in that instant, a single test gets a dispatcher
+      # with no run loop and fails in ~1 ms with PlatformNotSupportedException
+      # at Dispatcher.PushFrame. It hits a different test each time, on either
+      # OS, and cannot happen in the shipped app (which never resets its
+      # dispatcher). The retry runs only when the log shows that signature, so
+      # any other failure - including a real intermittent one - still fails
+      # the job on the first run. A retried run leaves a warning annotation.
       - name: Test (Genie.App.HeadlessTests)
-        run: dotnet test tests/Genie.App.HeadlessTests -c Release --nologo -v minimal
+        shell: bash
+        run: |
+          set -o pipefail
+          run_tests() {
+            dotnet test tests/Genie.App.HeadlessTests -c Release --nologo -v minimal 2>&1 | tee headless-test.log
+          }
+          if run_tests; then exit 0; fi
+          if grep -q 'PlatformNotSupportedException' headless-test.log && grep -q 'Dispatcher\.PushFrame' headless-test.log; then
+            echo "::warning title=Headless harness race::A headless test hit the Avalonia dispatcher race (PlatformNotSupportedException in Dispatcher.PushFrame). Retrying the project once."
+            run_tests
+          else
+            exit 1
+          fi
 
       # The Profiles/ folder was silently shadowed by an over-broad
       # .gitignore rule for five days before another clone surfaced it.
