@@ -294,6 +294,21 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Equal("1", a.Globals["SpellTimer.KhriSilence.active"]);
     }
 
+    /// <summary>Between logins the list is not read again at each prompt. What
+    /// another window adds meanwhile is learned at the next login, or when this
+    /// window writes the list.</summary>
+    [Fact]
+    public void BetweenLogins_TheListIsNotReadAtEachPrompt()
+    {
+        var host = NewHost();
+        var ext = Login(host);
+        File.WriteAllLines(SeenFile(host), new[] { "seen {Khri Hasten}" });   // the other window
+
+        ext.OnPrompt();
+
+        Assert.False(host.Globals.ContainsKey("SpellTimer.KhriHasten.active"));
+    }
+
     /// <summary>A connection that ended before the game named anyone: what it
     /// showed is not taken for the character's.</summary>
     [Fact]
@@ -305,13 +320,41 @@ public class SpellTimerSeenSpellsTests : IDisposable
         var file = File.ReadAllText(SeenFile(host));
 
         host.Reconnect();
-        Refresh(ext, "Khri Silence  (9 roisaen)", "Ethereal Shield  (8 roisaen)");   // whose, is not known
+        Refresh(ext, "Khri Silence  (9 roisaen)", "Ethereal Shield  (8 roisaen)",
+                     "Stellar Collector  (5%, 12 roisaen)");    // whose, is not known
         host.Reconnect();
         Name(ext, host, "Tester");
 
         Assert.False(host.Globals.ContainsKey("SpellTimer.EtherealShield.active"));
+        Assert.False(host.Globals.ContainsKey("SpellTimer.EtherealShield.duration"));
+        Assert.False(host.Globals.ContainsKey("SpellTimer.StellarCollector.charge"));
         Assert.Equal("0", host.Globals["SpellTimer.KhriSilence.active"]);
         Assert.Equal(file, File.ReadAllText(SeenFile(host)));
+
+        Refresh(ext);                                    // out of the table too: the next refresh brings nothing back
+        Assert.False(host.Globals.ContainsKey("SpellTimer.EtherealShield.active"));
+        Assert.False(host.Globals.ContainsKey("SpellTimer.StellarCollector.active"));
+    }
+
+    /// <summary>A spell of the character's list that such a connection showed
+    /// goes back to down, as at login, and not to undefined.</summary>
+    [Fact]
+    public void ASpellOfTheList_ShownOnAConnectionNeverNamed_GoesBackToDown()
+    {
+        var host = NewHost(profile: "Config");
+        var ext = Login(host);
+        Refresh(ext, "Khri Silence  (5 roisaen)", "Stellar Collector  (5%, 12 roisaen)");
+
+        host.Reconnect();
+        Refresh(ext, "Khri Silence  (9 roisaen)", "Stellar Collector  (7%, 10 roisaen)");
+        host.Reconnect();
+        ext.OnPrompt();                                  // the game has not named anyone yet
+
+        Assert.Equal("0", host.Globals["SpellTimer.KhriSilence.active"]);
+        Assert.Equal("0", host.Globals["SpellTimer.KhriSilence.duration"]);
+        Assert.Equal("0", host.Globals["SpellTimer.StellarCollector.active"]);
+        Assert.Equal("0", host.Globals["SpellTimer.StellarCollector.duration"]);
+        Assert.Equal("0", host.Globals["SpellTimer.StellarCollector.charge"]);
     }
 
     /// <summary>Two names on one connection: what was seen under the first is
@@ -364,7 +407,7 @@ public class SpellTimerSeenSpellsTests : IDisposable
         var host = NewHost();
         var ext = Login(host);
         host.Globals["SpellTimer.KhriHasten.active"] = "1";      // set by something else, to what the timer says next
-        Refresh(ext, "Khri Silence  (5 roisaen)", "Khri Hasten  (3 roisaen)");
+        Refresh(ext, "Khri Silence  (5 roisaen)", "Khri Hasten  (3 roisaen)", "Stellar Collector  (5%, 12 roisaen)");
         host.Globals["SpellTimer.KhriSilence.duration"] = "42";  // changed by something else, after the timer
         host.Globals["SpellTimer.KhriSilence.charge"] = "23";    // never the timer's: Silence has no charge
         host.Globals["SpellTimer.Mine.active"] = "1";
@@ -374,6 +417,7 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.False(host.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
         Assert.False(host.Globals.ContainsKey("SpellTimer.KhriHasten.duration"));
         Assert.False(host.Globals.ContainsKey("SpellTimer.KhriHasten.active"));   // it held the timer's value
+        Assert.False(host.Globals.ContainsKey("SpellTimer.StellarCollector.charge"));
         Assert.Equal("42", host.Globals["SpellTimer.KhriSilence.duration"]);
         Assert.Equal("23", host.Globals["SpellTimer.KhriSilence.charge"]);
         Assert.Equal("1", host.Globals["SpellTimer.Mine.active"]);
@@ -487,6 +531,17 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Empty(Directory.GetFiles(host.ProfileDir, "*.tmp"));
     }
 
+    [Fact]
+    public void ACharactersFolderThatIsNotThereYet_IsMadeForTheList()
+    {
+        var host = new Host(Dir("Config"), Path.Combine(_root, "New-Account"));
+        var ext = Login(host);
+
+        Refresh(ext, "Khri Silence  (5 roisaen)");
+
+        Assert.Equal(new[] { "seen {Khri Silence}" }, Seen(SeenFile(host)));
+    }
+
     /// <summary>Two windows that had the same character one after the other: each
     /// read the list before the other added to it.</summary>
     [Fact]
@@ -538,6 +593,26 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Equal("0", host.Globals["SpellTimer.KhriSilence.active"]);
         Assert.Equal("1", host.Globals["SpellTimer.KhriHasten.active"]);
         Assert.Equal(new[] { "seen {Khri Hasten}", "seen {Khri Silence}" }, Seen(SeenFile(host)));
+    }
+
+    /// <summary>With no new spell to write, a list that could not be read at
+    /// login is read at a prompt once the wait after the failure is over, and
+    /// not before.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AListThatCouldNotBeReadAtLogin_IsReadAtAPrompt_OnceTheWaitIsOver(bool waitOver)
+    {
+        var host = NewHost();
+        File.WriteAllLines(SeenFile(host), new[] { "seen {Khri Silence}" });
+        var ext = Start(host, retry: waitOver ? TimeSpan.Zero : TimeSpan.FromHours(1));
+        using (new FileStream(SeenFile(host), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Name(ext, host, "Tester");
+        Assert.False(host.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
+
+        ext.OnPrompt();                                  // nothing up, nothing new
+
+        Assert.Equal(waitOver, host.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
     }
 
     /// <summary>A spell seen while the list could not be read stays the
@@ -628,6 +703,24 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Equal(new[] { "seen {Khri Silence}" }, Seen(SeenFile(host)));
     }
 
+    /// <summary>What could not be written is also written at a prompt of the next
+    /// connection, before the game has named anyone on it.</summary>
+    [Fact]
+    public void WhatCouldNotBeWritten_IsWrittenBeforeTheNextConnectionIsNamed()
+    {
+        var host = NewHost();
+        var ext = Login(host);
+        var temp = SpellTimerExtension.SeenTempFile(SeenFile(host));
+        Directory.CreateDirectory(temp);
+        Refresh(ext, "Khri Silence  (5 roisaen)");       // the write fails
+        Directory.Delete(temp);
+
+        host.Reconnect();
+        ext.OnPrompt();
+
+        Assert.Equal(new[] { "seen {Khri Silence}" }, Seen(SeenFile(host)));
+    }
+
     /// <summary>After a failed write the list is left alone for a while, also
     /// when another new spell shows; a character switch tries once more.</summary>
     [Fact]
@@ -684,6 +777,26 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Equal(new[] { "seen {Ethereal Shield}" }, Seen(SeenFile(host, "mage")));
         Assert.False(File.Exists(SeenFile(host, "thief")));
         Assert.False(host.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
+    }
+
+    /// <summary>What could not be written for one character is tried once more
+    /// when the game names another, also inside the wait.</summary>
+    [Fact]
+    public void WhatCouldNotBeWritten_IsTriedOnceMoreWhenTheGameNamesAnotherCharacter()
+    {
+        var host = NewHost(profile: "Config");
+        var ext = Start(host, retry: TimeSpan.FromHours(1));
+        Name(ext, host, "Thief");
+        var temp = SpellTimerExtension.SeenTempFile(SeenFile(host, "thief"));
+        Directory.CreateDirectory(temp);
+        Refresh(ext, "Khri Silence  (5 roisaen)");       // the write fails
+        Directory.Delete(temp);
+
+        host.Reconnect();
+        Name(ext, host, "Mage");
+
+        Assert.Equal(new[] { "seen {Khri Silence}" }, Seen(SeenFile(host, "thief")));
+        Assert.False(File.Exists(SeenFile(host, "mage")));
     }
 
     [Fact]
