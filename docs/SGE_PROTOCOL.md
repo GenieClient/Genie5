@@ -162,5 +162,11 @@ StormFront mode. `GenieCore` subscribes to `SettingsInfoEvent` once
 hardcoded delay — `<settingsInfo/>` arrives in all three connection modes
 (DirectSGE, LichProxy, DevReplay).
 
+On a login of Genie's own the game does not answer yet at that point. Seen on
+DR in December 2026: the `look`, a `flags` and a script's `put`, all sent at
+`<settingsInfo/>`, went unanswered, and the room shown came from the login
+text. The connect-time flags probe needs its answer, so it waits for the first
+prompt. The `look` and a connect script still go out at `<settingsInfo/>`.
+
 For Wizard (plain-text) mode, no `<settingsInfo/>` ever arrives. `GenieCore`
 fires `look` on the `Connected` event instead.

@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using Genie.Core.Connection;
+using Genie.Core.Events;
+using Xunit;
+
+namespace Genie.Core.Tests;
+
+/// <summary>
+/// The connect-time flags check (#29) on a login of Genie's own. The game answers
+/// nothing that is sent before its login text is out, so the <c>flags</c> sent at
+/// <c>&lt;settingsInfo/&gt;</c> was dropped and the check never ran. It is sent at
+/// the first prompt now. Through Lich the session is already live, and the probe
+/// still goes out at once.
+/// </summary>
+public class FlagsCheckAtLoginTests
+{
+    // The game's report, cut down. Three flags differ from the verified baseline.
+    private const string Report =
+        "<output class=\"mono\"/>\n" +
+        "Usage\n" +
+        "  FLAG {flag_name} {on|off}\n" +
+        "  Flag            Status  Behavior for this setting\n" +
+        "  RoomNames          ON   Display the name of the room in which you are located.\n" +
+        "  Description        ON   Display room descriptions.\n" +
+        "  RoomBrief          OFF  Display the full text of the room description.\n" +
+        "  BattleBrief        OFF  Display normal battle descriptions.\n" +
+        "  CombatBrief        OFF  Display normal battle messages for yourself and others.\n" +
+        "  MonsterBold        ON   Highlight monster names.\n" +
+        "  StatusPrompt       OFF  Do not display status information in front of the prompt.\n" +
+        "  ShowRoomID         ON   You are seeing approved room IDs when LOOKing.\n" +
+        "<output class=\"\"/>\n" +
+        "For other setting options, see AVOID, SET, and TOGGLE.\n" +
+        "<prompt time=\"2\">&gt;</prompt>\n";
+
+    private enum Game { Login, LoginWithALatePrompt, LoginThatNeverComes, LoggedInByLich }
+
+    /// <summary>A stand-in for the game. On a login of the client's own it does what
+    /// DragonRealms does: it drops the client's first line and whatever follows
+    /// within a moment, then sends its login text and a prompt, and from there
+    /// answers <c>flags</c> with the report. With a late prompt, the login text
+    /// comes half a second before the prompt and what the client sends in
+    /// between is kept apart. Logged in by Lich, it answers from the start.</summary>
+    private sealed class FakeGame : IAsyncDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _cts = new();
+        private readonly object _gate = new();
+        private readonly List<string> _dropped = new();
+        private readonly List<string> _beforePrompt = new();
+        private readonly List<string> _answered = new();
+        private readonly Task _serving;
+
+        public FakeGame(Game kind)
+        {
+            _listener.Start();
+            _serving = ServeAsync(kind, _cts.Token);
+        }
+
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+        public List<string> Dropped  { get { lock (_gate) return new List<string>(_dropped); } }
+        public List<string> BeforePrompt { get { lock (_gate) return new List<string>(_beforePrompt); } }
+        public List<string> Answered { get { lock (_gate) return new List<string>(_answered); } }
+
+        private async Task ServeAsync(Game kind, CancellationToken ct)
+        {
+            try
+            {
+                using var client = await _listener.AcceptTcpClientAsync(ct);
+                var stream = client.GetStream();
+                Task Say(string text) => stream.WriteAsync(Encoding.ASCII.GetBytes(text), ct).AsTask();
+
+                // Lines are pumped into a channel so a wait on one can time out
+                // without cutting a read short.
+                var lines = Channel.CreateUnbounded<string>();
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var reader = new StreamReader(stream, Encoding.UTF8);
+                        while (await reader.ReadLineAsync(ct) is { } line)
+                            lines.Writer.TryWrite(line.TrimStart('﻿'));
+                    }
+                    catch { /* the connection ended */ }
+                    finally { lines.Writer.TryComplete(); }
+                }, ct);
+
+                if (kind != Game.LoggedInByLich)
+                {
+                    await Say("<settingsInfo/>\n");
+                    Drop(await lines.Reader.ReadAsync(ct));
+                    using var moment = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    if (kind != Game.LoginThatNeverComes) moment.CancelAfter(300);
+                    try { while (true) Drop(await lines.Reader.ReadAsync(moment.Token)); }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                    if (kind == Game.LoginWithALatePrompt)
+                    {
+                        await Say("Welcome to the game.\n");
+                        using var hold = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        hold.CancelAfter(500);
+                        try { while (true) Early(await lines.Reader.ReadAsync(hold.Token)); }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                        await Say("<prompt time=\"1\">&gt;</prompt>\n");
+                    }
+                    else
+                        await Say("Welcome to the game.\n<prompt time=\"1\">&gt;</prompt>\n");
+                }
+
+                while (true)
+                {
+                    var line = await lines.Reader.ReadAsync(ct);
+                    if (line != "flags") continue;
+                    lock (_gate) _answered.Add(line);
+                    await Say(Report);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ChannelClosedException) { }
+            catch (IOException) { }
+        }
+
+        private void Drop(string line) { lock (_gate) _dropped.Add(line); }
+        private void Early(string line) { lock (_gate) _beforePrompt.Add(line); }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _cts.CancelAsync();
+            _listener.Stop();
+            try { await _serving; } catch { /* already reported by the test */ }
+            _cts.Dispose();
+        }
+    }
+
+    private sealed record Seen(List<string> Echoed, List<string> Text, List<string> Sent,
+                               List<string> Dropped, List<string> BeforePrompt, List<string> Answered);
+
+    private static async Task WaitFor(Func<bool> done, int ms = 15000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(ms);
+        while (!done() && DateTime.UtcNow < deadline) await Task.Delay(15);
+    }
+
+    /// <summary>Connect a real core to the stand-in, wait until <paramref name="until"/>
+    /// holds (or 15 s), then <paramref name="settleMs"/> more, and hand back what
+    /// each side saw.</summary>
+    private static async Task<Seen> ConnectAsync(Game kind, Func<Seen, bool> until,
+                                                 bool flagsCheck = true, int settleMs = 400)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gc_flagslogin_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        await using var game = new FakeGame(kind);
+        try
+        {
+            await using var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
+            core.Config.FlagsCheck = flagsCheck;
+            var gate = new object();
+            var echoed = new List<string>();
+            var text = new List<string>();
+            var sent = new List<string>();
+            core.EchoLine += line => { lock (gate) echoed.Add(line); };
+            using var textSub = core.GameEvents.Subscribe(e => { if (e is TextEvent t) lock (gate) text.Add(t.Text); });
+            using var sentSub = core.SentCommands.Subscribe(c => { lock (gate) sent.Add(c); });
+
+            Seen Now()
+            {
+                lock (gate)
+                    return new Seen(new List<string>(echoed), new List<string>(text), new List<string>(sent),
+                                    game.Dropped, game.BeforePrompt, game.Answered);
+            }
+
+            await core.ConnectAsync(new ConnectionConfig
+            {
+                Mode          = kind == Game.LoggedInByLich ? ConnectionMode.LichProxy : ConnectionMode.DevReplay,
+                LichProxyHost = "127.0.0.1",
+                LichProxyPort = game.Port,
+            });
+
+            await WaitFor(() => until(Now()));
+            await Task.Delay(settleMs);
+            return Now();
+        }
+        finally { try { Directory.Delete(dir, true); } catch { /* best effort */ } }
+    }
+
+    private static bool Warned(Seen s) => s.Echoed.Exists(l => l.Contains("flags check"));
+
+    [Fact]
+    public async Task On_a_login_of_its_own_the_check_reads_the_report()
+    {
+        var seen = await ConnectAsync(Game.Login, Warned);
+
+        var warning = Assert.Single(seen.Echoed, l => l.Contains("flags check"));
+        Assert.Contains("BattleBrief is OFF (verified ON)", warning);
+        Assert.Contains("CombatBrief is OFF (verified ON)", warning);
+        Assert.Contains("StatusPrompt is OFF (verified ON)", warning);
+    }
+
+    [Fact]
+    public async Task The_probe_is_sent_once_and_after_the_login_text()
+    {
+        var seen = await ConnectAsync(Game.Login, Warned);
+
+        Assert.Equal(new[] { "flags" }, seen.Answered);
+        Assert.DoesNotContain("flags", seen.Dropped);
+        Assert.Single(seen.Sent, c => c == "flags");   // the report ends in a second prompt
+    }
+
+    [Fact]
+    public async Task The_probe_waits_for_the_prompt_not_for_the_login_text()
+    {
+        var seen = await ConnectAsync(Game.LoginWithALatePrompt, Warned);
+
+        Assert.Empty(seen.BeforePrompt);
+        Assert.Equal(new[] { "flags" }, seen.Answered);
+        Assert.Single(seen.Echoed, l => l.Contains("flags check"));
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_for_the_check_while_the_login_text_is_not_out()
+    {
+        var seen = await ConnectAsync(Game.LoginThatNeverComes, s => s.Dropped.Count > 0);
+
+        Assert.Equal(new[] { "look" }, seen.Dropped);
+        Assert.DoesNotContain("flags", seen.Sent);
+    }
+
+    [Fact]
+    public async Task The_report_itself_is_not_shown()
+    {
+        var seen = await ConnectAsync(Game.Login, Warned);
+
+        Assert.Equal(new[] { "flags" }, seen.Answered);        // a report did come
+        Assert.Contains("Welcome to the game.", seen.Text);
+        Assert.DoesNotContain(seen.Text, l => l.Contains("RoomBrief") || l.Contains("For other setting options"));
+    }
+
+    [Fact]
+    public async Task With_the_check_switched_off_no_flags_is_sent()
+    {
+        var seen = await ConnectAsync(Game.Login, s => s.Text.Contains("Welcome to the game."), flagsCheck: false);
+
+        Assert.DoesNotContain("flags", seen.Sent);
+        Assert.Empty(seen.Answered);
+    }
+
+    [Fact]
+    public async Task Through_Lich_the_probe_still_goes_out_at_once()
+    {
+        // No login text and no prompt come first here: Lich logged in before.
+        var seen = await ConnectAsync(Game.LoggedInByLich, Warned);
+
+        Assert.Equal(new[] { "flags" }, seen.Answered);
+        Assert.Single(seen.Echoed, l => l.Contains("flags check"));
+    }
+}
