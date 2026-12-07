@@ -351,8 +351,10 @@ public sealed class GameConnection : IAsyncDisposable
         _lastServerActivityTicks = Environment.TickCount64;
 
         // UTF-8: DR's XML stream is ASCII-safe but UTF-8 compatible for any
-        // extended characters in player names / room descriptions.
-        _writer = new StreamWriter(_networkStream!, Encoding.UTF8, leaveOpen: true)
+        // extended characters in player names / room descriptions. Without a
+        // byte order mark: Encoding.UTF8 has one, and the writer would send it
+        // (EF BB BF) in front of the first command.
+        _writer = new StreamWriter(_networkStream!, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true)
             { AutoFlush = false, NewLine = "\r\n" };
     }
 
