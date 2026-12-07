@@ -61,10 +61,13 @@ public sealed class ConfigurationDraftPaletteTests : IDisposable
         var connected = _profiles.Add("One", "host", 1, "acct", "", characterName: "One");
         var other = _profiles.Add("Two", "host", 1, "acct", "", characterName: "Two");
         var dir = Directory.CreateDirectory(Path.Combine(_root, other.Name)).FullName;
-        _disk.SaveNames(Path.Combine(_root, "names.json"), [new NameRule("Ada", "Gold"), new NameRule("Shared", "Blue")]);
-        _disk.SaveNames(Path.Combine(dir, "names.json"), [new NameRule("ADA", "White")]);
-        _disk.SavePresets(Path.Combine(_root, "presets.json"), [new PresetRule { Id = "speech", ForegroundColor = "Red" }]);
-        _disk.SavePresets(Path.Combine(dir, "presets.json"), [new PresetRule { Id = "speech", ForegroundColor = "Green", HighlightLine = true }]);
+        _disk.SaveNames(Path.Combine(_root, "names.json"), [new NameRule("Ada", "Gold"), new NameRule("Shared", "Blue", "Navy")]);
+        _disk.SaveNames(Path.Combine(dir, "names.json"), [new NameRule("ADA", "White", "Black")]);
+        _disk.SavePresets(Path.Combine(_root, "presets.json"),
+            [new PresetRule { Id = "speech", ForegroundColor = "Red" },
+             new PresetRule { Id = "whispers", ForegroundColor = "Teal", BackgroundColor = "Maroon", HighlightLine = true }]);
+        _disk.SavePresets(Path.Combine(dir, "presets.json"),
+            [new PresetRule { Id = "speech", ForegroundColor = "Green", BackgroundColor = "Black", HighlightLine = true }]);
 
         var draft = Open(connected);
         draft.SelectedProfile = other;
@@ -81,9 +84,16 @@ public sealed class ConfigurationDraftPaletteTests : IDisposable
         draft.OnNamesChanged();
         draft.OnPresetsChanged();
         Assert.Equal(2, _disk.LoadNames(Path.Combine(dir, "names.json")).Count);
-        Assert.Equal("Gold", _disk.LoadNames(Path.Combine(_root, "names.json")).Single(n => n.Name == "Ada").ForegroundColor);
-        Assert.Equal("Red", _disk.LoadPresets(Path.Combine(_root, "presets.json")).Single(p => p.Id == "speech").ForegroundColor);
-        Assert.Equal("Green", Assert.Single(_disk.LoadPresets(Path.Combine(dir, "presets.json"))).ForegroundColor);
+        Assert.Equal("Black", _disk.LoadNames(Path.Combine(dir, "names.json")).Single(n => n.Name == "ADA").BackgroundColor);
+        var sharedNames = _disk.LoadNames(Path.Combine(_root, "names.json"));
+        Assert.Equal("Gold", sharedNames.Single(n => n.Name == "Ada").ForegroundColor);
+        Assert.Equal("Navy", sharedNames.Single(n => n.Name == "Shared").BackgroundColor);
+        var sharedPresets = _disk.LoadPresets(Path.Combine(_root, "presets.json"));
+        Assert.Equal("Red", sharedPresets.Single(p => p.Id == "speech").ForegroundColor);
+        var whispers = sharedPresets.Single(p => p.Id == "whispers");
+        Assert.Equal(("Maroon", true), (whispers.BackgroundColor, whispers.HighlightLine));
+        var own = Assert.Single(_disk.LoadPresets(Path.Combine(dir, "presets.json")));
+        Assert.Equal(("Green", "Black", true), (own.ForegroundColor, own.BackgroundColor, own.HighlightLine));
     }
 
     [Fact]
@@ -132,6 +142,24 @@ public sealed class ConfigurationDraftPaletteTests : IDisposable
         var presets = _disk.LoadPresets(Path.Combine(dir, "presets.json")).ToDictionary(p => p.Id);
         Assert.Equal("Green", presets["speech"].ForegroundColor);
         Assert.Equal("Blue", presets["whispers"].ForegroundColor);
+    }
+
+    [Fact]
+    public void ASharedPresetStaysSharedInATwoLayerDraftAndOutOfTheProfileFile()
+    {
+        var profile = _profiles.Add("Two", "host", 1, "acct", "", characterName: "Two");
+        var dir = Directory.CreateDirectory(Path.Combine(_root, profile.Name)).FullName;
+        _disk.SavePresets(Path.Combine(_root, "presets.json"), [new PresetRule { Id = "speech", ForegroundColor = "Red" }]);
+        _disk.SavePresets(Path.Combine(dir, "presets.json"), [new PresetRule { Id = "whispers", ForegroundColor = "Blue" }]);
+
+        var draft = Open();
+        var speech = draft.PresetEngine!.Get("speech")!;
+        Assert.Equal("Red", speech.ForegroundColor);
+        Assert.Equal(RuleScope.Global, speech.Scope);
+
+        draft.OnPresetsChanged();
+        Assert.Equal("whispers", Assert.Single(_disk.LoadPresets(Path.Combine(dir, "presets.json"))).Id);
+        Assert.Equal("Red", _disk.LoadPresets(Path.Combine(_root, "presets.json")).Single(p => p.Id == "speech").ForegroundColor);
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);

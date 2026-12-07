@@ -20,6 +20,7 @@ using Genie.Core.Gags;
 using Genie.Core.Highlights;
 using Genie.Core.Macros;
 using Genie.Core.Persistence;
+using Genie.Core.Presets;
 using Genie.Core.Substitutes;
 using Genie.Core.Triggers;
 using Genie.Core.Variables;
@@ -499,10 +500,12 @@ public class PluginsAtStartHeadlessTests : IDisposable
     {
         using var game = new FakeGame();
         var data = Data("data");
-        ProfileOnFakeGame(data, game);
+        var own = ProfileOnFakeGame(data, game);
         var p = new PersistenceService();
         var shared = Path.Combine(data, "Config", "names.json");
         p.SaveNames(shared, new[] { new NameRule("Xander", "Red"), new NameRule("Yara", "Blue") });
+        p.SaveNames(Path.Combine(own, "names.json"), new[] { new NameRule("Zed", "Purple") });
+        p.SavePresets(Path.Combine(own, "presets.json"), new[] { new PresetRule { Id = "speech", ForegroundColor = "Green" } });
         string[] SharedNames() => p.LoadNames(shared).Select(n => n.Name).OrderBy(n => n).ToArray();
 
         var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: data);
@@ -526,6 +529,10 @@ public class PluginsAtStartHeadlessTests : IDisposable
         Assert.Null(live.Match("Xander waves."));
         Assert.Equal(RuleScope.Global, live.Get("Yara")?.Scope);
         Assert.Equal("Green", live.Get("Typed")?.ForegroundColor);
+        // the character's own names and colours load over the shared ones
+        Assert.Equal(RuleScope.Character, live.Get("Zed")?.Scope);
+        Assert.Equal("Green", core.Presets.GetForeground("speech"));
+        Assert.Equal(RuleScope.Character, core.Presets.Get("speech")?.Scope);
 
         // the next save from the Names tab, now live
         var tab = OpenConfiguration(vm);

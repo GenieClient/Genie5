@@ -257,16 +257,7 @@ public sealed class PersistenceService
     }
 
     public List<PresetPersistenceModel> LoadPresets(string path)
-    {
-        if (!File.Exists(path)) return new();
-        try
-        {
-            var entries = JsonSerializer.Deserialize<List<PresetPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read);
-            entries?.RemoveAll(entry => string.IsNullOrWhiteSpace(entry?.Id));
-            return entries ?? new();
-        }
-        catch { return new(); }
-    }
+        => TryLoadPresets(path, out var models, out _) ? models : new();
 
     /// <summary>Like <see cref="LoadPresets"/>, but tells a missing file (true,
     /// empty list) apart from one that exists and can't be read or parsed (false,
@@ -280,6 +271,7 @@ public sealed class PersistenceService
         try
         {
             models = JsonSerializer.Deserialize<List<PresetPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new();
+            models.RemoveAll(entry => string.IsNullOrWhiteSpace(entry?.Id));
             return true;
         }
         catch (Exception ex)
