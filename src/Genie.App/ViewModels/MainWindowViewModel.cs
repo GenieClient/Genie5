@@ -4820,6 +4820,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _floatMemorySaveTimer.Start();
     }
 
+    /// <summary>The main window has closed. The program ends with it and the core
+    /// is not disposed on the way out, so the built-ins are told here: the Spell
+    /// Timer writes the spells it could not write yet.</summary>
+    public void OnMainWindowClosed() => _core?.Scripts.Extensions.Shutdown();
+
     /// <summary>
     /// Capture the geometry of every open float and write the memory now,
     /// cancelling any pending debounce. Called from

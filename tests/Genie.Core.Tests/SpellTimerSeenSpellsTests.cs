@@ -359,11 +359,11 @@ public class SpellTimerSeenSpellsTests : IDisposable
     }
 
     [Fact]
-    public void AReset_TakesBackOnlyTheVariablesTheTimerSet_AndOnlyWhileTheyHoldItsValue()
+    public void AReset_TakesBackTheTimersVariables_OnlyWhileTheyHoldItsValue()
     {
         var host = NewHost();
         var ext = Login(host);
-        host.Globals["SpellTimer.KhriHasten.active"] = "1";      // set by something else, before the timer
+        host.Globals["SpellTimer.KhriHasten.active"] = "1";      // set by something else, to what the timer says next
         Refresh(ext, "Khri Silence  (5 roisaen)", "Khri Hasten  (3 roisaen)");
         host.Globals["SpellTimer.KhriSilence.duration"] = "42";  // changed by something else, after the timer
         host.Globals["SpellTimer.KhriSilence.charge"] = "23";    // never the timer's: Silence has no charge
@@ -373,13 +373,100 @@ public class SpellTimerSeenSpellsTests : IDisposable
 
         Assert.False(host.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
         Assert.False(host.Globals.ContainsKey("SpellTimer.KhriHasten.duration"));
-        Assert.Equal("1", host.Globals["SpellTimer.KhriHasten.active"]);
+        Assert.False(host.Globals.ContainsKey("SpellTimer.KhriHasten.active"));   // it held the timer's value
         Assert.Equal("42", host.Globals["SpellTimer.KhriSilence.duration"]);
         Assert.Equal("23", host.Globals["SpellTimer.KhriSilence.charge"]);
         Assert.Equal("1", host.Globals["SpellTimer.Mine.active"]);
     }
 
+    /// <summary>A script wrote to the timer's variable, and the timer's next value
+    /// was the one the script had put there. The variable holds the timer's
+    /// value: the next character does not read 0 for a spell never seen on it.</summary>
+    [Fact]
+    public void AVariableAScriptSetToTheTimersNextValue_IsStillTakenBackAtAReset()
+    {
+        var host = NewHost(profile: "Config");
+        var ext = Login(host, "Thief");
+        Refresh(ext, "Khri Silence  (5 roisaen)");               // the timer: active 1
+        host.Globals["SpellTimer.KhriSilence.active"] = "0";      // a script
+        Refresh(ext);
+        Refresh(ext);                                             // it dropped: the timer's 0 is there already
+
+        ext.OnReset();
+        host.Reconnect();
+        Name(ext, host, "Mage");
+
+        Assert.False(host.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
+    }
+
+    /// <summary>A script's 0 that a switch left behind does not pass through a
+    /// character that has the spell to one that has never seen it.</summary>
+    [Fact]
+    public void AZeroLeftBehind_IsTheTimersOnceACharacterHasTheSpell_AndGoesAtTheNextSwitch()
+    {
+        var host = NewHost(profile: "Config");
+        File.WriteAllLines(SeenFile(host, "second"), new[] { "seen {Khri Silence}" });
+
+        var ext = Login(host, "First");
+        Refresh(ext, "Khri Silence  (5 roisaen)");               // the timer: active 1
+        host.Globals["SpellTimer.KhriSilence.active"] = "0";      // a script, while the spell is up
+        ext.OnReset();
+        Assert.Equal("0", host.Globals["SpellTimer.KhriSilence.active"]);   // not the timer's value: left
+
+        host.Reconnect();
+        Name(ext, host, "Second");                                // has the spell on its list: down, 0
+        ext.OnReset();
+        host.Reconnect();
+        Name(ext, host, "Third");                                 // never saw it
+
+        Assert.False(host.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
+    }
+
     // ── the file ────────────────────────────────────────────────────────────────
+
+    /// <summary>What a run made under the test's folder, the shared Config
+    /// folder's own files aside.</summary>
+    private string[] Made(Host host)
+        => Directory.GetFileSystemEntries(_root, "*", SearchOption.AllDirectories)
+                    .Where(p => !p.StartsWith(host.ConfigDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                    .OrderBy(p => p, StringComparer.Ordinal).ToArray();
+
+    /// <summary>The name comes from the game and ends up in a file name. Only
+    /// its letters and digits do, so it names one file in the character's folder
+    /// and nothing anywhere else.</summary>
+    [Theory]
+    [InlineData("../Te.st", "test")]
+    [InlineData("x/../../Te.st", "xtest")]      // unfiltered, a file one folder up
+    public void OnlyTheLettersAndDigitsOfTheName_GoIntoTheFileName(string character, string inFile)
+    {
+        var host = NewHost();
+        var before = Made(host);
+
+        var ext = Login(host, character);
+        Refresh(ext, "Khri Silence  (5 roisaen)");
+
+        Assert.Equal(new[] { "seen {Khri Silence}" }, Seen(SeenFile(host, inFile)));
+        Assert.Equal(new[] { SeenFile(host, inFile) }, Made(host).Except(before));
+    }
+
+    /// <summary>A name with no letter or digit in it names no file: nothing is
+    /// read or written for it, and the timer runs as before the game named
+    /// anyone.</summary>
+    [Fact]
+    public void ANameWithNoLetterOrDigit_NamesNoFile()
+    {
+        var host = NewHost();
+        var before = Made(host);
+
+        var ext = Login(host, "../..");
+        Refresh(ext, "Khri Silence  (5 roisaen)");
+        Refresh(ext);
+        Refresh(ext);                                             // it dropped
+        ext.Shutdown();
+
+        Assert.Equal(before, Made(host));
+        Assert.Equal("0", host.Globals["SpellTimer.KhriSilence.active"]);
+    }
 
     [Fact]
     public void TheFile_ListsEachSpellOnce_AndIsWrittenOnlyForANewSpell()
@@ -882,6 +969,31 @@ public class SpellTimerSeenSpellsTests : IDisposable
         Assert.Equal(thief, File.ReadAllText(thiefFile!));
         Assert.False(core.Scripts.Globals.ContainsKey("SpellTimer.KhriSilence.active"));
         Assert.Equal("1", core.Scripts.Globals["SpellTimer.EtherealShield.active"]);
+    }
+
+    /// <summary>A core that is disposed lets the Spell Timer write what it could
+    /// not write, also inside the wait that follows a failed write.</summary>
+    [Fact]
+    public async Task ACoreThatIsDisposed_WritesWhatCouldNotBeWritten()
+    {
+        var dir = Dir("core");
+        var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
+        core.Scripts.OnGameEvent(new AppEvent("Tester", "DR", ""));
+        Refresh(core.Scripts, "Khri Silence  (5 roisaen)");
+        var file = Find(dir, "spelltimer-seen-tester.cfg");
+        Assert.NotNull(file);
+
+        // The next write fails, and the list is left alone for 30 seconds.
+        var temp = SpellTimerExtension.SeenTempFile(file!);
+        Directory.CreateDirectory(temp);
+        Refresh(core.Scripts, "Khri Silence  (4 roisaen)", "Khri Hasten  (3 roisaen)");
+        Directory.Delete(temp);
+        Refresh(core.Scripts, "Khri Silence  (3 roisaen)", "Khri Hasten  (2 roisaen)");
+        Assert.Equal(new[] { "seen {Khri Silence}" }, Seen(file!));
+
+        await core.DisposeAsync();
+
+        Assert.Equal(new[] { "seen {Khri Hasten}", "seen {Khri Silence}" }, Seen(file!));
     }
 
     // ── what must not change ────────────────────────────────────────────────────

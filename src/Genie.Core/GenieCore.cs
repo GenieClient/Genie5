@@ -2701,6 +2701,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         _liveAudit.Dispose();
         AutoMapper.CurrentNodeChanged -= SyncMapperGlobals;
         Plugins.Shutdown();
+        // The built-ins too: the Spell Timer writes what it could not write yet.
+        Scripts.Extensions.Shutdown();
         Scripts.StopAll();
 
         // Complete the relay subjects so any lingering subscriber sees the stream

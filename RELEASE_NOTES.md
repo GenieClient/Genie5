@@ -28,6 +28,17 @@
   the login, which is its own `look`. Through Lich that line reached Lich with the
   bytes on it. The line now goes out as the command alone, as in Genie 4
   ([#514](https://github.com/GenieClient/Genie5/issues/514)).
+- **`$SpellTimer.<Spell>.active` and `.duration` read 0 only for a spell seen on that
+  character, as in Genie 4** — in 5.1.0-beta.1 they read `0` for every spell name, so
+  `if ($SpellTimer.X.active = 0)` was also true for a spell the character does not
+  have, and a script that leaves such spells alone tried to cast them. A spell now
+  reads `0` once it has shown in Active Spells on that character, in this session or
+  an earlier one. A spell never seen on it stays undefined, as before the test build.
+  The spells seen are kept in a file per character, `spelltimer-seen-<character>.cfg`,
+  in the character's profile folder (the shared `Config` folder for a login that has
+  none). The list starts empty with this version, so each spell has to show once
+  before it reads `0` at login
+  ([#531](https://github.com/GenieClient/Genie5/issues/531)).
 - **A second character in the same window starts with its own names and preset colours** —
   connecting a different character in one window kept the first character's name
   highlights and preset colours, and the next save wrote them into the second

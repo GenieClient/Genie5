@@ -102,7 +102,7 @@ public sealed partial class SpellTimerExtension : IGameExtension
     private readonly HashSet<string> _seen    = new(StringComparer.Ordinal);   // the owner's list
     private readonly HashSet<string> _unsaved = new(StringComparer.Ordinal);   // of it, not known to be in the file
     private readonly HashSet<string> _rows    = new(StringComparer.Ordinal);   // seen in Active Spells on this connection
-    // Variable name → the value this timer gave it. A reset takes a variable back
+    // Variable name → the timer's value for it. A reset takes a variable back
     // only while it still holds that value.
     private readonly Dictionary<string, string> _published = new(StringComparer.OrdinalIgnoreCase);
     private int _serial = -1;       // the connection _rows is of
@@ -547,10 +547,10 @@ public sealed partial class SpellTimerExtension : IGameExtension
     private void Set(string name, string value)
     {
         if (!_host.Globals.TryGetValue(name, out var cur) || !string.Equals(cur, value, StringComparison.Ordinal))
-        {
             _host.Globals[name] = value;
-            _published[name] = value;
-        }
+        // Also when the variable holds the value already, whoever wrote it: it
+        // is the timer's value, and a reset takes it back.
+        _published[name] = value;
     }
 
     // ── rendering ───────────────────────────────────────────────────────────────

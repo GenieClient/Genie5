@@ -718,6 +718,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
         // The editors are separate top-level windows, so the app would stay up
         // for them after the main window closes. Their edits were settled above.
         ViewModel?.ScriptEditors.CloseAll();
+        ViewModel?.OnMainWindowClosed();
     }
 
     private void CommandInput_KeyDown(object? sender, KeyEventArgs e)
