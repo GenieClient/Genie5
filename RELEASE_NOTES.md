@@ -36,6 +36,22 @@
   colour. A name or colour set by command and not saved is dropped at the switch, as
   other unsaved rules already were
   ([#519](https://github.com/GenieClient/Genie5/issues/519)).
+- **A `#goto` to another map no longer reports arrival in the wrong room** — room
+  numbers are local to a map, and the walker compared them without asking which map
+  was loaded. A walk to a room in another map stopped, with the arrival line, in the
+  first room on the way that had the destination's number in its own map. Such a walk
+  has now arrived only when the mapper stands on that room in the destination's map.
+  Where the last step lands with another map loaded, a script gets
+  `AUTOMAPPER MOVEMENT FAILED` instead of an arrival
+  ([#516](https://github.com/GenieClient/Genie5/issues/516)).
+- **The flags check at connect now runs on a direct login** — the game answers nothing
+  that is sent before its login text is out, and Genie sent the check's `flags` at
+  that point, so no report came back and the check never warned. It is sent at the
+  first prompt now; through Lich nothing changes. A character with a checked flag in
+  another state than the tested one, BattleBrief, CombatBrief or StatusPrompt OFF for
+  example, now sees the `[genie] flags check` line at each login.
+  `#config flagscheck off` turns the check off
+  ([#526](https://github.com/GenieClient/Genie5/issues/526)).
 
 # Genie 5 — v5.1.0-beta.1
 
