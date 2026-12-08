@@ -11,5 +11,6 @@
     <Project Path="tests/Genie.App.HeadlessTests/Genie.App.HeadlessTests.csproj" />
     <Project Path="tests/Genie.App.Tests/Genie.App.Tests.csproj" />
     <Project Path="tests/Genie.Core.Tests/Genie.Core.Tests.csproj" />
+    <Project Path="tests/Genie.TestPlugin/Genie.TestPlugin.csproj" />
   </Folder>
 </Solution>
