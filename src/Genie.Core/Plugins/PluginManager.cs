@@ -51,6 +51,15 @@ public sealed class PluginManager
         }
         catch (Exception ex) { _host.Log($"[plugin] can't access plugins dir '{pluginsDir}': {ex.Message}"); return; }
 
+        // Images an update or a crash left behind. One still in use, by this Genie
+        // or another, cannot be opened alone and stays.
+        foreach (var image in Directory.EnumerateFiles(pluginsDir, "*" + PluginLoadContext.ImageSuffix))
+        {
+            try { new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.DeleteOnClose).Dispose(); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
         foreach (var dll in Directory.EnumerateFiles(pluginsDir, "*.dll"))
         {
             try { LoadAssembly(dll); }
@@ -87,8 +96,7 @@ public sealed class PluginManager
     private void LoadAssembly(string dllPath)
     {
         var fullPath = Path.GetFullPath(dllPath);
-        var alc = new PluginLoadContext(dllPath);
-        var asm = alc.LoadFromAssemblyPath(dllPath);
+        var alc = PluginLoadContext.Open(fullPath, out var asm);
         var loadedAny = false;
 
         foreach (var type in asm.GetTypes())
@@ -129,7 +137,7 @@ public sealed class PluginManager
         _plugins.Remove(plugin);
         _pluginFiles.Remove(id);
 
-        if (_pluginContexts.Remove(id, out var alc))
+        if (_pluginContexts.Remove(id, out var alc) && !_pluginContexts.ContainsValue(alc))
         {
             try { alc.Unload(); } catch { /* best-effort; GC finishes the unload */ }
         }

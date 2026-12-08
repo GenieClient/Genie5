@@ -2,6 +2,7 @@ using Genie.Plugins;
 
 namespace Genie.TestPlugin;
 
+// Two registrations in the same assembly exercise file-level unload and reload.
 public class PalettePlugin : IGeniePlugin
 {
     public PalettePlugin() : this("test.palette") { }
@@ -23,3 +24,5 @@ public class PalettePlugin : IGeniePlugin
     public void OnPrompt() { }
     public void OnVariableChanged(string name, string value) { }
 }
+
+public sealed class SecondPalettePlugin() : PalettePlugin("test.palette.second");
