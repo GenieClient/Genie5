@@ -874,6 +874,16 @@ public static class Genie4Importer
             // default, 0, is that port on Prime and the right one on the other instances.
             if (Config.GenieConfig.IsGenie4DefaultLichPort(target, value)) value = "0";
 
+            // Genie sends the login key to lichserver, unencrypted. One on another
+            // machine is the player's choice to make in Genie 5, not an import's.
+            if (Config.GenieConfig.IsRemoteLichServer(target, value))
+            {
+                log.Drop(lineNo, line,
+                    $"'lichserver' is another machine ({value.Trim()}). Genie sends the login to it unencrypted, " +
+                    "so it is not imported; if Lich runs there, set it with '#config lichserver " + value.Trim() + "'");
+                continue;
+            }
+
             try
             {
                 config.SetSetting(target, value, showException: true);

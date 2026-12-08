@@ -1025,6 +1025,14 @@ public sealed class GenieConfig
     internal static bool IsGenie4DefaultLichPort(string key, string value) =>
         key.Equals("lichport", StringComparison.OrdinalIgnoreCase) && value.Trim() == "11024";
 
+    /// <summary>A Genie 4 <c>lichserver</c> that is not this machine. Genie
+    /// sends the login key there, unencrypted, so it is not taken over from a
+    /// Genie 4 file or import: the player sets it with <c>#config lichserver</c>.</summary>
+    internal static bool IsRemoteLichServer(string key, string value) =>
+        key.Equals("lichserver", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(value)
+        && !Connection.LichRelay.IsLoopback(value.Trim().Trim('"', '\'').Trim());
+
     public bool Load(string fileName = "settings.cfg")
     {
         var path = Path.IsPathRooted(fileName) ? fileName : Path.Combine(ConfigDir, fileName);
@@ -1048,6 +1056,8 @@ public sealed class GenieConfig
             // was chosen. Genie 5 knows each instance's port, so a file not written
             // by Genie 5 keeps the per-instance default (0) for that value.
             if (!savedSince401 && IsGenie4DefaultLichPort(parts[1], parts[2])) continue;
+            // Nor does it take a lichserver on another machine from such a file.
+            if (!savedSince401 && IsRemoteLichServer(parts[1], parts[2])) continue;
             // Keys owned by another file (update-feeds.json) are never
             // restored from here either — a hand-added line would otherwise
             // overwrite the Updates dialog's choice on every launch.

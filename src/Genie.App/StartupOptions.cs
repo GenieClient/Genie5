@@ -19,6 +19,9 @@ namespace Genie.App;
 ///   profile, the connection is treated as <see cref="ConnectionMode.LichProxy"/>
 ///   — direct SGE needs a password, which is intentionally never accepted on
 ///   the command line.</item>
+///   <item><c>--mode=relay</c> (Genie 4's <c>#lc</c>: Genie logs in, Lich relays)
+///   needs a <c>--profile</c> with a saved password; <c>--host</c>/<c>--port</c>
+///   are then where that Lich listens (<c>lichserver</c> / <c>lichport</c>).</item>
 /// </list>
 /// </summary>
 public sealed class StartupOptions
@@ -105,6 +108,9 @@ public sealed class StartupOptions
         {
             "lich" or "lichproxy" or "proxy" => ConnectionMode.LichProxy,
             "sge"  or "direct" or "directsge" => ConnectionMode.DirectSGE,
+            // Genie 4's #lc: Genie logs in and relays through Lich. Needs a
+            // --profile with a saved password; --host/--port are the Lich end.
+            "relay" or "lichrelay" or "genie4" => ConnectionMode.LichRelay,
             _ => null,
         };
     }

@@ -201,7 +201,7 @@ public static class LichRelay
     /// bind check can tell whether Lich is listening. For another host the check
     /// says nothing, so the connect is simply tried.
     /// </summary>
-    internal static bool IsLoopback(string? host)
+    public static bool IsLoopback(string? host)
     {
         var h = (host ?? "").Trim();
         if (h.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;

@@ -148,6 +148,48 @@ public class LichServerPortSettingsTests : IDisposable
     }
 
     [Fact]
+    public void A_Genie4_import_does_not_carry_a_lichserver_on_another_machine()
+    {
+        var path = Path.Combine(_root, "remote.cfg");
+        File.WriteAllLines(path, new[] { "#config {lichserver} {192.168.1.20}", "#config {lichport} {11024}" });
+        var cfg = NewConfig();
+
+        var r = Genie4Importer.ImportSettings(path, cfg, ImportMode.Merge);
+
+        Assert.Equal(1, r.Imported);   // lichport
+        Assert.Equal(1, r.Skipped);
+        var skip = Assert.Single(r.Skips);
+        Assert.Contains("another machine (192.168.1.20)", skip.Reason);
+        Assert.Contains("#config lichserver 192.168.1.20", skip.Reason);
+        Assert.Equal("127.0.0.1", cfg.LichServer);
+    }
+
+    [Fact]
+    public void A_Genie4_settings_file_does_not_set_a_lichserver_on_another_machine()
+    {
+        var cfg = NewConfig();
+        Directory.CreateDirectory(cfg.ConfigDir);
+        var file = Path.Combine(cfg.ConfigDir, "g4remote.cfg");
+        File.WriteAllLines(file, new[] { "#config {lichserver} {lichbox.lan}" });
+
+        Assert.True(cfg.Load(file));
+        Assert.Equal("127.0.0.1", cfg.LichServer);
+    }
+
+    [Fact]
+    public void A_lichserver_on_another_machine_set_in_Genie5_is_kept()
+    {
+        var dir = Path.Combine(_root, "remote5");
+        var cfg = NewConfig(dir);
+        cfg.SetSetting("lichserver", "lichbox.lan");
+        cfg.Save();
+
+        var again = NewConfig(dir);
+        Assert.True(again.Load());
+        Assert.Equal("lichbox.lan", again.LichServer);
+    }
+
+    [Fact]
     public async Task The_relay_endpoint_comes_from_the_keys_and_the_proxy_is_untouched()
     {
         var dir = Path.Combine(_root, "core");
