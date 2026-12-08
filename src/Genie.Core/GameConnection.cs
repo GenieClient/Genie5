@@ -415,7 +415,9 @@ public sealed class GameConnection : IAsyncDisposable
                 throw new SgeAuthException(
                     $"Lich isn't listening on {relayHost}:{relayPort}. Start Lich with " +
                     $"'{LichRelay.GenieFlag} {string.Join(' ', LichRelay.InstanceFlags(_cfg.GameCode))}' " +
-                    "and no --login, or turn on #config lichautolaunch (with #config lichpath) so Genie starts it.");
+                    "and no --login, or turn on #config lichautolaunch (with #config lichpath) so Genie starts it. " +
+                    "If your Lich logs in by itself (--login ... --headless PORT), save the profile as " +
+                    "'Lich proxy (local)' with that port instead.");
         }
 
         _log.LogInformation("Authenticating via SGE for {Account}", _cfg.AccountName);

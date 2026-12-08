@@ -7861,11 +7861,15 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 }
                 cfg = ConfigFromProfile(profile);
                 // #lc <profile>, as in Genie 4: log in and relay through Lich when
-                // the profile has the credentials (ConnectRequest.ModeForProfile).
+                // the profile has the credentials, unless lichargs are set up for a
+                // Lich that logs in itself (ConnectRequest.ModeForProfile). lichargs
+                // live on the core, so build it now; ConnectAsync then finds it built.
+                if (req.IsLich) EnsureCoreBuilt(profile);
                 cfg = cfg with
                 {
                     Mode = Genie.Core.Commanding.ConnectRequest.ModeForProfile(
-                        cfg.Mode, req.IsLich, hasPassword: cfg.AccountPassword.Length > 0),
+                        cfg.Mode, req.IsLich, hasPassword: cfg.AccountPassword.Length > 0,
+                        lichArguments: _core?.Config.LichArguments),
                 };
                 break;
             }

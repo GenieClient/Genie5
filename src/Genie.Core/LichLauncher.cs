@@ -290,6 +290,11 @@ public static partial class LichLauncher
                 proc.Kill(entireProcessTree: true);
                 proc.WaitForExit(5_000);
                 message = $"[lich] stopped auto-launched process {processId}.";
+                // A Lich started the Genie 4 way and still waiting for its key had
+                // added a hosts-file line; the kill skipped the at_exit that removes
+                // it. Put the file back if it is exactly Lich's edit.
+                LichHostsFile.TryRestoreLeftover(LichHostsFile.SystemPath(), out var hosts);
+                if (hosts.Length > 0) message += " " + hosts;
                 return true;
             }
         }

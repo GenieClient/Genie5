@@ -888,7 +888,7 @@ public sealed class CommandEngine
                     _host.Echo("Auto-launch is off — #lc / #lichconnect attach to an already-running Lich. " +
                                "Set #config lichpath {path} and #config lichautolaunch on to have Genie start it.");
                 _host.Echo("Genie login:\t #lc account password character game, a 'Direct login through Lich' profile, " +
-                           "or #lc with a direct profile when lichargs have no --login / --headless, logs in with Genie " +
+                           "or #lc with a direct profile (unless lichargs have --login / --headless), logs in with Genie " +
                            "and sends the key to a Lich started with --genie and no --login (Genie 4's #lc).");
                 break;
             case "class":

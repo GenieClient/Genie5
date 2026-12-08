@@ -21,10 +21,11 @@ namespace Genie.Core.Commanding;
 /// <para>
 /// <see cref="IsLich"/> is set by the <c>#lichconnect</c> verb — the same forms,
 /// but routed through Lich, as in Genie 4: Genie logs in and sends the game key to
-/// Lich (<see cref="Connection.ConnectionMode.LichRelay"/>) whenever it has the
+/// Lich (<see cref="Connection.ConnectionMode.LichRelay"/>) when it has the
 /// credentials. A profile saved in a Lich mode keeps it; a profile without a
-/// saved password attaches to a running Lich proxy
-/// (<see cref="Connection.ConnectionMode.LichProxy"/>).
+/// saved password, or <c>lichargs</c> for a Lich that logs in itself, attach to a
+/// running Lich proxy (<see cref="Connection.ConnectionMode.LichProxy"/>)
+/// (<see cref="ModeForProfile"/>).
 /// The explicit form logs in with the credentials and sends the game key to Lich,
 /// as Genie 4's <c>#lc</c> did (<see cref="Connection.ConnectionMode.LichRelay"/>).
 /// </para>
@@ -32,13 +33,17 @@ namespace Genie.Core.Commanding;
 public sealed record ConnectRequest(IReadOnlyList<string> Args, bool IsLich)
 {
     /// <summary>The mode a connect to a saved profile uses. <c>#lc</c> keeps a
-    /// profile's own Lich mode; a direct profile with a saved password logs in and
-    /// relays through Lich, as Genie 4's <c>#lc &lt;profile&gt;</c> did; without
-    /// one there is nothing to log in with, so it attaches to a Lich proxy.</summary>
+    /// profile's own Lich mode. A direct profile with a saved password logs in and
+    /// relays through Lich, as Genie 4's <c>#lc &lt;profile&gt;</c> did, unless
+    /// <c>lichargs</c> start a Lich that logs in itself (<c>--login</c>,
+    /// <c>--headless</c>, …): that is the Lich proxy setup, and the relay would
+    /// refuse those arguments anyway. Without a password there is nothing to log
+    /// in with, so it attaches to a Lich proxy.</summary>
     public static Connection.ConnectionMode ModeForProfile(
-        Connection.ConnectionMode profileMode, bool isLich, bool hasPassword) =>
+        Connection.ConnectionMode profileMode, bool isLich, bool hasPassword, string? lichArguments = null) =>
         !isLich || profileMode.GoesThroughLich() ? profileMode
-        : profileMode == Connection.ConnectionMode.DirectSGE && hasPassword ? Connection.ConnectionMode.LichRelay
+        : profileMode == Connection.ConnectionMode.DirectSGE && hasPassword
+          && !Connection.LichRelay.MakesLichLogIn(lichArguments) ? Connection.ConnectionMode.LichRelay
         : Connection.ConnectionMode.LichProxy;
 
     /// <summary>The mode of the explicit <c>account password character game</c>

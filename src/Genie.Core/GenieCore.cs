@@ -2377,15 +2377,6 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     private readonly System.Threading.SemaphoreSlim _connectGate = new(1, 1);
 
     /// <summary>
-    /// Connect (or reconnect) using <paramref name="cfg"/>. Tears down any previous
-    /// connection, resets the persistent game state in place, builds a fresh
-    /// per-connection layer (<see cref="BuildConnection"/>), and dials. The engines,
-    /// ScriptEngine, AutoMapper, Plugins, a running <c>.cmd</c>, and all script
-    /// globals/rule state SURVIVE this — that's the persistent core (issue #88 /
-    /// #46 Phase 3). The host builds one <see cref="GenieCore"/> per app session and
-    /// calls this for every connect.
-    /// </summary>
-    /// <summary>
     /// A <see cref="ConnectionMode.LichRelay"/> config with Genie 4's
     /// <c>lichserver</c> / <c>lichport</c> applied: where Lich waits for the game
     /// key. Only fields still at their defaults are filled, so the host can apply
@@ -2408,6 +2399,15 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         return cfg with { LichRelayHost = host, LichRelayPort = port };
     }
 
+    /// <summary>
+    /// Connect (or reconnect) using <paramref name="cfg"/>. Tears down any previous
+    /// connection, resets the persistent game state in place, builds a fresh
+    /// per-connection layer (<see cref="BuildConnection"/>), and dials. The engines,
+    /// ScriptEngine, AutoMapper, Plugins, a running <c>.cmd</c>, and all script
+    /// globals/rule state SURVIVE this — that's the persistent core (issue #88 /
+    /// #46 Phase 3). The host builds one <see cref="GenieCore"/> per app session and
+    /// calls this for every connect.
+    /// </summary>
     public async Task ConnectAsync(ConnectionConfig cfg, CancellationToken ct = default,
                                    bool reloadRules = true, bool clearPerCharacter = true)
     {

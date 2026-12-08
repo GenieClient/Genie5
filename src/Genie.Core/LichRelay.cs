@@ -171,6 +171,31 @@ public static class LichRelay
         return true;
     }
 
+    /// <summary>Flags with which Lich logs in by itself and serves a front end
+    /// on a port of its own: the Lich proxy setup.</summary>
+    private static readonly string[] SelfLoginFlags =
+        { "--login", "--headless", "--without-frontend", "--detachable-client" };
+
+    /// <summary>
+    /// True when <paramref name="lichArguments"/> start a Lich that logs in by
+    /// itself (<c>--login</c>, <c>--headless</c>, …), i.e. the Lich proxy setup.
+    /// <see cref="TryBuildArguments"/> refuses these for a relay. Arguments that
+    /// don't tokenize count as not, so the relay path reports the bad quote.
+    /// </summary>
+    public static bool MakesLichLogIn(string? lichArguments)
+    {
+        IReadOnlyList<string> argv;
+        try { argv = LichArgs.Tokenize(lichArguments); }
+        catch (FormatException) { return false; }
+
+        return argv.Any(token =>
+        {
+            var eq = token.IndexOf('=');
+            var name = eq > 0 ? token[..eq] : token;
+            return SelfLoginFlags.Contains(name, StringComparer.OrdinalIgnoreCase);
+        });
+    }
+
     /// <summary>
     /// True when <paramref name="host"/> is this machine's loopback, where a
     /// bind check can tell whether Lich is listening. For another host the check
@@ -261,4 +286,81 @@ public enum OwnedLichAction
     Use,
     /// <summary>Stop it and start a new one.</summary>
     Replace,
+}
+
+/// <summary>
+/// The hosts-file line a Lich started the Genie 4 way adds. lich-5's
+/// <c>Lich.modify_hosts</c> copies the hosts file to <c>hosts.bak</c> and appends
+/// <c>127.0.0.1 dr.simutronics.net</c> when it starts listening, and puts the copy
+/// back once a front end connects, on its own two-minute timeout, or in an
+/// <c>at_exit</c> hook. Genie stops a Lich it started with a hard kill, which
+/// skips <c>at_exit</c>, so a Lich killed while still waiting (a failed login,
+/// then a disconnect or a character switch) would leave the line behind and point
+/// direct logins on this machine at 127.0.0.1. This puts the copy back the way
+/// Lich would, and only when the file is exactly that copy plus Lich's line.
+/// Lich can only write the file when Genie runs with the rights to, so on most
+/// machines there is nothing to do.
+/// </summary>
+public static class LichHostsFile
+{
+    /// <summary>The host every DragonRealms instance flag points Lich at.</summary>
+    public const string DragonRealmsGameHost = "dr.simutronics.net";
+
+    private static readonly System.Text.RegularExpressions.Regex LichLine = new(
+        @"\A\n+127\.0\.0\.1\t\t" + System.Text.RegularExpressions.Regex.Escape(DragonRealmsGameHost) + @"\s*\z",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>The hosts file lich-5 edits: <c>drivers\etc\hosts</c> under the
+    /// system folder on Windows, <c>/etc/hosts</c> (or <c>/private/etc/hosts</c>)
+    /// elsewhere. Null when there is none.</summary>
+    public static string? SystemPath()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var p = Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts");
+            return File.Exists(p) ? p : null;
+        }
+        foreach (var p in new[] { "/etc/hosts", "/private/etc/hosts" })
+            if (File.Exists(p)) return p;
+        return null;
+    }
+
+    /// <summary>
+    /// Undoes a Lich hosts edit that was left behind: when <c>{hosts}.bak</c>
+    /// exists and <paramref name="hostsPath"/> is that file plus Lich's line, the
+    /// copy is written back and removed, as lich-5's <c>restore_hosts</c> does.
+    /// Anything else is left alone. Never throws.
+    /// </summary>
+    /// <returns>True when the file was restored; <paramref name="message"/> then
+    /// says so, and on a failed write says why.</returns>
+    public static bool TryRestoreLeftover(string? hostsPath, out string message)
+    {
+        message = string.Empty;
+        if (string.IsNullOrEmpty(hostsPath)) return false;
+        var backup = hostsPath + ".bak";
+        try
+        {
+            if (!File.Exists(hostsPath) || !File.Exists(backup)) return false;
+
+            var saved   = File.ReadAllBytes(backup);
+            var current = Normalize(File.ReadAllText(hostsPath));
+            var before  = Normalize(System.Text.Encoding.UTF8.GetString(saved)).TrimEnd();
+            if (!current.StartsWith(before, StringComparison.Ordinal)) return false;
+            if (!LichLine.IsMatch(current[before.Length..])) return false;
+
+            File.WriteAllBytes(hostsPath, saved);
+            File.Delete(backup);
+            message = $"[lich] restored {hostsPath}: the Lich Genie stopped had added '127.0.0.1 {DragonRealmsGameHost}' to it.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            message = $"[lich] could not restore {hostsPath} from {backup}: {ex.Message}";
+            return false;
+        }
+    }
+
+    // Ruby on Windows writes in text mode, so Lich's "\r\n" can reach the file
+    // as "\r\r\n"; compare with every line ending as "\n".
+    private static string Normalize(string s) => s.Replace("\r\n", "\n").Replace('\r', '\n');
 }

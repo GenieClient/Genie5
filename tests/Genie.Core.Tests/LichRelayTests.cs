@@ -225,4 +225,32 @@ public class LichRelayTests
     [InlineData("lich.example", false)]
     public void Only_loopback_is_probed(string host, bool loopback) =>
         Assert.Equal(loopback, LichRelay.IsLoopback(host));
+
+    [Theory]
+    [InlineData("--login {character} --dragonrealms --genie --headless {port}", ConnectionMode.LichProxy)]   // the wiki's proxy lichargs
+    [InlineData("--genie --headless=8000",                    ConnectionMode.LichProxy)]
+    [InlineData("--without-frontend --detachable-client=8000", ConnectionMode.LichProxy)]
+    [InlineData("--genie --dragonrealms",                     ConnectionMode.LichRelay)]   // Genie 4's
+    [InlineData("",                                           ConnectionMode.LichRelay)]
+    [InlineData(null,                                         ConnectionMode.LichRelay)]
+    public void Lc_with_a_direct_profile_attaches_when_lichargs_log_Lich_in(string? lichargs, ConnectionMode expected) =>
+        Assert.Equal(expected, ConnectRequest.ModeForProfile(ConnectionMode.DirectSGE, isLich: true, hasPassword: true, lichargs));
+
+    [Fact]
+    public void The_lichargs_guard_only_changes_lc_with_a_direct_profile()
+    {
+        const string proxyArgs = "--login {character} --headless {port}";
+        Assert.Equal(ConnectionMode.DirectSGE, ConnectRequest.ModeForProfile(ConnectionMode.DirectSGE, false, true, proxyArgs));
+        Assert.Equal(ConnectionMode.LichRelay, ConnectRequest.ModeForProfile(ConnectionMode.LichRelay, true, true, proxyArgs));
+    }
+
+    [Theory]
+    [InlineData("--login X", true)]
+    [InlineData("--headless 8000", true)]
+    [InlineData("--detachable-client=0 --without-frontend", true)]
+    [InlineData("--genie --dragonrealms --home=C:\\Lich5", false)]
+    [InlineData("--temp=\"/a b", false)]   // unterminated: the relay path reports it
+    [InlineData("", false)]
+    public void Lichargs_for_a_Lich_that_logs_in_itself_are_recognised(string lichargs, bool selfLogin) =>
+        Assert.Equal(selfLogin, LichRelay.MakesLichLogIn(lichargs));
 }
