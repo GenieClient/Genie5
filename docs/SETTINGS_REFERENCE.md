@@ -32,6 +32,8 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 | `lichpath` | *(empty)* | Path to the Lich script to launch (e.g. `lich.rbw`); required for auto-launch. |
 | `lichargs` | *(empty)* | Extra arguments passed to Lich; supports `{character}` and `{port}` placeholders. |
 | `lichstartpause` | `8` | Max seconds to wait for the Lich proxy port to open after launching (clamped 1–120; returns early once the port is up). |
+| `lichserver` | `127.0.0.1` | Genie 4's `lichserver`: where a Lich started the Genie 4 way (`--genie`, no `--login`) waits for the game key, for **Direct login through Lich** and `#lc`. `localhost` works. Not the Lich proxy endpoint (that is the profile's host and port). `#config lichserver ""` resets it. |
+| `lichport` | `0` | Genie 4's `lichport`, for the same mode. `0` is the instance's game port, where Lich listens: 11024 Prime, 11124 Platinum, 11324 The Fallen, 11624 Test. A Genie 4 `lichport 11024` (its default, written for everyone) is read as `0`. |
 | `lichdebug` | `False` | Mirror an owned (auto-launched) Lich session's `temp/debug-*.log` lines into the game window with a `[lich-debug]` prefix. |
 
 ## Window / Input

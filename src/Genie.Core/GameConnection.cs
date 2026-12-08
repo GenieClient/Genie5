@@ -313,6 +313,10 @@ public sealed class GameConnection : IAsyncDisposable
                 await ConnectViaSgeAsync(ct);
                 break;
 
+            case ConnectionMode.LichRelay:
+                await ConnectViaSgeAsync(ct, throughLich: true);
+                break;
+
             case ConnectionMode.LichProxy:
                 _log.LogInformation("Connecting to Lich proxy {Host}:{Port}",
                     _cfg.LichProxyHost, _cfg.LichProxyPort);
@@ -390,8 +394,30 @@ public sealed class GameConnection : IAsyncDisposable
         }
     }
 
-    private async Task ConnectViaSgeAsync(CancellationToken ct)
+    private async Task ConnectViaSgeAsync(CancellationToken ct, bool throughLich = false)
     {
+        // Lich relay: the key goes to a Lich waiting on the instance's game port
+        // (Genie 4's #lc). Lich takes exactly one front end and then stops
+        // listening, so check it is there before logging in: a key spent on a
+        // port nobody listens on is a wasted login, and the reconnect loop would
+        // spend one per attempt.
+        var relayHost = _cfg.LichRelayHost;
+        var relayPort = _cfg.ResolvedLichRelayPort;
+        if (throughLich)
+        {
+            if (_cfg.ClientMode == GameClientMode.Wizard)
+                throw new SgeAuthException(
+                    "Wizard client mode can't go through Lich: Lich waits for the front end's FE line, which Wizard mode never sends.");
+            if (relayPort is < 1 or > 65535)
+                throw new SgeAuthException(
+                    $"no Lich port for the instance '{_cfg.GameCode}'. Pick DR, DRX, DRF or DRT.");
+            if (LichRelay.IsLoopback(relayHost) && !LichLauncher.IsProxyPortInUse(relayHost, relayPort))
+                throw new SgeAuthException(
+                    $"Lich isn't listening on {relayHost}:{relayPort}. Start Lich with " +
+                    $"'{LichRelay.GenieFlag} {string.Join(' ', LichRelay.InstanceFlags(_cfg.GameCode))}' " +
+                    "and no --login, or turn on #config lichautolaunch (with #config lichpath) so Genie starts it.");
+        }
+
         _log.LogInformation("Authenticating via SGE for {Account}", _cfg.AccountName);
         var sgeResult = await _sge.AuthenticateAsync(_cfg, ct);
 
@@ -400,16 +426,34 @@ public sealed class GameConnection : IAsyncDisposable
         _authTransport = sgeResult.UsedTls ? "TLS" : "plaintext";
         AccountPremium = sgeResult.IsPremium;
 
-        _log.LogInformation("SGE OK → connecting to game {Host}:{Port}",
-            sgeResult.GameHost, sgeResult.GamePort);
-        _diag?.Invoke($"[conn] SGE OK ({_authTransport}) → game {sgeResult.GameHost}:{sgeResult.GamePort}");
+        // Through Lich, $gamehost / $gameport name the Lich endpoint, as in the
+        // Lich proxy mode and in Genie 4, which swapped GAMEHOST / GAMEPORT for
+        // lichserver / lichport. Lich opens the game connection itself, to the
+        // host and port its own instance flags give.
+        var dialHost = throughLich ? relayHost : sgeResult.GameHost;
+        var dialPort = throughLich ? relayPort : sgeResult.GamePort;
 
-        ResolvedGameHost = sgeResult.GameHost;
-        ResolvedGamePort = sgeResult.GamePort;
+        if (throughLich)
+        {
+            _log.LogInformation("SGE OK → sending the key to Lich at {Host}:{Port} (game {GameHost}:{GamePort})",
+                dialHost, dialPort, sgeResult.GameHost, sgeResult.GamePort);
+            _diag?.Invoke($"[conn] SGE OK ({_authTransport}) → Lich {dialHost}:{dialPort} (game {sgeResult.GameHost}:{sgeResult.GamePort})");
+        }
+        else
+        {
+            _log.LogInformation("SGE OK → connecting to game {Host}:{Port}",
+                sgeResult.GameHost, sgeResult.GamePort);
+            _diag?.Invoke($"[conn] SGE OK ({_authTransport}) → game {sgeResult.GameHost}:{sgeResult.GamePort}");
+        }
+
+        ResolvedGameHost = dialHost;
+        ResolvedGamePort = dialPort;
 
         var swG = Stopwatch.StartNew();
-        await _tcp!.ConnectAsync(sgeResult.GameHost, sgeResult.GamePort, ct);
-        _diag?.Invoke($"[conn]   game server connected (+{swG.ElapsedMilliseconds}ms)");
+        await _tcp!.ConnectAsync(dialHost, dialPort, ct);
+        _diag?.Invoke(throughLich
+            ? $"[conn]   Lich connected (+{swG.ElapsedMilliseconds}ms)"
+            : $"[conn]   game server connected (+{swG.ElapsedMilliseconds}ms)");
         _networkStream = _tcp.GetStream();
 
         // Send the key (plain ASCII, terminated with '\n') to prove identity.

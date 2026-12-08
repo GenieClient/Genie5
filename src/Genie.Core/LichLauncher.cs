@@ -324,6 +324,12 @@ public static partial class LichLauncher
         LichArgs.Tokenize(arguments);
 
     /// <summary>
+    /// True when something is listening on <paramref name="host"/>:<paramref name="port"/>,
+    /// checked without connecting (see <see cref="IsProxyPortInUse"/>).
+    /// </summary>
+    public static bool IsListening(string host, int port) => IsProxyPortInUse(host, port);
+
+    /// <summary>
     /// True when something is already bound to <paramref name="host"/>:<paramref name="port"/>.
     /// Uses a bind probe — never a TCP connect — so Lich's single-accept detachable
     /// FE listener is not consumed. Internal for tests.

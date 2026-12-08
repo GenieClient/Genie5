@@ -815,6 +815,7 @@ public static class Genie4Importer
             ["servertimeoutcommand"] = "Genie 5 has one idle timer — see '#config activitytimeout'.",
             ["usertimeout"]          = "Genie 5 has one idle timer — see '#config activitytimeout'.",
             ["usertimeoutcommand"]   = "Genie 5 has one idle timer — see '#config activitytimeout'.",
+            ["cmdpath"]              = "Genie 5 starts Lich's Ruby directly, without cmd.exe — set '#config lichruby' if Ruby is not on PATH.",
         };
 
     /// <summary>
@@ -868,6 +869,10 @@ public static class Genie4Importer
             }
 
             var target = RenamedSettings.TryGetValue(key, out var renamed) ? renamed : key;
+
+            // Genie 4 writes lichport 11024 (Prime's game port) for everyone. Genie 5's
+            // default, 0, is that port on Prime and the right one on the other instances.
+            if (Config.GenieConfig.IsGenie4DefaultLichPort(target, value)) value = "0";
 
             try
             {

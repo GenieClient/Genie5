@@ -1,3 +1,5 @@
+using Genie.Core.Connection;
+
 namespace Genie.Core.Commanding;
 
 /// <summary>
@@ -18,8 +20,29 @@ namespace Genie.Core.Commanding;
 ///
 /// <para>
 /// <see cref="IsLich"/> is set by the <c>#lichconnect</c> verb — the same forms,
-/// but routed through a running Lich proxy (maps to
-/// <see cref="Connection.ConnectionMode.LichProxy"/>).
+/// but routed through Lich, as in Genie 4: Genie logs in and sends the game key to
+/// Lich (<see cref="Connection.ConnectionMode.LichRelay"/>) whenever it has the
+/// credentials. A profile saved in a Lich mode keeps it; a profile without a
+/// saved password attaches to a running Lich proxy
+/// (<see cref="Connection.ConnectionMode.LichProxy"/>).
+/// The explicit form logs in with the credentials and sends the game key to Lich,
+/// as Genie 4's <c>#lc</c> did (<see cref="Connection.ConnectionMode.LichRelay"/>).
 /// </para>
 /// </summary>
-public sealed record ConnectRequest(IReadOnlyList<string> Args, bool IsLich);
+public sealed record ConnectRequest(IReadOnlyList<string> Args, bool IsLich)
+{
+    /// <summary>The mode a connect to a saved profile uses. <c>#lc</c> keeps a
+    /// profile's own Lich mode; a direct profile with a saved password logs in and
+    /// relays through Lich, as Genie 4's <c>#lc &lt;profile&gt;</c> did; without
+    /// one there is nothing to log in with, so it attaches to a Lich proxy.</summary>
+    public static Connection.ConnectionMode ModeForProfile(
+        Connection.ConnectionMode profileMode, bool isLich, bool hasPassword) =>
+        !isLich || profileMode.GoesThroughLich() ? profileMode
+        : profileMode == Connection.ConnectionMode.DirectSGE && hasPassword ? Connection.ConnectionMode.LichRelay
+        : Connection.ConnectionMode.LichProxy;
+
+    /// <summary>The mode of the explicit <c>account password character game</c>
+    /// form. <c>#lc</c> logs in and relays the key through Lich, as Genie 4's did.</summary>
+    public static Connection.ConnectionMode ModeForCredentials(bool isLich) =>
+        isLich ? Connection.ConnectionMode.LichRelay : Connection.ConnectionMode.DirectSGE;
+}

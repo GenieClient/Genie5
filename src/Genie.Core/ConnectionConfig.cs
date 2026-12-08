@@ -35,7 +35,33 @@ public enum ConnectionMode
     /// <summary>
     /// Development / testing: connect to a local mock server replaying recorded XML.
     /// </summary>
-    DevReplay
+    DevReplay,
+
+    /// <summary>
+    /// Genie 4's Lich mode: Genie logs in through SGE with the account and
+    /// password, as in <see cref="DirectSGE"/>, then sends the game key to a
+    /// Lich started with <c>--genie --dragonrealms</c> instead of to the game.
+    /// That Lich listens on the game port of the instance it was started for
+    /// (<see cref="LichRelay.ListenPort"/>) and opens the game connection
+    /// itself, so it needs no saved login of its own. Declared last so the
+    /// numbers stored in existing profiles keep their meaning.
+    /// </summary>
+    LichRelay
+}
+
+/// <summary>Grouping of <see cref="ConnectionMode"/> values by what they do.</summary>
+public static class ConnectionModeExtensions
+{
+    /// <summary>True when Genie itself logs in through SGE with an account and
+    /// password: <see cref="ConnectionMode.DirectSGE"/> and
+    /// <see cref="ConnectionMode.LichRelay"/>.</summary>
+    public static bool LogsInWithSge(this ConnectionMode mode) =>
+        mode is ConnectionMode.DirectSGE or ConnectionMode.LichRelay;
+
+    /// <summary>True when the game stream comes through a Lich:
+    /// <see cref="ConnectionMode.LichProxy"/> and <see cref="ConnectionMode.LichRelay"/>.</summary>
+    public static bool GoesThroughLich(this ConnectionMode mode) =>
+        mode is ConnectionMode.LichProxy or ConnectionMode.LichRelay;
 }
 
 /// <summary>
@@ -86,6 +112,29 @@ public sealed record ConnectionConfig
     // ── Lich proxy ──────────────────────────────────────────────────────────
     public string LichProxyHost  { get; init; } = "127.0.0.1";
     public int    LichProxyPort  { get; init; } = 8000;
+
+    // ── Lich relay (Genie 4's lichserver / lichport) ────────────────────────
+    /// <summary>
+    /// <see cref="ConnectionMode.LichRelay"/> only: where Lich listens for the
+    /// game key. Genie 4's <c>lichserver</c>; filled from <c>#config lichserver</c>
+    /// by <see cref="GenieCore.WithLichSettings"/>.
+    /// </summary>
+    public string LichRelayHost  { get; init; } = DefaultLichRelayHost;
+
+    /// <summary>The <see cref="LichRelayHost"/> default: Lich binds 127.0.0.1.</summary>
+    public const string DefaultLichRelayHost = "127.0.0.1";
+
+    /// <summary>
+    /// <see cref="ConnectionMode.LichRelay"/> only: the port Lich listens on.
+    /// 0 (the default) takes the game port of <see cref="GameCode"/> from
+    /// <see cref="LichRelay.ListenPort"/>, which is where Lich listens when it is
+    /// started with the matching instance flags. Genie 4's <c>lichport</c>; filled
+    /// from <c>#config lichport</c> by <see cref="GenieCore.WithLichSettings"/>.
+    /// </summary>
+    public int    LichRelayPort  { get; init; } = 0;
+
+    /// <summary>The port a <see cref="ConnectionMode.LichRelay"/> connect dials.</summary>
+    public int    ResolvedLichRelayPort => LichRelayPort > 0 ? LichRelayPort : LichRelay.ListenPort(GameCode);
 
     // ── Dev replay ──────────────────────────────────────────────────────────
     public string ReplayFilePath { get; init; } = string.Empty;

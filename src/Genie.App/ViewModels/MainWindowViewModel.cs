@@ -4975,6 +4975,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // core does a SINGLE establish attempt — otherwise GameConnection's
         // internal retry loop would compound with the VM-level one.
         var coreCfg          = isAutoReconnect ? cfg with { MaxReconnectAttempts = 0 } : cfg;
+        // Lich relay: #config lichserver / lichport, read now so the auto-launch
+        // waits where the connect will dial (LastConnectionConfig keeps the
+        // unfilled config, so a reconnect reads them afresh).
+        coreCfg              = _core.WithLichSettings(coreCfg);
         ConnectedProfile     = profile;   // null if user typed credentials without picking a saved profile
         LastConnectionConfig = cfg;       // original cadence preserved for the Connect dialog + manual reconnects
         CharacterGuild       = "";        // cleared until this session's `info` reveals the guild
@@ -5039,20 +5043,27 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // lichargs may use {character}/{port} placeholders filled from this connect.
         // Genie-started Lich is owned (PID tracked) and stopped on disconnect /
         // character change; an AlreadyRunning attach is never claimed as owned.
-        if (coreCfg.Mode == ConnectionMode.LichProxy && _core.Config.LichAutoLaunch)
+        //
+        // Lich relay (Genie 4's own #lc): Genie logs in and Lich, started with
+        // --genie and the instance flags, waits for the key on the instance's
+        // game port. That listener takes one front end and closes, so a Lich
+        // that has already taken a session can't be reattached to.
+        if (coreCfg.Mode.GoesThroughLich() && _core.Config.LichAutoLaunch)
         {
-            if (!Genie.Core.Connection.LichLauncher.TryExpandArguments(
-                    _core.Config.LichArguments,
-                    coreCfg.CharacterName,
-                    coreCfg.LichProxyPort,
-                    out var lichArgs,
-                    out var expandError))
+            // Port and arguments: the proxy port with lichargs as given, or for
+            // the relay the instance's game port with --genie and the instance
+            // flags added.
+            if (!Genie.Core.Connection.LichLaunchPlan.TryCreate(
+                    coreCfg, _core.Config.LichArguments, out var plan, out var planError))
             {
-                GameText.AddSystemLine(expandError);
+                GameText.AddSystemLine(planError);
                 return;
             }
+            var lichHost = plan.Host;
+            var lichPort = plan.Port;
+            var lichArgs = plan.Arguments;
 
-            var launchKey = OwnedLichLaunchKey(coreCfg.CharacterName, coreCfg.LichProxyPort);
+            var launchKey = OwnedLichLaunchKey(coreCfg.CharacterName, lichPort);
             // Character/port switch: stop the previous Genie-started Lich so the
             // new --login can bind the proxy port (AlreadyRunning would otherwise
             // leave us attached to the wrong character).
@@ -5064,12 +5075,26 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // only. Calling EnsureRunningAsync here could launch a *second* Lich if
             // the FE port is briefly not listening (Lich recreates the listener
             // after an FE drop) and then overwrite ownership with the new PID.
+            // A relay Lich is never reattached to: it takes one front end, so one
+            // that has stopped listening is replaced (ForOwnedLich).
+            var ownedAction = Genie.Core.Connection.OwnedLichAction.Use;
             if (_ownedLichProcessId is int ownedPid
                 && string.Equals(_ownedLichLaunchKey, launchKey, StringComparison.OrdinalIgnoreCase)
                 && Genie.Core.Connection.LichLauncher.TryIsProcessAlive(ownedPid))
             {
+                ownedAction = Genie.Core.Connection.LichLaunchPlan.ForOwnedLich(
+                    coreCfg.Mode,
+                    coreCfg.Mode == ConnectionMode.LichRelay
+                        && Genie.Core.Connection.LichLauncher.IsListening(lichHost, lichPort));
+                if (ownedAction == Genie.Core.Connection.OwnedLichAction.Replace)
+                    StopOwnedLich();
+            }
+
+            if (ownedAction == Genie.Core.Connection.OwnedLichAction.Reattach
+                && _ownedLichProcessId is int reattachPid)
+            {
                 GameText.AddSystemLine(
-                    $"[lich] reattaching to owned process {ownedPid} on {coreCfg.LichProxyHost}:{coreCfg.LichProxyPort}.");
+                    $"[lich] reattaching to owned process {reattachPid} on {lichHost}:{lichPort}.");
                 SyncOwnedLichDebugTail();
             }
             else
@@ -5092,7 +5117,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 // the UI thread so GameText.Lines isn't mutated during / across a
                 // CollectionChanged (character change races the "disconnected" line).
                 var lich = await Genie.Core.Connection.LichLauncher.EnsureRunningAsync(
-                    coreCfg.LichProxyHost, coreCfg.LichProxyPort,
+                    lichHost, lichPort,
                     _core.Config.LichRubyPath, _core.Config.LichPath, lichArgs,
                     _core.Config.LichStartPause,
                     progress: msg => Avalonia.Threading.Dispatcher.UIThread.Post(
@@ -5115,6 +5140,15 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 }
             }
         }
+
+        // Say where a connect through Lich goes: a script, trigger or settings
+        // import can change lichserver / lichport, and a wrong endpoint otherwise
+        // only shows up as a timeout.
+        if (coreCfg.Mode == ConnectionMode.LichRelay)
+            GameText.AddSystemLine(
+                $"[lich] logging in with Genie, then handing the game to Lich at {coreCfg.LichRelayHost}:{coreCfg.ResolvedLichRelayPort}.");
+        else if (coreCfg.Mode == ConnectionMode.LichProxy)
+            GameText.AddSystemLine($"[lich] connecting to the Lich proxy at {coreCfg.LichProxyHost}:{coreCfg.LichProxyPort}.");
 
         await _core.ConnectAsync(coreCfg, reloadRules: reloadRules, clearPerCharacter: charSwitch);
     }
@@ -6526,7 +6560,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
               }
             : new ConnectionConfig
               {
-                  Mode            = ConnectionMode.DirectSGE,
+                  // A Lich relay profile logs in like a direct one; only where
+                  // the key goes differs (127.0.0.1, the instance's game port).
+                  Mode            = p.Mode == ConnectionMode.LichRelay
+                                        ? ConnectionMode.LichRelay
+                                        : ConnectionMode.DirectSGE,
                   SgeHost         = "eaccess.play.net",
                   SgePort         = 7900,
                   AccountName     = p.AccountName,
@@ -7263,6 +7301,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                         var reserved = Genie.Core.Config.GenieConfig.IsReserved(verb) ? "  (reserved — saved, but not yet wired)" : "  (saved)";
                         GameText.AddSystemLine($"[config] {verb} = {config.GetSetting(sub)}{reserved}");
                     }
+                    catch (ArgumentException ex)
+                    {
+                        // A known key with a value it can't take (e.g. lichport abc):
+                        // say what it takes, not that the key doesn't exist.
+                        GameText.AddSystemLine($"[config] {ex.Message}");
+                    }
                     catch
                     {
                         GameText.AddSystemLine($"[config] Unknown setting '{sub}'. Try #config list.");
@@ -7782,8 +7826,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// Interpret a <see cref="Genie.Core.Commanding.ConnectRequest"/> (Genie 4
     /// grammar: 0 args = reconnect last, 1 arg = saved profile by name, 4 args =
     /// explicit <c>account password character game</c>) and drive the connection,
-    /// disconnecting any live session first. The Lich variant forces
-    /// <see cref="ConnectionMode.LichProxy"/>.
+    /// disconnecting any live session first. The Lich variant attaches to a Lich
+    /// proxy (<see cref="ConnectionMode.LichProxy"/>), except that a Lich relay
+    /// profile stays one and the explicit form logs in and relays the key
+    /// through Lich (<see cref="ConnectionMode.LichRelay"/>), as in Genie 4.
     /// </summary>
     private async Task HandleConnectRequest(Genie.Core.Commanding.ConnectRequest req)
     {
@@ -7814,15 +7860,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                     return;
                 }
                 cfg = ConfigFromProfile(profile);
-                if (req.IsLich && cfg.Mode != ConnectionMode.LichProxy)
-                    cfg = cfg with { Mode = ConnectionMode.LichProxy };
+                // #lc <profile>, as in Genie 4: log in and relay through Lich when
+                // the profile has the credentials (ConnectRequest.ModeForProfile).
+                cfg = cfg with
+                {
+                    Mode = Genie.Core.Commanding.ConnectRequest.ModeForProfile(
+                        cfg.Mode, req.IsLich, hasPassword: cfg.AccountPassword.Length > 0),
+                };
                 break;
             }
 
             case 4:   // explicit: account password character game
+                // #lc with credentials is Genie 4's #lc: Genie logs in and sends
+                // the key to Lich (LichRelay). Attaching to a Lich proxy would
+                // throw the credentials away.
                 cfg = new ConnectionConfig
                 {
-                    Mode            = req.IsLich ? ConnectionMode.LichProxy : ConnectionMode.DirectSGE,
+                    Mode            = Genie.Core.Commanding.ConnectRequest.ModeForCredentials(req.IsLich),
                     SgeHost         = "eaccess.play.net",
                     SgePort         = 7900,
                     AccountName     = args[0],

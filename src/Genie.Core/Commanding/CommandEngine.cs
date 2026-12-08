@@ -878,6 +878,8 @@ public sealed class CommandEngine
                 _host.Echo($"Lich Path:\t {(_config.LichPath.Length == 0 ? "(not set)" : _config.LichPath)}");
                 _host.Echo($"Lich Args:\t {(_config.LichArguments.Length == 0 ? "(none)" : _config.LichArguments)}");
                 _host.Echo($"Start Pause:\t {_config.LichStartPause}s");
+                _host.Echo($"Lich Server:\t {_config.LichServer} (Genie login through Lich)");
+                _host.Echo($"Lich Port:\t {(_config.LichPort == 0 ? "the instance's game port (11024 Prime, 11124 Platinum, 11324 Fallen, 11624 Test)" : _config.LichPort.ToString())}");
                 _host.Echo($"Lich Debug:\t {(_config.LichDebug ? "on" : "off")} (mirror owned temp/debug-*.log)");
                 if (_config.LichArguments.Contains("{character}", StringComparison.OrdinalIgnoreCase)
                     || _config.LichArguments.Contains("{port}", StringComparison.OrdinalIgnoreCase))
@@ -885,6 +887,9 @@ public sealed class CommandEngine
                 if (!_config.LichAutoLaunch)
                     _host.Echo("Auto-launch is off — #lc / #lichconnect attach to an already-running Lich. " +
                                "Set #config lichpath {path} and #config lichautolaunch on to have Genie start it.");
+                _host.Echo("Genie login:\t #lc account password character game, a 'Direct login through Lich' profile, " +
+                           "or #lc with a direct profile when lichargs have no --login / --headless, logs in with Genie " +
+                           "and sends the key to a Lich started with --genie and no --login (Genie 4's #lc).");
                 break;
             case "class":
             case "classes":
