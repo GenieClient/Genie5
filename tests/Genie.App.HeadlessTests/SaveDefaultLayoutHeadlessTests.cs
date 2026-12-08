@@ -981,6 +981,26 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         Assert.Equal("Default", beta.DefaultLayoutName);
     }
 
+    [AvaloniaTheory]
+    [InlineData("a trailing separator")]
+    [InlineData("a step up and back")]
+    public void A_store_made_for_the_same_folder_spelled_another_way_is_the_same_store(string spelling)
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.HandleLayoutCommand("save profile Hunting");
+        var folder = Path.Combine(vm.GetProfileConfigDir(profile), "Layouts");
+        var same = new LayoutStore(spelling == "a trailing separator"
+            ? folder + Path.DirectorySeparatorChar
+            : Path.Combine(folder, "..", "Layouts"));
+        vm.ApplyLayout(same.Load("Hunting")!, same);
+
+        SaveDefault(vm);
+
+        Assert.Equal("Hunting", profile.DefaultLayoutName);
+        Assert.Equal(new[] { "Hunting" }, OwnLayouts(vm, profile).List().ToArray());
+    }
+
     [AvaloniaFact]
     public void A_shared_layout_is_copied_to_a_profile_that_has_none_of_its_name()
     {
@@ -1292,6 +1312,47 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
 
         Assert.Equal("Default", profile.DefaultLayoutName);
         Assert.Null(OwnLayouts(next, profile).Load("Hunting"));
+    }
+
+    // ── a dialog opened and closed between ───────────────────────────────────
+    // Whether the loaded layout is still in its store is asked at the save.
+    // Save Layout As reads the name for its prompt; cancelled, it changes nothing.
+
+    /// <summary>A second window on the same data, connected on the same saved profile.</summary>
+    private MainWindowViewModel OtherWindow(ConnectionProfile profile)
+    {
+        var other = NewVm();
+        var same = other.Profiles.Profiles.Single(p => p.Name == profile.Name);
+        other.ConnectedProfile = same;
+        other.SetProfileLayoutScope(same);
+        return other;
+    }
+
+    [AvaloniaTheory]
+    [InlineData("nothing")]
+    [InlineData("Save Layout As opened and cancelled")]
+    [InlineData("Manage Layouts opened and closed")]
+    public void A_layout_another_window_deleted_and_saved_again_is_saved_over_whatever_was_opened_between(string between)
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.SaveProfiles();
+        vm.HandleLayoutCommand("save profile Hunting");        // the profile's own, on screen
+        var other = OtherWindow(profile);
+
+        other.HandleLayoutCommand("delete Hunting");
+        if (between == "Save Layout As opened and cancelled")
+            Assert.StartsWith("Layout ", SaveAsSuggests(vm));  // gone just now
+        else if (between == "Manage Layouts opened and closed")
+            ManageLayouts(vm, _ => { });
+        other.Display.ShowStatusBar = false;
+        other.HandleLayoutCommand("save profile Hunting");
+        vm.Display.ShowStatusBar = true;
+        SaveDefault(vm);
+
+        Assert.Equal("Hunting", profile.DefaultLayoutName);
+        Assert.Equal(new[] { "Hunting" }, OwnLayouts(vm, profile).List().ToArray());
+        Assert.True(OwnLayouts(vm, profile).Load("Hunting")!.ShowStatusBar);     // this window's arrangement
     }
 
     // ── the typed command and the menu ───────────────────────────────────────

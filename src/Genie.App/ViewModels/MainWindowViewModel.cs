@@ -7617,9 +7617,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         bool Usable(string? name) => !string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name);
 
-        if (LoadedLayoutName() is { } loaded && Usable(loaded))
+        if (LoadedLayoutLeftItsStore()) return FreeLayoutName(DefaultLayoutSaveName, store);
+        if (_loadedLayoutName is { } loaded && Usable(loaded))
             return store.Folder == _loadedLayoutFolder ? loaded : FreeLayoutName(loaded, store);
-        if (!_loadedLayoutLostItsStore && Usable(currentDefault)) return currentDefault!;
+        if (Usable(currentDefault)) return currentDefault!;
         return FreeLayoutName(DefaultLayoutSaveName, store);
     }
 
@@ -7637,32 +7638,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// hold a "Hunting".</summary>
     private string? _loadedLayoutFolder;
 
-    /// <summary>True from the moment the loaded layout is found gone from its
-    /// store until another layout is loaded or saved, or the layout is reset.</summary>
-    private bool _loadedLayoutLostItsStore;
-
     private void RememberLoadedLayout(string? name, Settings.LayoutStore? store)
     {
         _loadedLayoutName   = name;
         _loadedLayoutFolder = store?.Folder;
-        _loadedLayoutLostItsStore = false;
     }
 
-    /// <summary>The loaded layout's name, unless the store it was in no longer
-    /// holds it: deleted or renamed here, in Manage Layouts or by another
-    /// window, or the store was another profile's. Then the name is forgotten,
-    /// so the layout is not written back under it. A layout of that name in
-    /// another store does not keep it.</summary>
-    private string? LoadedLayoutName()
-    {
-        if (_loadedLayoutName is { Length: > 0 } name && _loadedLayoutFolder is not null
-            && !(LoadedLayoutStore()?.Exists(name) ?? false))
-        {
-            RememberLoadedLayout(null, null);
-            _loadedLayoutLostItsStore = true;
-        }
-        return _loadedLayoutName;
-    }
+    /// <summary>True when the store the loaded layout was in no longer holds
+    /// it: deleted or renamed here, in Manage Layouts or by another window, or
+    /// the store was another profile's. A layout of that name in another store
+    /// does not count. Asked at each use and changes nothing: a layout saved
+    /// again under its name is the loaded one again.</summary>
+    private bool LoadedLayoutLeftItsStore()
+        => _loadedLayoutName is { Length: > 0 } name && _loadedLayoutFolder is not null
+           && !(LoadedLayoutStore()?.Exists(name) ?? false);
+
+    /// <summary>The loaded layout's name while its store holds it.</summary>
+    private string? LoadedLayoutName() => LoadedLayoutLeftItsStore() ? null : _loadedLayoutName;
 
     /// <summary>The store the loaded layout was in, when this window still has it.</summary>
     private Settings.LayoutStore? LoadedLayoutStore()
