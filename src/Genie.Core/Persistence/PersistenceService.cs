@@ -139,10 +139,26 @@ public sealed class PersistenceService
     }
 
     public List<NamePersistenceModel> LoadNames(string path)
+        => TryLoadNames(path, out var models, out _) ? models : new();
+
+    /// <summary>As <see cref="TryLoadPresets"/> does for presets: true with an empty
+    /// list for a missing file, false for one that can't be read or parsed.</summary>
+    public bool TryLoadNames(string path, out List<NamePersistenceModel> models, out string? error)
     {
-        if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<NamePersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
-        catch { return new(); }
+        models = new();
+        error  = null;
+        if (!File.Exists(path)) return true;
+        try
+        {
+            models = JsonSerializer.Deserialize<List<NamePersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new();
+            models.RemoveAll(entry => string.IsNullOrWhiteSpace(entry?.Name));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
     }
 
     public void SaveSubstitutes(string path, IEnumerable<SubstituteRule> rules)
@@ -241,11 +257,7 @@ public sealed class PersistenceService
     }
 
     public List<PresetPersistenceModel> LoadPresets(string path)
-    {
-        if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<PresetPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
-        catch { return new(); }
-    }
+        => TryLoadPresets(path, out var models, out _) ? models : new();
 
     /// <summary>Like <see cref="LoadPresets"/>, but tells a missing file (true,
     /// empty list) apart from one that exists and can't be read or parsed (false,
@@ -259,6 +271,7 @@ public sealed class PersistenceService
         try
         {
             models = JsonSerializer.Deserialize<List<PresetPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new();
+            models.RemoveAll(entry => string.IsNullOrWhiteSpace(entry?.Id));
             return true;
         }
         catch (Exception ex)

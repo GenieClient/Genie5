@@ -4451,8 +4451,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             variables:   core.Variables.Store,
             shunts:      core.Shunts);
 
-        LoadLayeredNames(core, p, profileDir, globalDir, single);
-        LoadLayeredPresets(core, p, profileDir, globalDir, single);
+        LayeredRuleLoad.LoadNames(core.NameHighlights, p, globalDir, single ? null : profileDir);
+        LayeredRuleLoad.LoadPresets(core.Presets, p, globalDir, single ? null : profileDir);
         // Preset-coloured UI (the vitals bars, #406) repaints from the loaded set.
         Avalonia.Threading.Dispatcher.UIThread.Post(UserHighlights.NotifyRulesChanged);
 
@@ -4517,28 +4517,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         }
     }
 
-    /// <summary>Layered names.json load (#257): profile names first, then
-    /// global names not shadowed. Add() upserts, so order alone decides.</summary>
-    private void LoadLayeredNames(GenieCore core, PersistenceService p,
-                                  string profileDir, string globalDir, bool single)
-    {
-        List<Genie.Core.Persistence.NamePersistenceModel> Load(string dir)
-        {
-            try { return p.LoadNames(Path.Combine(dir, "names.json")); }
-            catch { return new(); }
-        }
-        var character = single ? new() : Load(profileDir);
-        foreach (var (m, scope) in ScopedRuleLoader.Layer(character, Load(globalDir), x => x.Name))
-        {
-            core.NameHighlights.Add(m.Name, m.ForegroundColor, m.BackgroundColor);   // Add upserts (#154/#148)
-            var added = core.NameHighlights.Rules.FirstOrDefault(
-                r => r.Name.Equals(m.Name, StringComparison.OrdinalIgnoreCase));
-            if (added is not null) added.Scope = scope;
-        }
-    }
-
-    /// <summary>Layered presets.json load (#257/#149): each saved token
-    /// overrides the seeded default; a profile token overrides a global one.</summary>
     /// <summary>
     /// One-time upgrade (public #406). Genie 5 saves every preset, stock values
     /// included, so a presets.json written by an earlier Genie 5 holds Genie 4's
@@ -4589,24 +4567,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         Display.UiPresetsUpgraded = true;
         try { Display.Save(_displayPath); } catch { /* retried next launch */ }
-    }
-
-    private void LoadLayeredPresets(GenieCore core, PersistenceService p,
-                                    string profileDir, string globalDir, bool single)
-    {
-        List<Genie.Core.Persistence.PresetPersistenceModel> Load(string dir)
-        {
-            try { return p.LoadPresets(Path.Combine(dir, "presets.json")); }
-            catch { return new(); }
-        }
-        var character = single ? new() : Load(profileDir);
-        foreach (var (m, scope) in ScopedRuleLoader.Layer(character, Load(globalDir), x => x.Id))
-            core.Presets.Apply(new Genie.Core.Presets.PresetRule
-            {
-                Id = m.Id, ForegroundColor = m.ForegroundColor,
-                BackgroundColor = m.BackgroundColor, HighlightLine = m.HighlightLine,
-                Scope = scope,
-            });
     }
 
     /// <summary>Split-save the merged macro set by scope (#257): Character

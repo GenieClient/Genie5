@@ -20,6 +20,7 @@ using Genie.Core.Gags;
 using Genie.Core.Highlights;
 using Genie.Core.Macros;
 using Genie.Core.Persistence;
+using Genie.Core.Presets;
 using Genie.Core.Substitutes;
 using Genie.Core.Triggers;
 using Genie.Core.Variables;
@@ -453,5 +454,120 @@ public class PluginsAtStartHeadlessTests : IDisposable
 
         await Close(vmFirst);
         await Close(vmLater);
+    }
+
+    /// <summary>The probe plugin and a saved profile, TesterDR, on <paramref name="game"/>.
+    /// Returns the profile's own config folder.</summary>
+    private static string ProfileOnFakeGame(string data, FakeGame game)
+    {
+        PutPlugin(data);
+        var setup = new MainWindowViewModel(startup: null, dataDirectoryOverride: data);
+        var profile = setup.Profiles.Add("TesterDR", "127.0.0.1", game.Port, "acct", "",
+                                         characterName: "Tester", mode: ConnectionMode.LichProxy);
+        Assert.True(setup.Profiles.Save(Path.Combine(data, "Config", "profiles.json")));
+        return setup.GetProfileConfigDir(profile);
+    }
+
+    /// <summary>Edit ▸ Configuration: the view model the dialog is opened with.</summary>
+    private static ConfigurationViewModel OpenConfiguration(MainWindowViewModel vm)
+    {
+        ConfigurationViewModel? opened = null;
+        using var handler = vm.ShowConfigurationDialog.RegisterHandler(ctx => { opened = ctx.Input; ctx.SetOutput(Unit.Default); });
+        vm.ConfigurationCommand.Execute().Subscribe();
+        Dispatcher.UIThread.RunJobs();
+        return opened!;
+    }
+
+    private static void ConnectFromDialog(MainWindowViewModel vm, FakeGame game)
+    {
+        var picked = vm.Profiles.Profiles.Single(x => x.Name == "TesterDR");
+        var cfg = new ConnectionConfig
+        {
+            Mode          = ConnectionMode.LichProxy,
+            LichProxyHost = "127.0.0.1",
+            LichProxyPort = game.Port,
+            CharacterName = picked.CharacterName,
+            GameCode      = "DR",
+            FrontEndId    = picked.FrontEndId,
+        };
+        using var handler = vm.ShowConnectDialog.RegisterHandler(ctx => ctx.SetOutput(new ConnectResult(cfg, picked)));
+        vm.ConnectCommand.Execute().Subscribe();
+        PumpUntil(() => vm.IsConnected, "the connect from the dialog");
+    }
+
+    [AvaloniaFact]
+    public async Task A_shared_name_removed_in_a_draft_before_the_first_connect_does_not_come_back()
+    {
+        using var game = new FakeGame();
+        var data = Data("data");
+        var own = ProfileOnFakeGame(data, game);
+        var p = new PersistenceService();
+        var shared = Path.Combine(data, "Config", "names.json");
+        p.SaveNames(shared, new[] { new NameRule("Xander", "Red"), new NameRule("Yara", "Blue") });
+        p.SaveNames(Path.Combine(own, "names.json"), new[] { new NameRule("Zed", "Purple") });
+        p.SavePresets(Path.Combine(own, "presets.json"), new[] { new PresetRule { Id = "speech", ForegroundColor = "Green" } });
+        string[] SharedNames() => p.LoadNames(shared).Select(n => n.Name).OrderBy(n => n).ToArray();
+
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: data);
+        Start(vm);
+        var core = vm.Core!;
+        Assert.NotNull(core.NameHighlights.Get("Xander"));   // the shared names are live before any connect
+        Type(vm, "#names add Typed Green");                  // and one added by command, not saved
+
+        var draft = OpenConfiguration(vm);
+        Assert.NotSame(core.NameHighlights, draft.NameHighlightEngine);
+        // what the Names tab does on "Remove for all characters"
+        draft.ScopeContextFor("names.json").NoteGlobalDelete!("Xander");
+        draft.NameHighlightEngine!.Remove("Xander");
+        draft.OnNamesChanged();
+        Assert.Equal(new[] { "Yara" }, SharedNames());
+
+        ConnectFromDialog(vm, game);
+
+        var live = core.NameHighlights;
+        Assert.Null(live.Get("Xander"));
+        Assert.Null(live.Match("Xander waves."));
+        Assert.Equal(RuleScope.Global, live.Get("Yara")?.Scope);
+        Assert.Equal("Green", live.Get("Typed")?.ForegroundColor);
+        // the character's own names and colours load over the shared ones
+        Assert.Equal(RuleScope.Character, live.Get("Zed")?.Scope);
+        Assert.Equal("Green", core.Presets.GetForeground("speech"));
+        Assert.Equal(RuleScope.Character, core.Presets.Get("speech")?.Scope);
+
+        // the next save from the Names tab, now live
+        var tab = OpenConfiguration(vm);
+        Assert.Same(live, tab.NameHighlightEngine);
+        tab.OnNamesChanged();
+        Assert.Equal(new[] { "Yara" }, SharedNames());
+
+        await Close(vm);
+    }
+
+    [AvaloniaFact]
+    public async Task A_shared_names_file_that_cannot_be_read_at_the_first_connect_leaves_the_shared_names()
+    {
+        using var game = new FakeGame();
+        var data = Data("data");
+        var own = ProfileOnFakeGame(data, game);
+        var p = new PersistenceService();
+        var shared = Path.Combine(data, "Config", "names.json");
+        p.SaveNames(shared, new[] { new NameRule("Xander", "Red"), new NameRule("Yara", "Blue") });
+        p.SaveNames(Path.Combine(own, "names.json"), new[] { new NameRule("Zed", "Purple") });
+
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: data);
+        Start(vm);
+        var core = vm.Core!;
+        File.WriteAllText(shared, "[{\"Name\": \"Xander\", ");   // half written by another window
+        ConnectFromDialog(vm, game);
+
+        Assert.Equal(RuleScope.Global, core.NameHighlights.Get("Xander")?.Scope);
+        Assert.Equal(RuleScope.Global, core.NameHighlights.Get("Yara")?.Scope);
+        Assert.Equal(RuleScope.Character, core.NameHighlights.Get("Zed")?.Scope);
+
+        // the next save from the Names tab writes them to the shared file again
+        OpenConfiguration(vm).OnNamesChanged();
+        Assert.Equal(new[] { "Xander", "Yara" }, p.LoadNames(shared).Select(n => n.Name).OrderBy(n => n));
+
+        await Close(vm);
     }
 }

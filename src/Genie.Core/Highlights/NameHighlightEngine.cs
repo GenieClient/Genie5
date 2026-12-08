@@ -33,6 +33,20 @@ public sealed class NameHighlightEngine
         RebuildIndex();
     }
 
+    /// <summary>Takes in the names a load of the files gives. When the shared file
+    /// was read, shared names held from an earlier load go first, so one since
+    /// deleted from it does not stay; a name added by command (Character) is kept.</summary>
+    internal void ReplaceShared(IEnumerable<NameRule> names, bool sharedRead)
+    {
+        if (sharedRead)
+            foreach (var held in _rules)
+                if (held.Value.Scope == Persistence.RuleScope.Global)
+                    _rules.TryRemove(held);
+        foreach (var rule in names)
+            _rules[rule.Name] = rule;
+        RebuildIndex();
+    }
+
     public bool Remove(string name) { var r = _rules.TryRemove(name, out _); if (r) RebuildIndex(); return r; }
     public void Clear() { _rules.Clear(); _regex = null; }
     public NameRule? Get(string name) => _rules.TryGetValue(name, out var r) ? r : null;

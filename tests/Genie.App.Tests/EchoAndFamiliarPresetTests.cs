@@ -164,6 +164,23 @@ public class EchoAndFamiliarPresetTests
     }
 
     [Fact]
+    public void Blank_rows_in_the_presets_file_do_not_stop_an_edit()
+    {
+        var global = TempDir();
+        var path   = Path.Combine(global, "presets.json");
+        File.WriteAllText(path, """[null, {"Id": null}, {"Id": " "}, {"Id": "speech", "ForegroundColor": "Lime"}]""");
+        var store  = new PresetColorStore(new PresetEngine(), global, () => null);
+
+        store.SetForeground("inputuser", "#010203");
+
+        var saved = new PersistenceService().LoadPresets(path);
+        Assert.Equal("#010203", saved.Single(m => m.Id == "inputuser").ForegroundColor);
+        Assert.Equal("Lime",    saved.Single(m => m.Id == "speech").ForegroundColor);
+        using var written = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        Assert.Equal(2, written.RootElement.GetArrayLength());   // the blank rows are not written back
+    }
+
+    [Fact]
     public void Missing_presets_file_is_created_with_the_edit()
     {
         var global = TempDir();

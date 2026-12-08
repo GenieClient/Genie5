@@ -5,6 +5,7 @@ using Genie.Core.Aliases;
 using Genie.Core.Classes;
 using Genie.Core.Highlights;
 using Genie.Core.Persistence;
+using Genie.Core.Presets;
 using Genie.Core.Runtime;
 using Genie.Core.Triggers;
 using Genie.Core.Variables;
@@ -188,5 +189,94 @@ public sealed class LayeredRuleLoadTests : IDisposable
 
         var rule = Assert.Single(target.Rules);
         Assert.Equal(RuleScope.Global, rule.Scope);
+    }
+
+    [Fact]
+    public void NamesAndPresets_ProfileValueWinsAsCharacter_SharedOnlyRowsStayGlobal()
+    {
+        _p.SaveNames(Path.Combine(_globalDir, "names.json"), new[] { new NameRule("Ada", "Gold"), new NameRule("Bo", "Blue", "Navy") });
+        _p.SaveNames(Path.Combine(_profileDir, "names.json"), new[] { new NameRule("ADA", "White", "Black") });
+        _p.SavePresets(Path.Combine(_globalDir, "presets.json"), new[]
+        {
+            new PresetRule { Id = "speech", ForegroundColor = "Red" },
+            new PresetRule { Id = "whispers", ForegroundColor = "Teal", BackgroundColor = "Maroon", HighlightLine = true },
+        });
+        _p.SavePresets(Path.Combine(_profileDir, "presets.json"), new[]
+        {
+            new PresetRule { Id = "speech", ForegroundColor = "Green", BackgroundColor = "Black", HighlightLine = true },
+        });
+
+        var names   = new NameHighlightEngine();
+        var presets = new PresetEngine();
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, _profileDir);
+        LayeredRuleLoad.LoadPresets(presets, _p, _globalDir, _profileDir);
+
+        Assert.Equal("White", names.Get("Ada")!.ForegroundColor);
+        Assert.Equal("Black", names.Get("Ada")!.BackgroundColor);
+        Assert.Equal(RuleScope.Character, names.Get("Ada")!.Scope);
+        Assert.Equal("Blue", names.Get("Bo")!.ForegroundColor);
+        Assert.Equal("Navy", names.Get("Bo")!.BackgroundColor);
+        Assert.Equal(RuleScope.Global, names.Get("Bo")!.Scope);
+        var speech = presets.Get("speech")!;
+        Assert.Equal(("Green", "Black", true, RuleScope.Character),
+                     (speech.ForegroundColor, speech.BackgroundColor, speech.HighlightLine, speech.Scope));
+        var whispers = presets.Get("whispers")!;
+        Assert.Equal(("Teal", "Maroon", true, RuleScope.Global),
+                     (whispers.ForegroundColor, whispers.BackgroundColor, whispers.HighlightLine, whispers.Scope));
+    }
+
+    [Fact]
+    public void Names_LoadedNamesHighlightInText()
+    {
+        _p.SaveNames(Path.Combine(_globalDir, "names.json"), new[] { new NameRule("Ada", "Gold") });
+        var names = new NameHighlightEngine();
+
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, null);
+
+        var hit = names.Match("Ada waves.");
+        Assert.NotNull(hit);
+        Assert.Equal("Gold", hit.Value.Rule.ForegroundColor);
+    }
+
+    [Fact]
+    public void Names_ALaterLoadDropsASharedNameGoneFromTheFile_AndKeepsATypedOne()
+    {
+        var shared = Path.Combine(_globalDir, "names.json");
+        _p.SaveNames(shared, new[] { new NameRule("Gone", "Red"), new NameRule("Kept", "Blue") });
+        var names = new NameHighlightEngine();
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, null);            // at program start
+        names.Add("Typed", "Green");                                       // #names add, not saved
+        _p.SaveNames(shared, new[] { new NameRule("Kept", "Blue") });      // removed for all characters
+
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, _profileDir);     // the first connect
+
+        Assert.Null(names.Get("Gone"));
+        Assert.Null(names.Match("Gone again."));
+        Assert.Equal(RuleScope.Global, names.Get("Kept")!.Scope);
+        Assert.Equal("Green", names.Get("Typed")!.ForegroundColor);
+        Assert.NotNull(names.Match("Typed waves."));
+    }
+
+    [Fact]
+    public void Names_ASharedFileThatCannotBeReadLeavesTheHeldSharedNames_AMissingOneDoesNot()
+    {
+        var shared = Path.Combine(_globalDir, "names.json");
+        _p.SaveNames(shared, new[] { new NameRule("Xander", "Red"), new NameRule("Yara", "Blue") });
+        _p.SaveNames(Path.Combine(_profileDir, "names.json"), new[] { new NameRule("Zed", "Purple") });
+        var names = new NameHighlightEngine();
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, null);            // at program start
+        File.WriteAllText(shared, "[{\"Name\": \"Xander\", ");             // half written by another window
+
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, _profileDir);
+
+        Assert.Equal(RuleScope.Global, names.Get("Xander")?.Scope);
+        Assert.Equal(RuleScope.Global, names.Get("Yara")?.Scope);
+        Assert.Equal(RuleScope.Character, names.Get("Zed")?.Scope);
+
+        File.Delete(shared);
+        LayeredRuleLoad.LoadNames(names, _p, _globalDir, _profileDir);
+        Assert.Null(names.Get("Xander"));
+        Assert.Null(names.Get("Yara"));
+        Assert.Equal(RuleScope.Character, names.Get("Zed")?.Scope);
     }
 }

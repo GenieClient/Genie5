@@ -756,8 +756,25 @@ public class ConfigurationViewModel : ReactiveObject
         return _draftHighlights;
     }
 
-    private NameHighlightEngine GetDraftNames()   => _draftNames   ??= new NameHighlightEngine();
-    private PresetEngine        GetDraftPresets() => _draftPresets ??= new PresetEngine();
+    // Kept only once loaded: an empty draft left by a failed load would be
+    // saved over the files.
+    private NameHighlightEngine GetDraftNames()
+    {
+        if (_draftNames is not null) return _draftNames;
+        var names = new NameHighlightEngine();
+        LayeredRuleLoad.LoadNames(names, _persistence, _configRoot,
+            SingleLayer ? null : _profileDirResolver(SelectedProfile));
+        return _draftNames = names;
+    }
+
+    private PresetEngine GetDraftPresets()
+    {
+        if (_draftPresets is not null) return _draftPresets;
+        var presets = new PresetEngine();
+        LayeredRuleLoad.LoadPresets(presets, _persistence, _configRoot,
+            SingleLayer ? null : _profileDirResolver(SelectedProfile));
+        return _draftPresets = presets;
+    }
 
     private TriggerEngineFinal GetDraftTriggers()
     {
