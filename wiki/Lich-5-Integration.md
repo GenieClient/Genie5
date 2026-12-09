@@ -69,13 +69,26 @@ You can mix them: a Lich script can be doing one thing while a Genie `.cmd` scri
 ## Notes & current limits
 
 - **Lich launch: manual by default, auto-launch opt-in.** Out of the box, start Lich first, then connect Genie to it. If you'd rather Genie start Lich for you, turn on auto-launch: set `#config lichpath {path-to-lich.rbw}` and `#config lichautolaunch on`, and Genie will launch Lich before a connect through Lich, in either mode (it's idempotent — if Lich is already up, Genie just connects). Genie 4's `#lc` / `#lconnect` shortcuts work too, and `#ls` dumps the current Lich settings. If `ruby` isn't on your PATH, point Genie at it with `#config lichruby {path-to-ruby}` (Genie 4's `#config rubypath {path}` still works as an alias); `#config lichstartpause N` sets how many seconds (default 8, 1–120) Genie waits for Lich's port to open before giving up.
-- **Dynamic `lichargs`.** Auto-launch expands `{character}` and `{port}` in `#config lichargs` at connect time: `{character}` from the profile's Character field, and `{port}` from the port Lich will listen on. That is the profile's port for a headless Lich, and the instance's game port for the Lich proxy. Nested braces are fine (Genie’s `{…}` config grouping allows them):
+- **Dynamic `lichargs`.** `#config lichargs` is one setting for every profile; you don't put it in a profile. At connect, auto-launch fills in two placeholders from the profile you connect with:
+
+  | Placeholder | Filled from | Example |
+  | --- | --- | --- |
+  | `{character}` | the profile's **Character** field | `Raiyen` |
+  | `{port}` | the port Lich will listen on: the profile's **Port** for a headless Lich, the instance's game port for the Lich proxy | `8000` (headless), `11024` (Prime) |
+
+  **Put one pair of braces round the whole value.** Genie's `{…}` grouping, as in Genie 4, takes the braces off a group of one word. So without the outer pair, `#config lichargs --login {character} --headless {port}` stores `--login character --headless port`, and Lich would log in a character called "character". With it, the inner braces are kept:
 
   ```text
   #config lichpath {/path/to/lich.rbw}
   #config lichargs {--login {character} --dragonrealms --genie --headless {port}}
   #config lichautolaunch on
   ```
+
+  If `lichargs` end up with `--login character` or `--headless port` as plain words, `#config lichargs` and `#ls` both say so, with the command that keeps the braces. `#ls` shows a **Placeholders:** line only while `lichargs` use one, so it isn't there for, say, `--genie --dragonrealms`. The placeholders aren't case-sensitive (`{Character}` works).
+
+  With those `lichargs`, a **Headless Lich** profile with Character `Raiyen` and port `8000` starts `ruby lich.rbw --login Raiyen --dragonrealms --genie --headless 8000`. A second headless profile for another character on port `8001` uses the same `lichargs`. The `--login` name must be a character Lich has a saved login for, because Lich logs in by itself in this mode; without one, use the Lich proxy, where Genie logs in with the profile's saved password.
+
+  **One `lichargs` can't serve both modes.** A headless Lich needs `--login` and `--headless`. The Lich proxy refuses both, since Genie gives it the login. So a Lich proxy profile with the arguments above stops with a message naming `--login`, and a headless profile with Genie 4's `--genie --dragonrealms` stops with one saying those don't open its port. To auto-launch both kinds, change `#config lichargs` when you switch, or start one kind of Lich yourself.
 
   Switch characters by changing the profile Character — Genie stops the Lich it auto-launched before starting the new one. If `{character}` is present but Character is empty, Genie aborts the connect with a clear error.
 
@@ -106,7 +119,7 @@ All of these are `#config` keys, saved in `settings.cfg`. A headless Lich's host
 | `lichautolaunch` | `off` | both | Genie starts Lich before a connect through Lich, if nothing is listening yet. |
 | `lichpath` | *(empty)* | both | The `lich.rbw` to start. Needed for auto-launch. |
 | `lichruby` | *(empty)* | both | The Ruby to run it with; empty uses `ruby` from PATH. Genie 4's `rubypath` is the same setting. |
-| `lichargs` | *(empty)* | both | Extra arguments for Lich, with `{character}` and `{port}` filled in at connect. A headless Lich needs `--login {character} --dragonrealms --genie --headless {port}`. For the Lich proxy Genie adds `--genie` and the instance flags itself, and refuses anything that would make Lich log in. |
+| `lichargs` | *(empty)* | both | Extra arguments for Lich, with `{character}` and `{port}` filled in at connect (put braces round the whole value; see [Dynamic `lichargs`](#notes--current-limits)). A headless Lich needs `--login {character} --dragonrealms --genie --headless {port}`. For the Lich proxy Genie adds `--genie` and the instance flags itself, and refuses anything that would make Lich log in. |
 | `lichstartpause` | `8` | both | Seconds to wait for an auto-launched Lich to open its port (1–120). Genie stops waiting as soon as the port opens. |
 | `lichserver` | `127.0.0.1` | Lich proxy | Where that Lich is waiting. `localhost` works. |
 | `lichport` | `0` | Lich proxy | Its port. `0` means the instance's game port: 11024 Prime, 11124 Platinum, 11324 The Fallen, 11624 Test. |
@@ -156,6 +169,7 @@ Lich writes a debug log for each session to `temp/debug-*.log`. That's the `temp
 | `[lich] Ruby not found at '…'` | `#config lichruby` points at nothing. Fix it, or clear it to use `ruby` from PATH. |
 | `[lich] auto-launch is on but no Lich script was found at '…'` | `#config lichpath` doesn't point at `lich.rbw`. |
 | `[lich] This connect attaches to a headless Lich on HOST:PORT, but #config lichargs … don't make Lich log in and listen there.` | The profile is **Headless Lich** (the old **Lich proxy (local)**), but `lichargs` start a Lich proxy, such as Genie 4's `--genie --dragonrealms`, which listens on the instance's game port instead. Either set the profile to **Lich proxy (Genie 4 style)** and save its password, or give `lichargs` `--login {character} --dragonrealms --genie --headless {port}`. |
+| `[lich] lichargs read '…': if you meant the {character} … placeholder, the braces were taken off …` | The value was set without braces round it, so `{character}` / `{port}` lost theirs. Run the `#config lichargs {…}` the line gives. |
 | `[lich] Lich ignores '--temp' — use --temp=PATH instead …` | Lich's path flags need `=`. |
 | `[lich] … Fix #config lichargs.` | An argument Genie can't use: an unclosed quote, or for the Lich proxy an argument that makes Lich log in. The message names it. |
 | `[lich] waiting for Lich… (n/N s)`, then `[lich] Lich did not open HOST:PORT within Ns.` | Either Lich is slow to start, or it's listening on another port. Check [Lich's logs](#lichs-logs). If Lich is still loading, raise `#config lichstartpause`. If it's listening on a port other than HOST:PORT, fix the port. For a headless Lich the profile's port must match `--headless N` (use `{port}` in `lichargs`). For the Lich proxy leave `lichport` at `0` and use the right instance flags. |

@@ -7565,6 +7565,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                         config.Save();
                         var reserved = Genie.Core.Config.GenieConfig.IsReserved(verb) ? "  (reserved — saved, but not yet wired)" : "  (saved)";
                         GameText.AddSystemLine($"[config] {verb} = {config.GetSetting(sub)}{reserved}");
+                        if (verb == "lichargs" && Genie.Core.Config.GenieConfig.LichArgsBraceHint(config.LichArguments) is { } braceHint)
+                            GameText.AddSystemLine(braceHint);
                     }
                     catch (ArgumentException ex)
                     {

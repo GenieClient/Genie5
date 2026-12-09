@@ -397,6 +397,17 @@ public class LichProxyAppWiringTests : IDisposable
     }
 
     [Fact]
+    public void Setting_lichargs_with_lost_braces_says_how_to_keep_them()
+    {
+        Resolve(isLich: true, "Direct");
+        // What #config lichargs --genie --login {Character} --headless {port} reaches the handler as.
+        typeof(MainWindowViewModel).GetMethod("HandleConfigCommand", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(_vm, new object[] { "lichargs --genie --dragonrealms --login Character --headless port" });
+
+        Assert.True(LastLineSays("#config lichargs {--genie --dragonrealms --login {character} --headless {port}}"));
+    }
+
+    [Fact]
     public void Config_load_prints_what_it_left_out()
     {
         Resolve(isLich: true, "Direct");

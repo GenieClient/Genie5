@@ -1036,6 +1036,38 @@ public sealed class GenieConfig
     internal static bool IsGenie4DefaultLichPort(string key, string value) =>
         key.Equals("lichport", StringComparison.OrdinalIgnoreCase) && value.Trim() == "11024";
 
+    /// <summary>
+    /// A hint when <paramref name="lichArguments"/> look like placeholders whose
+    /// braces were lost: <c>--login character</c> or <c>--headless port</c> as
+    /// plain words. Genie's <c>{…}</c> grouping takes the braces off a one-word
+    /// group, so <c>#config lichargs --login {character} --headless {port}</c>
+    /// stores <c>--login character --headless port</c>; the whole value needs
+    /// braces round it to keep the inner ones. Null when there's nothing to say.
+    /// The hint gives the command with the placeholders put back.
+    /// </summary>
+    public static string? LichArgsBraceHint(string? lichArguments)
+    {
+        if (string.IsNullOrWhiteSpace(lichArguments)) return null;
+        var tokens = lichArguments.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var lost = new List<string>();
+        for (int i = 0; i + 1 < tokens.Length; i++)
+        {
+            var flag = tokens[i]; var next = tokens[i + 1];
+            if (flag.Equals("--login", StringComparison.OrdinalIgnoreCase)
+                && next.Equals("character", StringComparison.OrdinalIgnoreCase))
+            { tokens[i + 1] = "{character}"; if (!lost.Contains("{character}")) lost.Add("{character}"); }
+            else if (flag.Equals("--headless", StringComparison.OrdinalIgnoreCase)
+                     && (next.Equals("port", StringComparison.OrdinalIgnoreCase)
+                         || next.EndsWith(":port", StringComparison.OrdinalIgnoreCase)))
+            { tokens[i + 1] = next[..^4] + "{port}"; if (!lost.Contains("{port}")) lost.Add("{port}"); }
+        }
+        if (lost.Count == 0) return null;
+        return $"[lich] lichargs read '{lichArguments.Trim()}': if you meant the {string.Join(" and ", lost)} " +
+               (lost.Count == 1 ? "placeholder" : "placeholders") + ", the braces were taken off by #config's {…} " +
+               "grouping. Put one pair of braces round the whole value to keep them: " +
+               $"#config lichargs {{{string.Join(' ', tokens)}}}";
+    }
+
     /// <summary>A Genie 4 <c>lichserver</c> that is not this machine. Genie
     /// sends the login key there, unencrypted, so it is not taken over from a
     /// Genie 4 file or import: the player sets it with <c>#config lichserver</c>.</summary>
