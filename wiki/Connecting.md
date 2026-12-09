@@ -66,7 +66,9 @@ A **profile** is a saved connection so you don't retype next time. Save one from
 
 ## Lich proxy mode
 
-If you run Lich 5, start Lich first with `--headless PORT` (for example `--headless 8000`) so it authenticates and waits for a front end on that port, then in Genie's Connect dialog set **Mode** to **Lich proxy (local)** and point it at `127.0.0.1` and the same port. Genie shows the game stream and your Lich scripts keep running underneath. Full details: [Lich 5 Integration](Lich-5-Integration).
+If you run Lich 5, start Lich first with `--headless PORT` (for example `--headless 8000`) so it authenticates and waits for a front end on that port, then in Genie's Connect dialog set **Mode** to **Lich proxy (local)** and point it at `127.0.0.1` and the same port. Genie shows the game stream and your Lich scripts keep running underneath.
+
+If Lich has no saved login, use Genie 4's way instead: start Lich with `--genie --dragonrealms` and no `--login`, and pick **Direct login through Lich (Genie 4 style)**, or type `#lc <profile>`. Genie logs in and hands the game to Lich. Full details for both: [Lich 5 Integration](Lich-5-Integration).
 
 ## Dev replay mode
 

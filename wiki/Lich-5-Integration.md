@@ -4,6 +4,14 @@
 
 > Genie 5 is licensed under **GPL-3.0**; Lich 5 is licensed under the **BSD 3-Clause** license. They are separate programs that talk over a local socket.
 
+## Before you start
+
+- **Install Lich 5 and Ruby.** The [Ruby4Lich5](https://github.com/elanthia-online/Ruby4Lich5) installer sets up Ruby and Lich 5 together: `Ruby4Lich5.exe` on Windows 11, or a one-line install script on macOS and Linux. Lich's own [installing and upgrading guide](https://github.com/elanthia-online/lich-5/wiki/Documentation-for-Installing-and-Upgrading-Lich) covers other setups. Either way you end up with a `lich.rbw` and a `ruby` that can run it.
+- **Pick a mode.** Both are described below:
+  - **Lich proxy mode:** Lich logs in itself, using a character saved in Lich, and Genie attaches to it. Start Lich with `ruby lich.rbw --login YourCharacter --dragonrealms --genie --headless 8000`. `--headless` needs Lich 5.17.0 or newer.
+  - **Direct login through Lich (Genie 4 style):** Genie logs in with your account and password, and Lich needs no saved login. Start Lich with `ruby lich.rbw --genie --dragonrealms`. This is what Genie 4's `#lc` did.
+- **Or let Genie start Lich.** Set `#config lichpath {path-to-lich.rbw}` and `#config lichautolaunch on`, plus `#config lichruby {path-to-ruby}` if `ruby` isn't on your PATH. Genie then starts Lich before each connect through it. See [Lich settings](#lich-settings).
+
 ## Connection modes with Lich
 
 ### 1. Lich proxy mode
@@ -58,8 +66,8 @@ You can mix them: a Lich script can be doing one thing while a Genie `.cmd` scri
 
 ## Notes & current limits
 
-- **Lich launch: manual by default, auto-launch opt-in.** Out of the box, start Lich first, then connect Genie to it. If you'd rather Genie start Lich for you, turn on auto-launch: set `#config lichpath {path-to-lich.rbw}` and `#config lichautolaunch on`, and Genie will launch Lich before a Lich-proxy connect (it's idempotent — if Lich is already up, Genie just connects). Genie 4's `#lc` / `#lconnect` shortcuts work too, and `#ls` dumps the current Lich settings. If `ruby` isn't on your PATH, point Genie at it with `#config lichruby {path-to-ruby}` (Genie 4's `#config rubypath {path}` still works as an alias); `#config lichstartpause N` sets how many seconds (default 8, 1–120) Genie waits for Lich's port to open before giving up.
-- **Dynamic `lichargs`.** Auto-launch expands `{character}` and `{port}` in `#config lichargs` from the Lich-proxy profile's Character field and proxy port at connect time. Nested braces are fine (Genie’s `{…}` config grouping allows them):
+- **Lich launch: manual by default, auto-launch opt-in.** Out of the box, start Lich first, then connect Genie to it. If you'd rather Genie start Lich for you, turn on auto-launch: set `#config lichpath {path-to-lich.rbw}` and `#config lichautolaunch on`, and Genie will launch Lich before a connect through Lich, in either mode (it's idempotent — if Lich is already up, Genie just connects). Genie 4's `#lc` / `#lconnect` shortcuts work too, and `#ls` dumps the current Lich settings. If `ruby` isn't on your PATH, point Genie at it with `#config lichruby {path-to-ruby}` (Genie 4's `#config rubypath {path}` still works as an alias); `#config lichstartpause N` sets how many seconds (default 8, 1–120) Genie waits for Lich's port to open before giving up.
+- **Dynamic `lichargs`.** Auto-launch expands `{character}` and `{port}` in `#config lichargs` at connect time: `{character}` from the profile's Character field, and `{port}` from the port Lich will listen on. That is the proxy port in Lich proxy mode, and the instance's game port in the Genie 4 style. Nested braces are fine (Genie’s `{…}` config grouping allows them):
 
   ```text
   #config lichpath {/path/to/lich.rbw}
@@ -87,8 +95,73 @@ You can mix them: a Lich script can be doing one thing while a Genie `.cmd` scri
 - **`#config lichdebug` + owned Lich.** With auto-launch ownership and `lichdebug` on, Genie tails that session's Lich `temp/debug-*.log` into the game window as `[lich-debug]` lines (ignores older leftover debug files from prior runs). Genie resolves the directory the same way Lich does — `--temp=PATH` (or `--temp-dir=PATH`), else `{--home=PATH}/temp`, else the `temp` folder beside `lich.rbw` — and reports `[lich-debug] no debug-*.log in …` if nothing appears there within 15s, rather than watching an empty path in silence. Independent of `#config conndebug` (Genie-side connection trace) — enable both for a full Lich-proxy connection diagnosis.
 - **Policy still applies.** Running behind Lich doesn't change DragonRealms' [Scripting Policy](https://elanthipedia.play.net/Policy:Scripting_policy). The responsiveness expectation in [Policy Compliance](Policy-Compliance) applies to whatever automation you run, in either tool.
 
+## Lich settings
+
+All of these are `#config` keys, saved in `settings.cfg`. The Lich proxy's host and port aren't among them: they belong to the profile, set in the Connect dialog (default `127.0.0.1:8000`).
+
+| Key | Default | Mode | What it does |
+| --- | --- | --- | --- |
+| `lichautolaunch` | `off` | both | Genie starts Lich before a connect through Lich, if nothing is listening yet. |
+| `lichpath` | *(empty)* | both | The `lich.rbw` to start. Needed for auto-launch. |
+| `lichruby` | *(empty)* | both | The Ruby to run it with; empty uses `ruby` from PATH. Genie 4's `rubypath` is the same setting. |
+| `lichargs` | *(empty)* | both | Extra arguments for Lich, with `{character}` and `{port}` filled in at connect. Proxy mode needs `--login {character} --dragonrealms --genie --headless {port}`. In the Genie 4 style Genie adds `--genie` and the instance flags itself, and refuses anything that would make Lich log in. |
+| `lichstartpause` | `8` | both | Seconds to wait for an auto-launched Lich to open its port (1–120). Genie stops waiting as soon as the port opens. |
+| `lichserver` | `127.0.0.1` | Genie 4 style | Where that Lich is waiting. `localhost` works. |
+| `lichport` | `0` | Genie 4 style | Its port. `0` means the instance's game port: 11024 Prime, 11124 Platinum, 11324 The Fallen, 11624 Test. |
+| `lichdebug` | `off` | both | Mirror the debug log of a Lich that Genie started into the game window (see [Lich's logs](#lichs-logs)). |
+
+`#ls` prints them all. With the defaults:
+
+```text
+Lich Settings
+----------------------------------------------------
+Auto-launch:    off
+Ruby Path:      (from PATH)
+Lich Path:      (not set)
+Lich Args:      (none)
+Start Pause:    8s
+Lich Server:    127.0.0.1 (Genie login through Lich)
+Lich Port:      the instance's game port (11024 Prime, 11124 Platinum, 11324 Fallen, 11624 Test)
+Lich Debug:     off (mirror owned temp/debug-*.log)
+Auto-launch is off — #lc / #lichconnect attach to an already-running Lich. Set #config lichpath {path} and #config lichautolaunch on to have Genie start it.
+Genie login:    #lc account password character game, a 'Direct login through Lich' profile, or #lc with a direct profile (unless lichargs have --login / --headless), logs in with Genie and sends the key to a Lich started with --genie and no --login (Genie 4's #lc).
+```
+
+## `#lc` at a glance
+
+`#lc`, `#lconnect` and `#lichconnect` are the same command. Every Genie 4 form works:
+
+| You type | What happens |
+| --- | --- |
+| `#lc` | Reconnects the last session, the same way it connected. |
+| `#lc <profile>`, a **Direct** profile with a saved password | Genie 4 style: Genie logs in and hands the game to Lich. |
+| `#lc <profile>`, a **Direct** profile, with `--login` / `--headless` in `#config lichargs` | Lich proxy: attaches to the Lich those arguments start. |
+| `#lc <profile>`, a **Direct** profile with no saved password | Lich proxy: Genie has nothing to log in with, so it attaches. |
+| `#lc <profile>`, a profile saved as **Lich proxy (local)** | Lich proxy, at the profile's host and port. |
+| `#lc <profile>`, a profile saved as **Direct login through Lich** | Genie 4 style. |
+| `#lc <account> <password> <character> <game>` | Genie 4 style. |
+
+`<profile>` is a saved profile's name. `#connect` takes the same forms, but it never switches a Direct profile or a set of credentials to Lich: those log in directly. A profile saved in one of the Lich modes connects in that mode either way.
+
+## Lich's logs
+
+Lich writes a debug log for each session to `temp/debug-*.log`. That's the `temp` folder beside `lich.rbw`, or `--temp=PATH`, or `{--home=PATH}/temp` if you start Lich with those. Errors that stop Lich from starting or listening show up there first. With `#config lichdebug on`, Genie mirrors the log of a Lich it started into the game window as `[lich-debug]` lines.
+
+## When it doesn't connect
+
+| Genie says | What it means |
+| --- | --- |
+| `[lich] Ruby not found at '…'` | `#config lichruby` points at nothing. Fix it, or clear it to use `ruby` from PATH. |
+| `[lich] auto-launch is on but no Lich script was found at '…'` | `#config lichpath` doesn't point at `lich.rbw`. |
+| `[lich] Lich ignores '--temp' — use --temp=PATH instead …` | Lich's path flags need `=`. |
+| `[lich] … Fix #config lichargs.` | An argument Genie can't use: an unclosed quote, or in the Genie 4 style an argument that makes Lich log in. The message names it. |
+| `[lich] waiting for Lich… (n/N s)`, then `[lich] Lich did not open HOST:PORT within Ns.` | Either Lich is slow to start, or it's listening on another port. Check [Lich's logs](#lichs-logs). If Lich is still loading, raise `#config lichstartpause`. If it's listening on a port other than HOST:PORT, fix the port. In proxy mode the profile's port must match `--headless N` (use `{port}` in `lichargs`). In the Genie 4 style leave `lichport` at `0` and use the right instance flags. |
+| `Lich isn't listening on HOST:PORT. Start Lich with '--genie …' and no --login …` (Genie 4 style) | No Lich is waiting there. For a Lich on this machine Genie checks before it logs in, so no login is spent. Either Lich isn't started, it's started for another instance (each instance has its own port), or it already took a session: Lich takes one front end in this mode and exits when the session ends, so start it again. |
+| A refused or timed-out connect to `127.0.0.1:8000` (Lich proxy) | Lich isn't running with `--headless` on the profile's port, or it hasn't finished logging in. |
+| Connected, but `,` Lich commands do nothing | The profile is **Direct (SGE login)**, so Lich isn't in the stream. Pick one of the Lich modes. |
+
 ## Related
 
-- [Connecting & Profiles](Connecting) — choosing Lich Proxy in the Connect dialog.
+- [Connecting & Profiles](Connecting) — choosing a Lich mode in the Connect dialog.
 - [Scripting](Scripting) — Genie's native `.cmd` scripts.
 - [Plugins](Plugins) — the .NET plugin ecosystem.
