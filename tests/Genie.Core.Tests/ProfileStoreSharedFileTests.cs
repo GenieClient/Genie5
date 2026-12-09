@@ -1369,6 +1369,79 @@ public class ProfileStoreSharedFileTests
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    // ── reading while another copy saves ─────────────────────────────────────
+    // On Windows the file cannot be opened while a save swaps it in, and the
+    // swap fails while the file is open. A read used to take no lock, so a
+    // window starting during another's save could come up with no profiles,
+    // and a save could fail because another window was reading.
+
+    [Fact]
+    public async Task A_window_starting_while_another_saves_gets_the_whole_list()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            var saver = Seed(path);
+            using var done = new CancellationTokenSource();
+            var problems = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+            var starting = Task.Factory.StartNew(() =>
+            {
+                while (!done.IsCancellationRequested)
+                {
+                    var window = Open(path);
+                    if (window.LastLoadError is { } error) problems.Add(error);
+                    else if (window.Profiles.Count < 3) problems.Add($"{window.Profiles.Count} profiles");
+                }
+            }, TaskCreationOptions.LongRunning);
+
+            var failed = 0;
+            for (var i = 0; i < 40; i++)
+            {
+                saver.Add($"New{i}", "h", 1, $"acct{i}", "pw");
+                if (!saver.Save(path)) failed++;
+            }
+            done.Cancel();
+            await starting;
+
+            Assert.Empty(problems);
+            Assert.Equal(0, failed);
+            Assert.False(File.Exists(path + ".corrupt"));
+            Assert.Equal(43, Open(path).Profiles.Count);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public async Task A_save_waits_out_something_else_that_has_the_file_open_for_a_moment()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var store = Open(path);
+            store.Add("Delta", "h", 1, "acct4", "pw", characterName: "Delta");
+
+            // Not a copy of the app, so it holds no lock: a virus scanner, say.
+            using var open = new ManualResetEventSlim(false);
+            var scanner = Task.Factory.StartNew(() =>
+            {
+                using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                open.Set();
+                Thread.Sleep(60);
+            }, TaskCreationOptions.LongRunning);
+            open.Wait();
+
+            Assert.True(store.Save(path), store.LastSaveError);
+            await scanner;
+            Assert.Equal(new[] { "Alpha", "Bravo", "Carol", "Delta" },
+                         Open(path).Profiles.Select(p => p.Name).ToArray());
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     /// <summary>Holds a profile file's save lock on a thread of its own until
     /// disposed, as another copy of the app does while it is saving.</summary>
     private sealed class OtherCopySaving : IDisposable
