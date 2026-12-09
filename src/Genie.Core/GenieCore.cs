@@ -2379,8 +2379,10 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// <summary>
     /// A <see cref="ConnectionMode.LichRelay"/> config with Genie 4's
     /// <c>lichserver</c> / <c>lichport</c> applied: where Lich waits for the game
-    /// key. Only fields still at their defaults are filled, so the host can apply
-    /// this before an auto-launch and the connect then uses the same endpoint.
+    /// key. Only fields not set for this connect are filled (an empty host, a
+    /// port of 0), so an explicit <c>--host=127.0.0.1</c> wins over the setting,
+    /// and the host can apply this before an auto-launch and the connect then
+    /// uses the same endpoint.
     /// <c>localhost</c> becomes <c>127.0.0.1</c>, the address Lich binds (a
     /// <c>::1</c> attempt first would only slow the connect down). Other modes
     /// come back unchanged.
@@ -2389,9 +2391,9 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     {
         if (cfg.Mode != ConnectionMode.LichRelay) return cfg;
 
-        var host = cfg.LichRelayHost;
-        if (host == ConnectionConfig.DefaultLichRelayHost && !string.IsNullOrWhiteSpace(Config.LichServer))
-            host = Config.LichServer.Trim();
+        var host = string.IsNullOrWhiteSpace(cfg.LichRelayHost)
+            ? (string.IsNullOrWhiteSpace(Config.LichServer) ? ConnectionConfig.DefaultLichRelayHost : Config.LichServer.Trim())
+            : cfg.LichRelayHost.Trim();
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
             host = ConnectionConfig.DefaultLichRelayHost;
 
