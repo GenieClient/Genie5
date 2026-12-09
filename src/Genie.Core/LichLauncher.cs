@@ -290,6 +290,11 @@ public static partial class LichLauncher
                 proc.Kill(entireProcessTree: true);
                 proc.WaitForExit(5_000);
                 message = $"[lich] stopped auto-launched process {processId}.";
+                // A Lich started the Genie 4 way and still waiting for its key had
+                // added a hosts-file line; the kill skipped the at_exit that removes
+                // it. Put the file back if it is exactly Lich's edit.
+                LichHostsFile.TryRestoreLeftover(LichHostsFile.SystemPath(), out var hosts);
+                if (hosts.Length > 0) message += " " + hosts;
                 return true;
             }
         }
@@ -322,6 +327,12 @@ public static partial class LichLauncher
     /// on an unterminated quote; callers abort the launch.</summary>
     private static IReadOnlyList<string> SplitArguments(string arguments) =>
         LichArgs.Tokenize(arguments);
+
+    /// <summary>
+    /// True when something is listening on <paramref name="host"/>:<paramref name="port"/>,
+    /// checked without connecting (see <see cref="IsProxyPortInUse"/>).
+    /// </summary>
+    public static bool IsListening(string host, int port) => IsProxyPortInUse(host, port);
 
     /// <summary>
     /// True when something is already bound to <paramref name="host"/>:<paramref name="port"/>.

@@ -1209,7 +1209,9 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // attached — it never reaches us, so waiting on it means the auto-look
         // and connect script never run (issues #126/#127). Lich's detachable
         // listener only accepts clients after login completes, so TCP
-        // Connected IS the ready signal in this mode.
+        // Connected IS the ready signal in this mode. A Lich relay is not this
+        // case: Genie logs in and the whole login, <settingsInfo/> included,
+        // comes through Lich to Genie, as on a direct login.
         // Flags probe (issue #29) needs the XML stream — skip it in Wizard mode.
         _flagsProbeEligible = cfg.ClientMode != GameClientMode.Wizard;
 
@@ -1259,9 +1261,10 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 // the SGE login: free/basic = 1 line, premium = 2 (premium grants
                 // an extra type-ahead line). A premium+LTB account (3 lines) self-
                 // calibrates up via the server cap message if it ever overruns.
-                // Only DirectSGE knows the tier; Lich/DevReplay keep the default
-                // and rely on cap-message calibration. Refreshes each (re)connect.
-                if (cfg.Mode == ConnectionMode.DirectSGE)
+                // Only a login of Genie's own (DirectSGE, LichRelay) knows the
+                // tier; LichProxy/DevReplay keep the default and rely on
+                // cap-message calibration. Refreshes each (re)connect.
+                if (cfg.Mode.LogsInWithSge())
                     _typeAhead.Limit = connection.AccountPremium ? 2 : 1;
 
                 // Fresh session → clear any stale type-ahead count so the UI
@@ -2374,6 +2377,29 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     private readonly System.Threading.SemaphoreSlim _connectGate = new(1, 1);
 
     /// <summary>
+    /// A <see cref="ConnectionMode.LichRelay"/> config with Genie 4's
+    /// <c>lichserver</c> / <c>lichport</c> applied: where Lich waits for the game
+    /// key. Only fields still at their defaults are filled, so the host can apply
+    /// this before an auto-launch and the connect then uses the same endpoint.
+    /// <c>localhost</c> becomes <c>127.0.0.1</c>, the address Lich binds (a
+    /// <c>::1</c> attempt first would only slow the connect down). Other modes
+    /// come back unchanged.
+    /// </summary>
+    public ConnectionConfig WithLichSettings(ConnectionConfig cfg)
+    {
+        if (cfg.Mode != ConnectionMode.LichRelay) return cfg;
+
+        var host = cfg.LichRelayHost;
+        if (host == ConnectionConfig.DefaultLichRelayHost && !string.IsNullOrWhiteSpace(Config.LichServer))
+            host = Config.LichServer.Trim();
+        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            host = ConnectionConfig.DefaultLichRelayHost;
+
+        var port = cfg.LichRelayPort > 0 ? cfg.LichRelayPort : Config.LichPort;
+        return cfg with { LichRelayHost = host, LichRelayPort = port };
+    }
+
+    /// <summary>
     /// Connect (or reconnect) using <paramref name="cfg"/>. Tears down any previous
     /// connection, resets the persistent game state in place, builds a fresh
     /// per-connection layer (<see cref="BuildConnection"/>), and dials. The engines,
@@ -2407,7 +2433,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             // reloadRules drives the per-connection .cfg auto-load: replay the
             // connecting character's saved rules (true on first connect AND on a switch;
             // false on a same-char reconnect so runtime-added rules survive).
-            BuildConnection(cfg, reloadRules);
+            BuildConnection(WithLichSettings(cfg), reloadRules);
             await _connection!.ConnectAsync(ct);
         }
         finally

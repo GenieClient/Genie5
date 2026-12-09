@@ -434,6 +434,20 @@ public sealed class GenieConfig
     /// as soon as it's up, so this is an upper bound. <c>#config lichstartpause N</c>.</summary>
     public int LichStartPause { get; set; } = 8;
 
+    /// <summary>Genie 4's <c>lichserver</c>: where a Lich started the Genie 4 way
+    /// (<c>--genie</c>, no <c>--login</c>) waits for the game key, used by the
+    /// "Direct login through Lich" mode (<see cref="Connection.ConnectionMode.LichRelay"/>).
+    /// Default <c>127.0.0.1</c>; <c>localhost</c> means the same. Not the Lich proxy
+    /// endpoint, which is the profile's host and port. <c>#config lichserver {host}</c>.</summary>
+    public string LichServer { get; set; } = Connection.ConnectionConfig.DefaultLichRelayHost;
+
+    /// <summary>Genie 4's <c>lichport</c>: the port of that Lich. 0 (the default)
+    /// is the connecting instance's game port, where Lich listens for its instance
+    /// flags: 11024 Prime, 11124 Platinum, 11324 The Fallen, 11624 Test. Genie 4
+    /// used one port for every instance; set this only for a Lich that listens
+    /// elsewhere. <c>#config lichport {port}</c>, <c>#config lichport 0</c> to reset.</summary>
+    public int LichPort { get; set; }
+
     /// <summary>When <c>true</c> and Genie auto-launched (owns) Lich, new lines
     /// from that session's <c>temp/debug-*.log</c> are mirrored into the game
     /// window with a <c>[lich-debug]</c> prefix for the whole owned session.
@@ -870,6 +884,8 @@ public sealed class GenieConfig
         ("lichpath", LichPath),
         ("lichargs", LichArguments),
         ("lichstartpause", LichStartPause.ToString()),
+        ("lichserver", LichServer),
+        ("lichport", LichPort.ToString()),
         ("lichdebug", LichDebug.ToString()),
         ("mapperdebug", MapperDebug.ToString()),
         ("autoupdate", AutoUpdate.ToString()),
@@ -983,7 +999,7 @@ public sealed class GenieConfig
     public static readonly IReadOnlyList<(string Category, string[] Keys)> ConfigCategories = new (string, string[])[]
     {
         ("Connection",       new[] { "activitytimeout", "classicconnect", "conndebug", "connectscript", "flagscheck", "frontend", "reconnect" }),
-        ("Lich",             new[] { "lichautolaunch", "lichruby", "lichpath", "lichargs", "lichstartpause", "lichdebug" }),
+        ("Lich",             new[] { "lichautolaunch", "lichruby", "lichpath", "lichargs", "lichstartpause", "lichserver", "lichport", "lichdebug" }),
         ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "copyonselect", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
         ("Display / Parser", new[] { "spelltimer", "showexperience", "experiencedensity", "experiencetrackgain", "experienceg4layout", "experienceconfigbar", "experiencesort", "experiencesortorder", "experienceecho", "experienceechoparse", "experiencerested", "showtimetracker", "prompt", "promptbreak", "promptforce", "condensed", "monstercountignorelist", "monsterbold", "parsegameonly", "roundtimeoffset", "showlinks", "showimages", "weblinksafety", "injurieslayout", "objectscreatures", "objectsconfigbar" }),
         ("Master Toggles",   new[] { "highlights", "triggers", "substitutes", "gags", "aliases", "serverdialogs" }),
@@ -1002,6 +1018,20 @@ public sealed class GenieConfig
 
     /// <summary>The mapper's on/off switch (see <see cref="AutoMapper"/>).</summary>
     private const string MapperEnabledKey = "automapper";
+
+    /// <summary>Genie 4's default <c>lichport</c> line (<c>11024</c>, Prime's game
+    /// port), which it writes for every user. Read as Genie 5's default, 0, which
+    /// is 11024 on Prime and the right port on the other instances.</summary>
+    internal static bool IsGenie4DefaultLichPort(string key, string value) =>
+        key.Equals("lichport", StringComparison.OrdinalIgnoreCase) && value.Trim() == "11024";
+
+    /// <summary>A Genie 4 <c>lichserver</c> that is not this machine. Genie
+    /// sends the login key there, unencrypted, so it is not taken over from a
+    /// Genie 4 file or import: the player sets it with <c>#config lichserver</c>.</summary>
+    internal static bool IsRemoteLichServer(string key, string value) =>
+        key.Equals("lichserver", StringComparison.OrdinalIgnoreCase)
+        && !string.IsNullOrWhiteSpace(value)
+        && !Connection.LichRelay.IsLoopback(value.Trim().Trim('"', '\'').Trim());
 
     public bool Load(string fileName = "settings.cfg")
     {
@@ -1022,6 +1052,12 @@ public sealed class GenieConfig
             // Record (auto-create rooms) is session-only: never restored from disk.
             if (parts[1].Equals(SessionOnlyKey, StringComparison.OrdinalIgnoreCase)) continue;
             if (!savedSince401 && parts[1].Equals(MapperEnabledKey, StringComparison.OrdinalIgnoreCase)) continue;
+            // Genie 4 writes `lichport 11024` (Prime's game port) whether or not it
+            // was chosen. Genie 5 knows each instance's port, so a file not written
+            // by Genie 5 keeps the per-instance default (0) for that value.
+            if (!savedSince401 && IsGenie4DefaultLichPort(parts[1], parts[2])) continue;
+            // Nor does it take a lichserver on another machine from such a file.
+            if (!savedSince401 && IsRemoteLichServer(parts[1], parts[2])) continue;
             // Keys owned by another file (update-feeds.json) are never
             // restored from here either — a hand-added line would otherwise
             // overwrite the Updates dialog's choice on every launch.
@@ -1175,6 +1211,8 @@ public sealed class GenieConfig
                 case "lichpath": LichPath = value.Trim(); break;
                 case "lichargs": LichArguments = value.Trim(); break;
                 case "lichstartpause": LichStartPause = Math.Clamp((int)UtilityCore.StringToDouble(value), 1, 120); break;
+                case "lichserver": LichServer = ParseLichServer(value); break;
+                case "lichport":   LichPort   = ParseLichPort(value); break;
                 case "lichdebug": LichDebug = ToBool(value); Notify(ConfigFieldUpdated.LichDebug); break;
                 case "mapperdebug": MapperDebug = ToBool(value); Notify(ConfigFieldUpdated.MapperDebug); break;
                 case "autoupdate": AutoUpdate = ToBool(value); Notify(ConfigFieldUpdated.AutoUpdate); break;
@@ -1197,6 +1235,37 @@ public sealed class GenieConfig
             return messages;
         }
         catch { if (showException) throw; return messages; }
+    }
+
+    /// <summary><c>lichserver</c>: a host name or address. Empty (or <c>""</c>)
+    /// resets it to <c>127.0.0.1</c>. A port belongs in <c>lichport</c>, so
+    /// <c>host:port</c> and a bare number are refused rather than stored to fail
+    /// at connect.</summary>
+    internal static string ParseLichServer(string value)
+    {
+        var v = (value ?? "").Trim().Trim('"', '\'').Trim();
+        if (v.Length == 0) return Connection.ConnectionConfig.DefaultLichRelayHost;
+        if (v.Contains(':') && !System.Net.IPAddress.TryParse(v, out _))
+            throw new ArgumentException(
+                $"lichserver takes a host only, e.g. 127.0.0.1; put the port in #config lichport ('{v}').");
+        if (v.All(char.IsDigit))
+            throw new ArgumentException(
+                $"lichserver takes a host, e.g. 127.0.0.1; '{v}' looks like a port (use #config lichport).");
+        if (v.Any(char.IsWhiteSpace))
+            throw new ArgumentException($"lichserver takes one host name or address ('{v}').");
+        return v;
+    }
+
+    /// <summary><c>lichport</c>: 1–65535, or 0 for the instance's game port.</summary>
+    internal static int ParseLichPort(string value)
+    {
+        var v = (value ?? "").Trim().Trim('"', '\'').Trim();
+        if (v.Length == 0) return 0;
+        if (!int.TryParse(v, System.Globalization.NumberStyles.None,
+                          System.Globalization.CultureInfo.InvariantCulture, out var port) || port > 65535)
+            throw new ArgumentException(
+                $"lichport takes a port from 1 to 65535, or 0 for the instance's game port ('{v}').");
+        return port;
     }
 
     /// <summary>A window-name setting: a leading <c>&gt;</c> is accepted (the

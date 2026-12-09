@@ -132,9 +132,10 @@ The script engine is a faithful port of Genie 4's Wizard-derived dialect — lab
 
 ## Lich 5 interoperability
 
-Genie 5 plays nicely with [Lich 5](https://github.com/elanthia-online/lich-5). Two integration paths:
+Genie 5 plays nicely with [Lich 5](https://github.com/elanthia-online/lich-5). Three integration paths:
 
 - **Lich proxy mode** — Lich runs as your auth front-end and forwards a clean DR stream to Genie on `127.0.0.1:8000`. Pick **Lich proxy (local)** in the Connect dialog. Your Lich Ruby scripts continue to work; Genie sees them as ordinary game output.
+- **Direct login through Lich (Genie 4 style)** — Genie logs in with your account and password and hands the game to a Lich started with `--genie --dragonrealms` (no saved Lich login needed). Pick **Direct login through Lich** in the Connect dialog, or type `#lc <profile>` / `#lc <account> <password> <character> <game>` as in Genie 4. `#config lichserver` / `lichport` say where that Lich listens (default `127.0.0.1` on the instance's game port, 11024 for Prime).
 - **Direct SGE + Lich passive** — Genie handles auth itself (no Lich required), and you can run any Lich-managed automation in parallel using Lich's own command channel.
 
 ## DragonRealms policy compliance

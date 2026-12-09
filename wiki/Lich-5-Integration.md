@@ -20,9 +20,29 @@ Lich commands use the `,` prefix under Genie (for example `,repository` or `,go2
 
 Genie receives the DragonRealms stream through Lich and renders it normally. Your **Lich scripts keep running** underneath, and their output shows up as game text. You get Lich's automation plus Genie's UI, mapper, highlights, and `.cmd` scripts at the same time. Lich makes a few small Genie-specific changes to the stream: the room number is removed from the Room window title, script output sent to `familiar`, `thoughts` or `combat` goes to those windows (`speech` lands in the main window with a `[speech]` prefix), and Lich's exp-gain display is off by default.
 
-### 2. Direct login (no Lich in the stream)
+### 2. Direct login through Lich (Genie 4 style)
 
-If Genie logs in itself with **Direct (SGE login)**, Lich isn't part of that session's stream, so Lich scripts can't act on it. To run Lich scripts and Genie together, use proxy mode above.
+This is how Genie 4's `#lc` works. Genie logs in with your account and password, and Lich carries the game stream, so **Lich needs no saved login of its own**.
+
+1. Start Lich with `--genie` and the instance flag, and **without** `--login`:
+   `ruby lich.rbw --genie --dragonrealms` (add `--platinum`, `--test`, or use `--fallen` instead of `--dragonrealms`, for those instances). Lich then listens on the instance's game port on `127.0.0.1` (11024 for Prime, 11124 for Platinum, 11324 for The Fallen, 11624 for Test) and waits up to two minutes for Genie. Genie 4's `#config lichserver` and `#config lichport` say where that Lich is; the defaults (`127.0.0.1`, and `0` for the instance's port) fit a Lich on this machine, and a Genie 4 settings import carries them across.
+   Or let Genie start it: with `#config lichautolaunch on` Genie adds `--genie` and the instance flags to `#config lichargs` itself, so an empty `lichargs` works, and so does Genie 4's `--genie --dragonrealms`.
+2. In Genie, **File → Connect…**, set **Mode** to **Direct login through Lich (Genie 4 style)**, and fill in the account, password, character and instance as for a direct login. Or type `#lc <profile>` or `#lc <account> <password> <character> <game>`, as in Genie 4 (see below for how `#lc <profile>` picks the mode).
+3. Genie checks that Lich is listening before it logs in, then sends the game key to Lich instead of the game. Lich opens the game connection itself.
+
+Lich commands, scripts and the stream changes are the same as in proxy mode. Things to know:
+
+- **Lich on another machine.** Start Lich there with `--bind-address=HOST` as well (lich-5 binds `127.0.0.1` otherwise; `tailscale` is the safest choice, `lan` and `any` also work), and set `#config lichserver` to that machine. Genie then sends the login and the session to it **unencrypted**, so every such connect prints a warning naming the machine. A Genie 4 settings import does not carry a `lichserver` that is another machine; set it yourself. Auto-launch only starts a Lich on this machine.
+- **From the command line.** `Genie5 --profile=NAME --mode=relay` connects a Direct profile this way at startup; `--host` / `--port` then say where Lich listens.
+- **One session per Lich.** Lich takes one front end in this mode and exits when the session ends. An auto-launched Lich is started again for the next connect; a Lich you started yourself has to be started again.
+- **`lichargs` can't make Lich log in.** `--login`, `--headless`, `--without-frontend`, `--detachable-client`, `-g` / `--game`, `--account=` / `--password=` / `--character=`, another front end such as `--stormfront`, and instance flags for a different instance are refused with a message naming the argument. Path flags such as `--home=` are fine.
+- **The hosts file.** In this mode Lich tries to add a line for the game host to the system hosts file and restores it once Genie connects. Without permission to write it, Lich leaves it alone and works anyway, because Genie connects to `127.0.0.1` directly. If Genie stops a Lich it started while that Lich is still waiting (for example after a failed login), Genie puts the hosts file back itself, but only when it is exactly Lich's copy plus Lich's line.
+- **`#lc` is Genie 4's `#lc`.** `#lc <profile>` with a Direct profile that has a saved password, and `#lc <account> <password> <character> <game>`, log in this way. A profile saved as **Lich proxy (local)** still attaches to a Lich that logged in itself, and so does `#lc <profile>` with a Direct profile when `#config lichargs` start Lich with `--login` / `--headless` (the Lich proxy setup). If you start a headless Lich yourself and leave `lichargs` empty, save the profile as **Lich proxy (local)** so `#lc` attaches to it.
+- **Why a port alone isn't enough.** A Lich started this way waits for a front end to send it the game key. The Lich proxy mode sends none (its Lich has already logged in), so pointing it at 11024 doesn't work: Lich would take Genie's first command as the key, and the game would refuse it. That is why this is a mode of its own, not a port setting.
+
+### 3. Direct login (no Lich in the stream)
+
+If Genie logs in itself with **Direct (SGE login)**, Lich isn't part of that session's stream, so Lich scripts can't act on it. To run Lich scripts and Genie together, use one of the two modes above.
 
 ## Three script ecosystems, side by side
 

@@ -52,11 +52,11 @@
         <TextBlock Grid.Row="1" Grid.Column="0" Text="Mode"   VerticalAlignment="Center" Margin="0,8,0,0"/>
         <ComboBox  Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0"
                    AutomationProperties.Name="Connection mode"
-                   AutomationProperties.HelpText="Direct logs in via SGE. Lich proxy attaches to a locally-running Lich 5 that has already authenticated."
+                   AutomationProperties.HelpText="Direct logs in via SGE. Lich proxy attaches to a locally-running Lich 5 that has already authenticated. Direct login through Lich logs in via SGE and plays through a Lich started with --genie and no --login, as Genie 4 did."
                    ItemsSource="{x:Static vm:ConnectDialogViewModel.ConnectionModes}"
                    SelectedItem="{Binding SelectedMode}"
                    HorizontalAlignment="Stretch"
-                   ToolTip.Tip="Direct logs in via SGE. Lich proxy attaches to a locally-running Lich 5 that has already authenticated."/>
+                   ToolTip.Tip="Direct logs in via SGE. Lich proxy attaches to a locally-running Lich 5 that has already authenticated. Direct login through Lich logs in via SGE and plays through a Lich started with --genie and no --login, as Genie 4 did."/>
 
         <TextBlock Grid.Row="2" Grid.Column="0" Text="Data folder" VerticalAlignment="Center" Margin="0,8,0,0"/>
         <TextBox   Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"
@@ -84,7 +84,7 @@
       </Grid>
 
       <!-- Direct (SGE) fields -->
-      <Grid ColumnDefinitions="90,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+      <Grid ColumnDefinitions="90,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
             IsVisible="{Binding IsDirectMode}">
 
         <TextBlock Grid.Row="0" Grid.Column="0" Text="Instance"  VerticalAlignment="Center"/>
@@ -129,6 +129,13 @@
                    AutomationProperties.HelpText="Authenticate over TLS (port 7910). Recommended — otherwise the password is only obfuscated over the wire. Uncheck to use plaintext port 7900."
                    Content="Secure connection (TLS)" Margin="0,8,0,0"
                    ToolTip.Tip="Authenticate over TLS (port 7910). Recommended — otherwise the password is only obfuscated over the wire. Uncheck to use plaintext port 7900."/>
+
+        <!-- Lich relay: how Lich has to be running for the key to reach it. -->
+        <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2"
+                   IsVisible="{Binding IsRelayMode}"
+                   Text="Genie logs in and hands the game to Lich at #config lichserver (127.0.0.1) on the instance's game port (11024 for Prime; #config lichport changes it). Start Lich with --genie and the instance flag, without --login, or turn on #config lichautolaunch and Genie starts it."
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="0,6,0,0"/>
 
         <!-- FE:STORM checkbox removed May 25, 2026 after empirical A/B
              testing showed no observable XML difference between FE:GENIE

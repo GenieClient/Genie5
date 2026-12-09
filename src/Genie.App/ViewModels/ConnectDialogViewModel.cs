@@ -50,6 +50,9 @@ public class ConnectDialogViewModel : ReactiveObject
     [
         new(ConnectionMode.DirectSGE, "Direct (SGE login)"),
         new(ConnectionMode.LichProxy, "Lich proxy (local)"),
+        // Genie 4's #lc: Genie logs in, Lich (started with --genie and no
+        // --login) relays the game. Lich needs no saved login of its own.
+        new(ConnectionMode.LichRelay, "Direct login through Lich (Genie 4 style)"),
     ];
 
     // ── Profile picker ────────────────────────────────────────────────────────
@@ -135,6 +138,11 @@ public class ConnectDialogViewModel : ReactiveObject
     /// <summary>True when the Lich proxy host/port fields should be shown / required.</summary>
     public extern bool IsLichMode   { [ObservableAsProperty] get; }
 
+    /// <summary>True for a direct login whose game key goes to Lich
+    /// (<see cref="ConnectionMode.LichRelay"/>): the credentials are shown, plus
+    /// a line on how Lich has to be started.</summary>
+    public extern bool IsRelayMode  { [ObservableAsProperty] get; }
+
     /// <summary>
     /// Connect to SGE over TLS (port 7910) instead of plaintext (7900).
     /// Default ON — safe now because the client auto-falls-back to plain 7900 if
@@ -212,8 +220,11 @@ public class ConnectDialogViewModel : ReactiveObject
 
         // ── Mode-driven visibility flags ───────────────────────────────────
         this.WhenAnyValue(x => x.SelectedMode)
-            .Select(m => m.Mode == ConnectionMode.DirectSGE)
+            .Select(m => m.Mode.LogsInWithSge())
             .ToPropertyEx(this, x => x.IsDirectMode);
+        this.WhenAnyValue(x => x.SelectedMode)
+            .Select(m => m.Mode == ConnectionMode.LichRelay)
+            .ToPropertyEx(this, x => x.IsRelayMode);
         this.WhenAnyValue(x => x.SelectedMode)
             .Select(m => m.Mode == ConnectionMode.LichProxy)
             .ToPropertyEx(this, x => x.IsLichMode);
@@ -297,7 +308,9 @@ public class ConnectDialogViewModel : ReactiveObject
                 string.Equals(p.AccountName,   lastConnection.AccountName,   StringComparison.OrdinalIgnoreCase)
              && string.Equals(_store.GetPassword(p), lastConnection.AccountPassword, StringComparison.Ordinal)
              && string.Equals(p.CharacterName, lastConnection.CharacterName, StringComparison.OrdinalIgnoreCase)
-             && string.Equals(p.GameCode,      lastConnection.GameCode,      StringComparison.OrdinalIgnoreCase));
+             && string.Equals(p.GameCode,      lastConnection.GameCode,      StringComparison.OrdinalIgnoreCase)
+             // A direct and a Lich relay profile can share the credentials.
+             && (p.Mode == ConnectionMode.LichRelay) == (lastConnection.Mode == ConnectionMode.LichRelay));
 
             if (match is not null) SelectedProfile = match;
             else                   PopulateFromConfig(lastConnection);
@@ -413,7 +426,11 @@ public class ConnectDialogViewModel : ReactiveObject
               AccountPassword = Password,
               CharacterName   = Character,
               GameCode        = Instance.GameCode,
-              Mode            = ConnectionMode.DirectSGE,
+              // DirectSGE or LichRelay: both log in here, only the key's
+              // destination differs.
+              Mode            = SelectedMode.Mode == ConnectionMode.LichRelay
+                                    ? ConnectionMode.LichRelay
+                                    : ConnectionMode.DirectSGE,
               UseTls          = UseTls,
               // FrontEndId left at default "GENIE" — A/B testing showed no FE
               // difference for our probed surfaces; ConnectionConfig's default
