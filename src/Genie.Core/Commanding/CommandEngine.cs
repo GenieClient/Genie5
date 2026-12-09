@@ -57,6 +57,14 @@ public sealed class CommandEngine
     /// <see cref="GenieConfig.IsPlayerOnly"/> key.
     /// </summary>
     private bool _typed;
+
+    /// <summary>The segments of the typed line as the player wrote them, before
+    /// <c>$variable</c> expansion; null when the outermost line wasn't typed.</summary>
+    private HashSet<string>? _typedSegments;
+
+    /// <summary>Whether the command now being dispatched is one of
+    /// <see cref="_typedSegments"/>.</summary>
+    private bool _segmentTyped;
     private const int MaxProcessInputDepth = 100;
 
     // Serializes #log file writes (multiple scripts can #log concurrently).
@@ -143,9 +151,12 @@ public sealed class CommandEngine
 
     /// <summary>
     /// What produced the command currently being dispatched — "trigger",
-    /// "alias", "macro", … — or "" for ordinary typed input. Read by the
-    /// <c>#config tracesends</c> diagnostic (public #306) so a command the user
-    /// never typed names the subsystem that sent it.
+    /// "alias", "macro", "script", … — or "" when nothing named itself. Read by
+    /// the <c>#config tracesends</c> diagnostic (public #306), so a command the
+    /// user never typed names the subsystem that sent it, and by the player-only
+    /// <c>#config</c> check (<see cref="CurrentCommandIsTyped"/>). Empty does not
+    /// mean typed: link clicks, server dialogs, panel buttons, plugin sends and
+    /// queued commands carry no origin either; the typed flag tells them apart.
     ///
     /// <para>Ambient rather than a parameter on <see cref="ProcessInput"/>:
     /// there are ~20 call sites and all but a handful are ordinary typed input,
@@ -186,19 +197,51 @@ public sealed class CommandEngine
     /// </summary>
     private bool RefusePlayerOnlySetting(IReadOnlyList<string> parts)
     {
-        if (parts.Count < 3) return false;   // bare, a subcommand alone, or a read
-        var key = parts[1].Trim();   // the parser has already taken off {braces}
-        if (!GenieConfig.IsPlayerOnly(key)) return false;
-        if (_typed && CurrentOrigin.Length == 0) return false;
+        // Find the key the way the host's #config handler will: the arguments
+        // joined, then split on the first space. A grouped argument
+        // ({lichruby evil.exe} or "lichruby evil.exe") is one part here but the
+        // key and the value there.
+        var forwarded = string.Join(" ", parts.Skip(1)).Trim();
+        var split = forwarded.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        if (split.Length == 0) return false;   // bare #config: the Configuration window
+        var verb = split[0].ToLowerInvariant();
 
-        var from = CurrentOrigin.Length == 0 ? "a command you didn't type"
-                 : "aeiou".Contains(char.ToLowerInvariant(CurrentOrigin[0])) ? $"an {CurrentOrigin}"
-                 : $"a {CurrentOrigin}";
-        _host.Echo($"[config] {key.ToLowerInvariant()} was not changed: it decides which program Genie starts or where " +
-                   $"your login goes, so only you can set it, by typing #config {key.ToLowerInvariant()} on the " +
-                   $"command line. This came from {from}.");
+        // #config load / reload re-reads settings.cfg; from anything but a typed
+        // line the host keeps the player-only keys as they are (see
+        // GenieConfig.LoadKeepsPlayerOnly), which says so here.
+        if (verb is "load" or "reload")
+        {
+            if (!CurrentCommandIsTyped)
+                _host.Echo($"[config] #config {verb} from {CommandSource()} reloads settings.cfg but keeps " +
+                           string.Join(", ", GenieConfig.PlayerOnlyKeys.Order()) +
+                           " as they are: only you can change those, by typing #config on the command line.");
+            return false;
+        }
+
+        if (split.Length < 2 || split[1].Trim().Length == 0) return false;   // a read
+        if (!GenieConfig.IsPlayerOnly(split[0])) return false;
+        if (CurrentCommandIsTyped) return false;
+
+        _host.Echo(GenieConfig.PlayerOnlyRefusal(split[0], CommandSource()));
         return true;
     }
+
+    /// <summary>What sent the command now running, for a refusal line.</summary>
+    private string CommandSource() =>
+        CurrentOrigin.Length > 0
+            ? ("aeiou".Contains(char.ToLowerInvariant(CurrentOrigin[0])) ? $"an {CurrentOrigin}" : $"a {CurrentOrigin}")
+        : _typed && !_segmentTyped ? "a variable in the line you typed"
+        : "a command you didn't type";
+
+    /// <summary>
+    /// True when the command now running is one the player typed on the command
+    /// line, as typed: the outermost line was typed (<c>typed: true</c>), no
+    /// alias, trigger, macro or script is in between, and this segment of the
+    /// line is in the text the player wrote. A segment that only exists after
+    /// <c>$variable</c> expansion (a variable a script set to
+    /// <c>x;#config lichruby evil.exe</c>) is not typed.
+    /// </summary>
+    public bool CurrentCommandIsTyped => _segmentTyped && CurrentOrigin.Length == 0;
 
     public void ProcessInput(string input, string? echoOverride = null, bool interactive = true, bool typed = false)
     {
@@ -213,6 +256,11 @@ public sealed class CommandEngine
             CommandObserved?.Invoke(input);
             _interactive = interactive;
             _typed       = typed && interactive;
+            // Typed status belongs to the text the player wrote, not to what
+            // $variables expand it into: remember the segments before expansion.
+            _typedSegments = _typed
+                ? ArgumentParser.SafeSplit(input, _config.SeparatorChar).Select(s => s.Trim()).ToHashSet(StringComparer.Ordinal)
+                : null;
         }
 
         // Re-entrancy guard (#40): abort a runaway alias/trigger recursion
@@ -248,6 +296,7 @@ public sealed class CommandEngine
             {
                 var command = raw.Trim();
                 if (command.Length == 0) continue;
+                _segmentTyped = _typedSegments?.Contains(command) == true;
                 if (command[0] == _config.CommandChar)
                 {
                     HandleInternalCommand(command[1..]);

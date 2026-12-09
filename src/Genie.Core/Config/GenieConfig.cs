@@ -1019,7 +1019,22 @@ public sealed class GenieConfig
 
     /// <summary>True for a <see cref="PlayerOnlyKeys"/> key, or an alias of one
     /// (<see cref="SettingAliases"/>: <c>rubypath</c> is <c>lichruby</c>).</summary>
-    public static bool IsPlayerOnly(string key) =>
+    public static bool IsPlayerOnly(string key) => PlayerOnlyKeysContain(key.Trim());
+
+    /// <summary>The line that says why a player-only key was not set from
+    /// <paramref name="from"/> ("a script", "a trigger", …).</summary>
+    public static string PlayerOnlyRefusal(string key, string from) =>
+        $"[config] {key.Trim().ToLowerInvariant()} was not changed: it starts a program, decides whether Genie starts " +
+        "one or where your login goes, or chooses which plugins and settings Genie loads, so only you can set it, by " +
+        $"typing #config {key.Trim().ToLowerInvariant()} on the command line. This came from {from}.";
+
+    /// <summary>When set, the next <see cref="Load"/> leaves the
+    /// <see cref="PlayerOnlyKeys"/> as they are (and clears this): a
+    /// <c>#config load</c> a script ran, or a file a script wrote, can't set
+    /// them. The host sets it for an untyped <c>#config load</c>.</summary>
+    public bool LoadKeepsPlayerOnly { get; set; }
+
+    private static bool PlayerOnlyKeysContain(string key) =>
         PlayerOnlyKeys.Contains(SettingAliases.TryGetValue(key, out var canonical) ? canonical : key);
 
     /// <summary>
@@ -1083,8 +1098,11 @@ public sealed class GenieConfig
         // and its `automapper` value is not a choice the user made, so it is
         // ignored and the mapper stays on (the default).
         bool savedSince401 = rows.Any(p => p[1].Equals(SessionOnlyKey, StringComparison.OrdinalIgnoreCase));
+        var keepPlayerOnly = LoadKeepsPlayerOnly;
+        LoadKeepsPlayerOnly = false;
         foreach (var parts in rows)
         {
+            if (keepPlayerOnly && IsPlayerOnly(parts[1])) continue;
             // Record (auto-create rooms) is session-only: never restored from disk.
             if (parts[1].Equals(SessionOnlyKey, StringComparison.OrdinalIgnoreCase)) continue;
             if (!savedSince401 && parts[1].Equals(MapperEnabledKey, StringComparison.OrdinalIgnoreCase)) continue;

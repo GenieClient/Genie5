@@ -2170,6 +2170,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             RaiseEchoLine("[config] no config host wired (Console build).");
         else
             ConfigCommandRequested.Invoke(args);
+        ConfigCommandIssued?.Invoke(args, Commands.CurrentCommandIsTyped);
     }
 
     /// <summary>
@@ -2181,6 +2182,13 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// display.json.
     /// </summary>
     public event Action<string>? ConfigCommandRequested;
+
+    /// <summary><see cref="ConfigCommandRequested"/>, with whether the command
+    /// was typed by the player (<see cref="Commanding.CommandEngine.CurrentCommandIsTyped"/>).
+    /// The host's handler runs later, on another thread, where that is no longer
+    /// known; it needs it to keep the player-only keys out of an untyped
+    /// <c>#config load</c> and set.</summary>
+    public event Action<string, bool>? ConfigCommandIssued;
 
     void ICommandHost.MapperGoto(string args)
     {

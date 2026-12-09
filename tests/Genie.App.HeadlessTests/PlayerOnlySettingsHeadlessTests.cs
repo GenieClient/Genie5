@@ -7,13 +7,16 @@ using Avalonia.Threading;
 using Genie.App.ViewModels;
 using Xunit;
 
-namespace Genie.App.Tests;
+namespace Genie.App.HeadlessTests;
 
 /// <summary>
 /// The command line is the one place that marks input as typed, so a setting
 /// that starts a program (<c>lichruby</c>) is set from there and not from a
 /// script, end to end through the App's <c>#config</c> handler.
 /// </summary>
+// Building a view model installs process-wide highlight statics; run apart
+// from the other classes that do.
+[Collection("highlight-statics")]
 public class PlayerOnlySettingsHeadlessTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "genie_playeronly_" + Guid.NewGuid().ToString("N"));

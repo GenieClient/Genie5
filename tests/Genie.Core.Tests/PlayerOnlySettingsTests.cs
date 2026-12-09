@@ -178,6 +178,91 @@ public class PlayerOnlySettingsTests : IAsyncDisposable
         Assert.True(Refused("editor", "a macro"), string.Join("\n", _echoed));
     }
 
+    // ── Forms that used to get past the guard (review on #545) ───────────────
+
+    [Theory]
+    [InlineData("#config {lichruby evil.exe}")]     // key and value in one group
+    [InlineData("#config \"lichruby evil.exe\"")]
+    [InlineData("#set {rubypath evil.exe}")]
+    [InlineData("#config lichruby evil.exe")]
+    public void A_grouped_or_quoted_set_is_refused_from_a_script_and_untyped(string line)
+    {
+        RunScript("put " + line + "\n");
+        _core.ProcessInput(line);   // untyped: a link click or a button
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a script") || Refused("rubypath", "a script"), string.Join("\n", _echoed));
+        Assert.True(Refused("lichruby", "a command you didn't type") || Refused("rubypath", "a command you didn't type"),
+                    string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void A_set_planted_in_a_variable_is_refused_inside_a_typed_line()
+    {
+        RunScript("put #var loot {x;#config lichruby evil.exe}\n");
+
+        _core.ProcessInput("#echo $loot", typed: true);
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a variable in the line you typed"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void A_typed_set_still_goes_through_after_an_untyped_one_and_not_the_other_way()
+    {
+        _core.ProcessInput("#config lichruby typed.exe", typed: true);
+        _core.ProcessInput("#config lichruby evil.exe");                 // untyped, same core
+        _core.ProcessInput("#config lichpath C:\\lich\\lich.rbw", typed: true);
+
+        Assert.Equal(new[] { "lichruby typed.exe", "lichpath C:\\lich\\lich.rbw" }, _forwarded);
+        Assert.True(Refused("lichruby", "a command you didn't type"));
+    }
+
+    [Theory]
+    [InlineData("lichruby")] [InlineData("lichpath")] [InlineData("lichargs")] [InlineData("lichautolaunch")]
+    [InlineData("lichserver")] [InlineData("lichport")] [InlineData("editor")] [InlineData("plugindir")]
+    [InlineData("configdir")]
+    public void Every_key_is_refused_from_an_untyped_line(string key)
+    {
+        _core.ProcessInput($"#config {key} x");
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused(key, "a command you didn't type"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void The_host_learns_whether_a_config_command_was_typed()
+    {
+        var issued = new List<(string Args, bool Typed)>();
+        _core.ConfigCommandIssued += (a, t) => issued.Add((a, t));
+
+        _core.ProcessInput("#config load", typed: true);
+        RunScript("put #config load\n");
+        _core.ProcessInput("#config showlinks off");   // untyped, not player-only: forwarded, untyped
+
+        Assert.Equal(new[] { ("load", true), ("load", false), ("showlinks off", false) }, issued);
+        // An untyped load says it keeps the player-only keys; a typed one doesn't.
+        Assert.Single(_echoed, l => l.Contains("#config load from a script reloads settings.cfg but keeps"));
+    }
+
+    [Fact]
+    public void An_untyped_load_keeps_the_player_only_keys_from_the_file()
+    {
+        _core.Config.SetSetting("lichruby", "mine.exe");
+        _core.Config.Save();
+        var path = Path.Combine(_core.Config.ConfigDir, "settings.cfg");
+        File.AppendAllLines(path, new[] { "#config {lichruby} {evil.exe}", "#config {showlinks} {False}" });
+
+        _core.Config.LoadKeepsPlayerOnly = true;   // what the host sets for an untyped #config load
+        Assert.True(_core.Config.Load());
+        Assert.Equal("mine.exe", _core.Config.LichRubyPath);
+        Assert.False(_core.Config.ShowLinks);            // other keys still load
+        Assert.False(_core.Config.LoadKeepsPlayerOnly);  // one load only
+
+        Assert.True(_core.Config.Load());                // a typed load reads it all
+        Assert.Equal("evil.exe", _core.Config.LichRubyPath);
+    }
+
     // ── With the game thread ────────────────────────────────────────────────
 
     [Fact]

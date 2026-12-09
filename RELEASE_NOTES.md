@@ -51,6 +51,13 @@ Up-arrow history, and two Genie windows no longer undo each other's saved profil
 Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for it.
 
 ## ✨ New
+- **Scripts can't change the settings that start a program** — `lichruby` /
+  `rubypath`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`,
+  `editor`, `plugindir` and `configdir` are set only from a line you type. From a script,
+  trigger, alias, macro, link or button the change is refused with a line saying why,
+  and the script carries on. A script's `#config load` keeps them as they are. Genie 4
+  allowed it; no script in DR-Genie-Scripts sets any of them
+  ([#538](https://github.com/GenieClient/Genie5/issues/538)).
 - **Load Layout ▸ Browse for Layout…, as in Genie 4** — Load Layout listed the saved
   layouts and could not reach a file anywhere else. The list now ends with **Browse
   for Layout…**, which loads a layout file from any folder, a Genie 4 `.layout` file

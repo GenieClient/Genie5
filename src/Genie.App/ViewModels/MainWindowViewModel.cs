@@ -6273,8 +6273,16 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // (bare), or operate on settings.cfg: get/set a key, save, load, edit,
         // list. UI-thread-bound because the dialog handler executes via
         // ReactiveCommand and the editor launch touches process state.
-        _core.ConfigCommandRequested  += args =>
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => HandleConfigCommand(args));
+        // ConfigCommandIssued says whether the player typed the command; by the
+        // time the posted handler runs that is no longer known, so it travels
+        // with it (_configCommandTyped).
+        _core.ConfigCommandIssued     += (args, typed) =>
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                _configCommandTyped = typed;
+                try { HandleConfigCommand(args); }
+                finally { _configCommandTyped = true; }
+            });
 
         // Always-on-top lives in display.json (applies at app launch, before any
         // core exists) with settings.cfg's Genie 4 `alwaysontop` key as a live
@@ -7364,6 +7372,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     // can land later when needed.
     //
     // Aliases #set / #setting / #settings route here too via CommandEngine.
+    /// <summary>Whether the <c>#config</c> being handled was typed by the player
+    /// (see <see cref="GenieCore.ConfigCommandIssued"/>). True outside a posted
+    /// command, so a direct call is the player's.</summary>
+    private bool _configCommandTyped = true;
+
     private void HandleConfigCommand(string args)
     {
         var trimmed = (args ?? string.Empty).Trim();
@@ -7410,6 +7423,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 // #config load → re-read settings.cfg into the live config.
                 // Values read live (command/script chars, directories) take
                 // effect at once; those captured at startup apply on reconnect.
+                // Untyped (a script), it leaves the player-only keys alone.
+                config.LoadKeepsPlayerOnly = !_configCommandTyped;
                 if (config.Load())
                     GameText.AddSystemLine("[config] settings.cfg reloaded. Some settings apply on reconnect.");
                 else
@@ -7472,6 +7487,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                     GameText.AddSystemLine(current is null
                         ? $"[config] Unknown setting '{sub}'. Try #config list."
                         : $"[config] {verb} = {current}{reserved}");
+                }
+                else if (!_configCommandTyped && Genie.Core.Config.GenieConfig.IsPlayerOnly(sub))
+                {
+                    // The core refuses these already; this is where the key is
+                    // finally read, so the check holds here too.
+                    GameText.AddSystemLine(Genie.Core.Config.GenieConfig.PlayerOnlyRefusal(sub, "a command you didn't type"));
                 }
                 else
                 {
