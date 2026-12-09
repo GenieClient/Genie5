@@ -138,6 +138,8 @@ Genie 5 plays nicely with [Lich 5](https://github.com/elanthia-online/lich-5). T
 - **Direct login through Lich (Genie 4 style)** — Genie logs in with your account and password and hands the game to a Lich started with `--genie --dragonrealms` (no saved Lich login needed). Pick **Direct login through Lich** in the Connect dialog, or type `#lc <profile>` / `#lc <account> <password> <character> <game>` as in Genie 4. `#config lichserver` / `lichport` say where that Lich listens (default `127.0.0.1` on the instance's game port, 11024 for Prime).
 - **Direct SGE + Lich passive** — Genie handles auth itself (no Lich required), and you can run any Lich-managed automation in parallel using Lich's own command channel.
 
+Step by step, with every Lich setting and what to do when it doesn't connect: [Lich 5 Integration](https://github.com/GenieClient/Genie5/wiki/Lich-5-Integration) on the wiki.
+
 ## DragonRealms policy compliance
 
 Genie 5 aims to be a good DragonRealms frontend. DR's [Scripting Policy](https://elanthipedia.play.net/Policy:Scripting_policy) asks that you stay **responsive to the game** while you play — it does **not** require the client window to stay focused, and Genie doesn't try to police how you play. Staying within policy is the player's call. That said, a few design choices keep Genie firmly on the responsive side, and the client itself avoids unattended automation:
