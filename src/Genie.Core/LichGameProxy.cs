@@ -4,7 +4,7 @@ namespace Genie.Core.Connection;
 /// Lich in the mode Genie 4 used: started with <c>--genie --dragonrealms</c> and
 /// no <c>--login</c>, Lich listens on the instance's game port and waits for a
 /// front end to send it a game key. Genie logs in through SGE itself and sends
-/// the key there instead of to the game (<see cref="ConnectionMode.LichRelay"/>),
+/// the key there instead of to the game (<see cref="ConnectionMode.LichProxy"/>),
 /// so Lich needs no saved login.
 /// </summary>
 /// <remarks>
@@ -14,7 +14,7 @@ namespace Genie.Core.Connection;
 /// <c>--platinum</c> or <c>--test</c>. Lich matches these flags exactly, case
 /// included, so this does too.
 /// </remarks>
-public static class LichRelay
+public static class LichGameProxy
 {
     /// <summary>The front-end flag Lich needs to use <c>,</c> as its command
     /// prefix and to format its output for Genie.</summary>
@@ -79,7 +79,7 @@ public static class LichRelay
     };
 
     /// <summary>
-    /// Builds the Lich arguments for a <see cref="ConnectionMode.LichRelay"/>
+    /// Builds the Lich arguments for a <see cref="ConnectionMode.LichProxy"/>
     /// launch from the user's <c>#config lichargs</c> (placeholders already
     /// expanded): adds <c>--genie</c> and the instance flags of
     /// <paramref name="gameCode"/> when they are missing, and refuses arguments
@@ -105,7 +105,7 @@ public static class LichRelay
         var expected = ListenPort(gameCode);
         if (expected == 0)
         {
-            error = $"[lich] '{gameCode}' is not a DragonRealms instance Lich can relay. " +
+            error = $"[lich] '{gameCode}' is not a DragonRealms instance the Lich proxy serves. " +
                     "Pick DR, DRX, DRF or DRT.";
             return false;
         }
@@ -172,15 +172,15 @@ public static class LichRelay
     }
 
     /// <summary>Flags with which Lich logs in by itself and serves a front end
-    /// on a port of its own: the Lich proxy setup.</summary>
+    /// on a port of its own: the headless setup.</summary>
     private static readonly string[] SelfLoginFlags =
         { "--login", "--headless", "--without-frontend", "--detachable-client" };
 
     /// <summary>
     /// True when <paramref name="lichArguments"/> start a Lich that logs in by
-    /// itself (<c>--login</c>, <c>--headless</c>, …), i.e. the Lich proxy setup.
-    /// <see cref="TryBuildArguments"/> refuses these for a relay. Arguments that
-    /// don't tokenize count as not, so the relay path reports the bad quote.
+    /// itself (<c>--login</c>, <c>--headless</c>, …), i.e. the headless setup.
+    /// <see cref="TryBuildArguments"/> refuses these for the Lich proxy. Arguments that
+    /// don't tokenize count as not, so the Lich proxy path reports the bad quote.
     /// </summary>
     public static bool MakesLichLogIn(string? lichArguments)
     {
@@ -220,13 +220,13 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
 {
     /// <summary>
     /// Plans the auto-launch for <paramref name="cfg"/> (a
-    /// <see cref="ConnectionMode.LichProxy"/> or <see cref="ConnectionMode.LichRelay"/>
-    /// connect; for a relay, after <see cref="GenieCore.WithLichSettings"/>):
+    /// <see cref="ConnectionMode.LichHeadless"/> or <see cref="ConnectionMode.LichProxy"/>
+    /// connect; for the Lich proxy, after <see cref="GenieCore.WithLichSettings"/>):
     /// expands <c>{character}</c> / <c>{port}</c> in <paramref name="lichArguments"/>,
-    /// and for a relay adds the front-end and instance flags
-    /// (<see cref="LichRelay.TryBuildArguments"/>). The proxy waits on
-    /// <see cref="ConnectionConfig.LichProxyHost"/>:<see cref="ConnectionConfig.LichProxyPort"/>,
-    /// the relay on <see cref="ConnectionConfig.ResolvedLichRelayHost"/> at the port Lich
+    /// and for the Lich proxy adds the front-end and instance flags
+    /// (<see cref="LichGameProxy.TryBuildArguments"/>). A headless Lich waits on
+    /// <see cref="ConnectionConfig.LichHeadlessHost"/>:<see cref="ConnectionConfig.LichHeadlessPort"/>,
+    /// the Lich proxy on <see cref="ConnectionConfig.ResolvedLichServerHost"/> at the port Lich
     /// will listen on; a <c>lichport</c> that is not that port is refused, since
     /// Genie would wait on one port while Lich listens on another.
     /// </summary>
@@ -234,16 +234,16 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
                                  out LichLaunchPlan plan, out string error)
     {
         plan = new LichLaunchPlan(string.Empty, 0, string.Empty);
-        var relay = cfg.Mode == ConnectionMode.LichRelay;
-        var host  = relay ? cfg.ResolvedLichRelayHost : cfg.LichProxyHost;
-        var port  = relay ? cfg.ResolvedLichRelayPort : cfg.LichProxyPort;
+        var proxy = cfg.Mode == ConnectionMode.LichProxy;
+        var host  = proxy ? cfg.ResolvedLichServerHost : cfg.LichHeadlessHost;
+        var port  = proxy ? cfg.ResolvedLichServerPort : cfg.LichHeadlessPort;
 
         if (!LichLauncher.TryExpandArguments(lichArguments, cfg.CharacterName, port, out var args, out error))
             return false;
 
-        if (relay)
+        if (proxy)
         {
-            if (!LichRelay.TryBuildArguments(args, cfg.GameCode, out args, out var listen, out error))
+            if (!LichGameProxy.TryBuildArguments(args, cfg.GameCode, out args, out var listen, out error))
                 return false;
             if (port != listen)
             {
@@ -252,7 +252,7 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
                         "with auto-launch, or start Lich yourself.";
                 return false;
             }
-            if (!LichRelay.IsLoopback(host))
+            if (!LichGameProxy.IsLoopback(host))
             {
                 error = $"[lich] #config lichserver is {host}, which is not this machine, so Genie can't start " +
                         "Lich there. Start that Lich yourself, or set #config lichserver 127.0.0.1.";
@@ -266,13 +266,13 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
 
     /// <summary>
     /// What to do with a Lich Genie started earlier, when it is still alive and
-    /// a connect with the same character and port comes in. The proxy keeps
-    /// serving its port and is reattached to. In the relay mode Lich takes one
+    /// a connect with the same character and port comes in. A headless Lich keeps
+    /// serving its port and is reattached to. In the Lich proxy mode Lich takes one
     /// front end and then exits, so one that no longer listens is replaced; one
     /// still listening never got its key and is used as it is.
     /// </summary>
     public static OwnedLichAction ForOwnedLich(ConnectionMode mode, bool stillListening) =>
-        mode != ConnectionMode.LichRelay ? OwnedLichAction.Reattach
+        mode != ConnectionMode.LichProxy ? OwnedLichAction.Reattach
         : stillListening                 ? OwnedLichAction.Use
         :                                  OwnedLichAction.Replace;
 }
@@ -367,7 +367,7 @@ public static class LichHostsFile
 
 /// <summary>
 /// The Lich hosts on other machines the player has agreed to send the login to,
-/// in the Lich relay mode. A relay connect to such a host sends the game key
+/// in the Lich proxy mode. A Lich proxy connect to such a host sends the game key
 /// and the whole session there unencrypted, and <c>#config lichserver</c> can be
 /// changed by a script, a trigger or an import. So the first connect to each
 /// host waits for the player to confirm it, and the answer is kept here, one
@@ -391,7 +391,7 @@ public sealed class LichServerApprovals
     public bool IsApproved(string host)
     {
         var key = Key(host);
-        if (key.Length == 0 || LichRelay.IsLoopback(key)) return true;
+        if (key.Length == 0 || LichGameProxy.IsLoopback(key)) return true;
         return Read().Contains(key);
     }
 
@@ -401,7 +401,7 @@ public sealed class LichServerApprovals
     public bool Approve(string host)
     {
         var key = Key(host);
-        if (key.Length == 0 || LichRelay.IsLoopback(key)) return true;
+        if (key.Length == 0 || LichGameProxy.IsLoopback(key)) return true;
         var hosts = Read();
         if (!hosts.Add(key)) return true;
         try

@@ -16,7 +16,7 @@ namespace Genie.App;
 ///   <item><c>--host</c>/<c>--port</c> override whatever the profile (or the
 ///   defaults) provide.</item>
 ///   <item>When a host/port is given with no explicit <c>--mode</c> and no
-///   profile, the connection is treated as <see cref="ConnectionMode.LichProxy"/>
+///   profile, the connection is treated as <see cref="ConnectionMode.LichHeadless"/>
 ///   — direct SGE needs a password, which is intentionally never accepted on
 ///   the command line.</item>
 ///   <item><c>--mode=headless</c> (also <c>detachable</c>; the older <c>proxy</c>,
@@ -34,6 +34,8 @@ public sealed class StartupOptions
     public int?            Port    { get; init; }
     public string?         Profile { get; init; }
     public ConnectionMode? Mode    { get; init; }
+    /// <summary>The <c>--mode</c> value as typed, for messages that name it.</summary>
+    public string?         ModeText { get; init; }
 
     /// <summary>True when the user supplied anything that should drive an
     /// automatic connection at launch.</summary>
@@ -83,6 +85,7 @@ public sealed class StartupOptions
             Port    = port,
             Profile = string.IsNullOrWhiteSpace(profile) ? null : profile!.Trim(),
             Mode    = ParseMode(modeRaw),
+            ModeText = string.IsNullOrWhiteSpace(modeRaw) ? null : modeRaw.Trim(),
         };
     }
 
@@ -110,14 +113,15 @@ public sealed class StartupOptions
         if (string.IsNullOrWhiteSpace(raw)) return null;
         return raw.Trim().ToLowerInvariant() switch
         {
-            // A headless Lich's detachable client. "proxy" / "lichproxy" / "lich"
-            // are the older spellings, kept so existing shortcuts still work.
-            "headless" or "detachable" or "lich" or "lichproxy" or "proxy" => ConnectionMode.LichProxy,
+            // A headless Lich's detachable client. "lich" is the older spelling.
+            // ("proxy" / "lichproxy" meant this before the modes took Lich's
+            // names; they now name the Lich proxy below.)
+            "headless" or "detachable" or "lich" => ConnectionMode.LichHeadless,
             "sge"  or "direct" or "directsge" => ConnectionMode.DirectSGE,
             // The Lich proxy, Genie 4's #lc: Genie logs in and Lich carries the
             // game. Needs a --profile with a saved password; --host/--port are
-            // the Lich end.
-            "relay" or "lichrelay" or "genie4" => ConnectionMode.LichRelay,
+            // the Lich end. "relay" / "lichrelay" are the older spellings.
+            "proxy" or "lichproxy" or "genie4" or "relay" or "lichrelay" => ConnectionMode.LichProxy,
             _ => null,
         };
     }

@@ -8,10 +8,10 @@ using Microsoft.Extensions.Logging;
 namespace Genie.Core.Connection;
 
 /// <summary>
-/// Manages the live TCP connection to DragonRealms (or Lich proxy / dev replay).
+/// Manages the live TCP connection to DragonRealms (directly, through Lich, or a dev replay).
 ///
 /// Responsibilities:
-///   - Perform SGE auth (DirectSGE mode) or connect straight to the proxy/replay
+///   - Perform SGE auth (DirectSGE mode) or connect straight to the headless Lich / replay
 ///   - Read the raw XML byte stream, accumulate into lines/tags
 ///   - Publish every raw XML chunk to <see cref="RawXmlStream"/> for the parser
 ///   - Publish every raw XML chunk to <see cref="AiRawStream"/> for the AI analyzer
@@ -120,7 +120,7 @@ public sealed class GameConnection : IAsyncDisposable
     /// <summary>
     /// The host the client actually dialled for the game stream, set on every
     /// (re)connect. DirectSGE → the GAMEHOST the login response returned;
-    /// LichProxy / DevReplay → the proxy/replay endpoint. Surfaced as the
+    /// LichHeadless / DevReplay → the headless Lich / replay endpoint. Surfaced as the
     /// <c>$gamehost</c> script global (Genie 4 parity). Empty until first connect.
     /// </summary>
     public string ResolvedGameHost { get; private set; } = string.Empty;
@@ -313,29 +313,29 @@ public sealed class GameConnection : IAsyncDisposable
                 await ConnectViaSgeAsync(ct);
                 break;
 
-            case ConnectionMode.LichRelay:
+            case ConnectionMode.LichProxy:
                 await ConnectViaSgeAsync(ct, throughLich: true);
                 break;
 
-            case ConnectionMode.LichProxy:
+            case ConnectionMode.LichHeadless:
                 _log.LogInformation("Attaching to headless Lich {Host}:{Port}",
-                    _cfg.LichProxyHost, _cfg.LichProxyPort);
-                await _tcp.ConnectAsync(_cfg.LichProxyHost, _cfg.LichProxyPort, ct);
+                    _cfg.LichHeadlessHost, _cfg.LichHeadlessPort);
+                await _tcp.ConnectAsync(_cfg.LichHeadlessHost, _cfg.LichHeadlessPort, ct);
                 _networkStream = _tcp.GetStream();
-                ResolvedGameHost = _cfg.LichProxyHost;
-                ResolvedGamePort = _cfg.LichProxyPort;
-                // Lich proxy is already authenticated; no key handshake needed.
+                ResolvedGameHost = _cfg.LichHeadlessHost;
+                ResolvedGamePort = _cfg.LichHeadlessPort;
+                // A headless Lich is already authenticated; no key handshake needed.
                 break;
 
             case ConnectionMode.DevReplay:
                 // DevReplay uses a local server that replays a recorded session.
-                // The replay server listens on LichProxyHost:LichProxyPort by convention.
+                // The replay server listens on LichHeadlessHost:LichHeadlessPort by convention.
                 _log.LogInformation("Connecting to dev-replay server at {Host}:{Port}",
-                    _cfg.LichProxyHost, _cfg.LichProxyPort);
-                await _tcp.ConnectAsync(_cfg.LichProxyHost, _cfg.LichProxyPort, ct);
+                    _cfg.LichHeadlessHost, _cfg.LichHeadlessPort);
+                await _tcp.ConnectAsync(_cfg.LichHeadlessHost, _cfg.LichHeadlessPort, ct);
                 _networkStream = _tcp.GetStream();
-                ResolvedGameHost = _cfg.LichProxyHost;
-                ResolvedGamePort = _cfg.LichProxyPort;
+                ResolvedGameHost = _cfg.LichHeadlessHost;
+                ResolvedGamePort = _cfg.LichHeadlessPort;
                 break;
 
             default:
@@ -396,25 +396,25 @@ public sealed class GameConnection : IAsyncDisposable
 
     private async Task ConnectViaSgeAsync(CancellationToken ct, bool throughLich = false)
     {
-        // Lich relay: the key goes to a Lich waiting on the instance's game port
+        // Lich proxy: the key goes to a Lich waiting on the instance's game port
         // (Genie 4's #lc). Lich takes exactly one front end and then stops
         // listening, so check it is there before logging in: a key spent on a
         // port nobody listens on is a wasted login, and the reconnect loop would
         // spend one per attempt.
-        var relayHost = _cfg.ResolvedLichRelayHost;
-        var relayPort = _cfg.ResolvedLichRelayPort;
+        var lichHost = _cfg.ResolvedLichServerHost;
+        var lichPort = _cfg.ResolvedLichServerPort;
         if (throughLich)
         {
             if (_cfg.ClientMode == GameClientMode.Wizard)
                 throw new SgeAuthException(
                     "Wizard client mode can't go through Lich: Lich waits for the front end's FE line, which Wizard mode never sends.");
-            if (relayPort is < 1 or > 65535)
+            if (lichPort is < 1 or > 65535)
                 throw new SgeAuthException(
                     $"no Lich port for the instance '{_cfg.GameCode}'. Pick DR, DRX, DRF or DRT.");
-            if (LichRelay.IsLoopback(relayHost) && !LichLauncher.IsProxyPortInUse(relayHost, relayPort))
+            if (LichGameProxy.IsLoopback(lichHost) && !LichLauncher.IsLichPortInUse(lichHost, lichPort))
                 throw new SgeAuthException(
-                    $"Lich isn't listening on {relayHost}:{relayPort}. Start Lich with " +
-                    $"'{LichRelay.GenieFlag} {string.Join(' ', LichRelay.InstanceFlags(_cfg.GameCode))}' " +
+                    $"Lich isn't listening on {lichHost}:{lichPort}. Start Lich with " +
+                    $"'{LichGameProxy.GenieFlag} {string.Join(' ', LichGameProxy.InstanceFlags(_cfg.GameCode))}' " +
                     "and no --login, or turn on #config lichautolaunch (with #config lichpath) so Genie starts it. " +
                     "If your Lich logs in by itself (--login ... --headless PORT), save the profile as " +
                     "'Headless Lich (detachable client)' with that port instead.");
@@ -428,12 +428,12 @@ public sealed class GameConnection : IAsyncDisposable
         _authTransport = sgeResult.UsedTls ? "TLS" : "plaintext";
         AccountPremium = sgeResult.IsPremium;
 
-        // Through Lich, $gamehost / $gameport name the Lich endpoint, as in the
-        // Lich proxy mode and in Genie 4, which swapped GAMEHOST / GAMEPORT for
+        // Through Lich, $gamehost / $gameport name the Lich endpoint, as with a
+        // headless Lich and in Genie 4, which swapped GAMEHOST / GAMEPORT for
         // lichserver / lichport. Lich opens the game connection itself, to the
         // host and port its own instance flags give.
-        var dialHost = throughLich ? relayHost : sgeResult.GameHost;
-        var dialPort = throughLich ? relayPort : sgeResult.GamePort;
+        var dialHost = throughLich ? lichHost : sgeResult.GameHost;
+        var dialPort = throughLich ? lichPort : sgeResult.GamePort;
 
         if (throughLich)
         {

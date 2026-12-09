@@ -1100,7 +1100,7 @@ public class SpellTimerSeenSpellsTests : IDisposable
         {
             server.Start();
             await core.ConnectAsync(new ConnectionConfig
-                { Mode = ConnectionMode.DevReplay, LichProxyHost = "127.0.0.1", LichProxyPort = port });
+                { Mode = ConnectionMode.DevReplay, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = port });
             await WaitFor(() => Find(dir, "spelltimer-seen-thief.cfg") is not null);
         }
         var thiefFile = Find(dir, "spelltimer-seen-thief.cfg");
@@ -1114,7 +1114,7 @@ public class SpellTimerSeenSpellsTests : IDisposable
             server.Start();
             // The same thing asked for again: no character switch, as the window decides it.
             await core.ConnectAsync(new ConnectionConfig
-                { Mode = ConnectionMode.DevReplay, LichProxyHost = "127.0.0.1", LichProxyPort = port },
+                { Mode = ConnectionMode.DevReplay, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = port },
                 clearPerCharacter: false);
             await WaitFor(() => Find(dir, "spelltimer-seen-mage.cfg") is not null);
         }

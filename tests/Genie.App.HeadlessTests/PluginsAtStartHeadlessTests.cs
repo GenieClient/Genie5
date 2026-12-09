@@ -387,7 +387,7 @@ public class PluginsAtStartHeadlessTests : IDisposable
         PutPlugin(template);
         var setup = new MainWindowViewModel(startup: null, dataDirectoryOverride: template);
         var profile = setup.Profiles.Add("TesterDR", "127.0.0.1", game.Port, "acct", "",
-                                         characterName: "Tester", mode: ConnectionMode.LichProxy);
+                                         characterName: "Tester", mode: ConnectionMode.LichHeadless);
         Assert.True(setup.Profiles.Save(Path.Combine(template, "Config", "profiles.json")));
         WriteRules(Path.Combine(template, "Config"), "shared",
             triggers:    new[] { "alpha", "beta", "gamma" },
@@ -429,9 +429,9 @@ public class PluginsAtStartHeadlessTests : IDisposable
         var picked = vmLater.Profiles.Profiles.Single(p => p.Name == "TesterDR");
         var cfg = new ConnectionConfig
         {
-            Mode          = ConnectionMode.LichProxy,
-            LichProxyHost = "127.0.0.1",
-            LichProxyPort = game.Port,
+            Mode          = ConnectionMode.LichHeadless,
+            LichHeadlessHost = "127.0.0.1",
+            LichHeadlessPort = game.Port,
             CharacterName = picked.CharacterName,
             GameCode      = "DR",
             FrontEndId    = picked.FrontEndId,
@@ -463,7 +463,7 @@ public class PluginsAtStartHeadlessTests : IDisposable
         PutPlugin(data);
         var setup = new MainWindowViewModel(startup: null, dataDirectoryOverride: data);
         var profile = setup.Profiles.Add("TesterDR", "127.0.0.1", game.Port, "acct", "",
-                                         characterName: "Tester", mode: ConnectionMode.LichProxy);
+                                         characterName: "Tester", mode: ConnectionMode.LichHeadless);
         Assert.True(setup.Profiles.Save(Path.Combine(data, "Config", "profiles.json")));
         return setup.GetProfileConfigDir(profile);
     }
@@ -483,9 +483,9 @@ public class PluginsAtStartHeadlessTests : IDisposable
         var picked = vm.Profiles.Profiles.Single(x => x.Name == "TesterDR");
         var cfg = new ConnectionConfig
         {
-            Mode          = ConnectionMode.LichProxy,
-            LichProxyHost = "127.0.0.1",
-            LichProxyPort = game.Port,
+            Mode          = ConnectionMode.LichHeadless,
+            LichHeadlessHost = "127.0.0.1",
+            LichHeadlessPort = game.Port,
             CharacterName = picked.CharacterName,
             GameCode      = "DR",
             FrontEndId    = picked.FrontEndId,

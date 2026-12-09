@@ -162,7 +162,7 @@ public class PipelineContainmentTests
 
             await core.ConnectAsync(new ConnectionConfig
             {
-                Mode = ConnectionMode.DevReplay, LichProxyHost = "127.0.0.1", LichProxyPort = port,
+                Mode = ConnectionMode.DevReplay, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = port,
             });
 
             await WaitFor(() => throwsSeen > 0);

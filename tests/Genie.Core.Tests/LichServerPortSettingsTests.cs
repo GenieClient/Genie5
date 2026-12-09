@@ -12,7 +12,7 @@ namespace Genie.Core.Tests;
 /// <summary>
 /// Genie 4's <c>lichserver</c> / <c>lichport</c>: where a Lich started the Genie 4
 /// way waits for the game key. They apply to the "Lich proxy (Genie 4 style)" mode
-/// (<see cref="ConnectionMode.LichRelay"/>), the one that sends Lich a key, and
+/// (<see cref="ConnectionMode.LichProxy"/>), the one that sends Lich a key, and
 /// never to a headless Lich, which a port alone can't make work with that Lich.
 /// </summary>
 public class LichServerPortSettingsTests : IDisposable
@@ -200,51 +200,51 @@ public class LichServerPortSettingsTests : IDisposable
     }
 
     [Fact]
-    public async Task The_relay_endpoint_comes_from_the_keys_and_the_proxy_is_untouched()
+    public async Task The_proxy_endpoint_comes_from_the_keys_and_the_headless_endpoint_is_untouched()
     {
         var dir = Path.Combine(_root, "core");
         Directory.CreateDirectory(dir);
         await using var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
 
-        var relay = new ConnectionConfig { Mode = ConnectionMode.LichRelay, GameCode = "DRX" };
-        var proxy = new ConnectionConfig { Mode = ConnectionMode.LichProxy, LichProxyHost = "127.0.0.1", LichProxyPort = 8000 };
+        var lichProxy = new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DRX" };
+        var headless = new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = 8000 };
 
         // Defaults: loopback, the instance's port.
-        var r0 = core.WithLichSettings(relay);
-        Assert.Equal("127.0.0.1", r0.LichRelayHost);
-        Assert.Equal(11124, r0.ResolvedLichRelayPort);
+        var r0 = core.WithLichSettings(lichProxy);
+        Assert.Equal("127.0.0.1", r0.LichServerHost);
+        Assert.Equal(11124, r0.ResolvedLichServerPort);
 
         // Genie 4's localhost dials Lich's own address; lichport overrides the port.
         core.Config.SetSetting("lichserver", "localhost");
         core.Config.SetSetting("lichport", "12345");
-        var r1 = core.WithLichSettings(relay);
-        Assert.Equal("127.0.0.1", r1.LichRelayHost);
-        Assert.Equal(12345, r1.ResolvedLichRelayPort);
+        var r1 = core.WithLichSettings(lichProxy);
+        Assert.Equal("127.0.0.1", r1.LichServerHost);
+        Assert.Equal(12345, r1.ResolvedLichServerPort);
         Assert.Equal(r1, core.WithLichSettings(r1));   // applying twice changes nothing
 
         core.Config.SetSetting("lichserver", "10.0.0.5");
-        Assert.Equal("10.0.0.5", core.WithLichSettings(relay).LichRelayHost);
+        Assert.Equal("10.0.0.5", core.WithLichSettings(lichProxy).LichServerHost);
 
         // A host chosen for this connect wins over the setting, 127.0.0.1 too
-        // (--mode=relay --host=127.0.0.1).
-        Assert.Equal("127.0.0.1", core.WithLichSettings(relay with { LichRelayHost = "127.0.0.1" }).ResolvedLichRelayHost);
-        Assert.Equal("10.0.0.9", core.WithLichSettings(relay with { LichRelayHost = "10.0.0.9" }).ResolvedLichRelayHost);
+        // (--mode=proxy --host=127.0.0.1).
+        Assert.Equal("127.0.0.1", core.WithLichSettings(lichProxy with { LichServerHost = "127.0.0.1" }).ResolvedLichServerHost);
+        Assert.Equal("10.0.0.9", core.WithLichSettings(lichProxy with { LichServerHost = "10.0.0.9" }).ResolvedLichServerHost);
 
         // Read once: the App fills the endpoint, prints and waits from it, then
         // GenieCore.ConnectAsync fills it again. A lichserver or lichport changed
         // in between (during the auto-launch wait) must not move the connect.
         core.Config.SetSetting("lichserver", "");
         core.Config.SetSetting("lichport", "0");
-        var shown = core.WithLichSettings(relay);
-        Assert.Equal("127.0.0.1", shown.ResolvedLichRelayHost);
-        Assert.Equal(11124, shown.ResolvedLichRelayPort);
+        var shown = core.WithLichSettings(lichProxy);
+        Assert.Equal("127.0.0.1", shown.ResolvedLichServerHost);
+        Assert.Equal(11124, shown.ResolvedLichServerPort);
         core.Config.SetSetting("lichserver", "10.0.0.5");
         core.Config.SetSetting("lichport", "12000");
         var dialled = core.WithLichSettings(shown);
-        Assert.Equal("127.0.0.1", dialled.ResolvedLichRelayHost);
-        Assert.Equal(11124, dialled.ResolvedLichRelayPort);
+        Assert.Equal("127.0.0.1", dialled.ResolvedLichServerHost);
+        Assert.Equal(11124, dialled.ResolvedLichServerPort);
 
-        // The Lich proxy keeps its own endpoint.
-        Assert.Same(proxy, core.WithLichSettings(proxy));
+        // A headless Lich keeps its own endpoint.
+        Assert.Same(headless, core.WithLichSettings(headless));
     }
 }

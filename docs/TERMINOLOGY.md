@@ -15,7 +15,7 @@ Last reviewed May 24, 2026.
 
 | Term | Means |
 |---|---|
-| **Live session** | Real socket open to `play.net` (or `LichProxy`). Created by either App or Console. |
+| **Live session** | Real socket open to `play.net` (or through Lich: `LichHeadless` / `LichProxy`). Created by either App or Console. |
 | **Recording** | The `.xml` file on disk that captured a live session's raw XML byte stream. Lands at `{AppData}/Genie5/Logs/raw_session_*.xml` when the App captures it, or `test_results/raw_session_*.xml` when the Console captures it. |
 | **Replay** | Running a recording back through the engine. **Always reads, never writes.** Driven by `ConnectionMode.DevReplay` + `DevReplayServer`. |
 
