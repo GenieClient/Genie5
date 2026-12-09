@@ -1,0 +1,69 @@
+# Dependabot version updates (Settings > Advanced Security turns on alerts and
+# security updates; this file only schedules the routine version bumps).
+#
+# Cooldown: a version must have been out for 7 days before a version-update
+# PR proposes it, so a release that is pulled or compromised in its first days
+# doesn't land here on its own. Security updates are not delayed.
+version: 2
+updates:
+  # Actions are pinned to commit SHAs with the version in a trailing comment;
+  # Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # No Directory.Packages.props: each project carries its own versions.
+  - package-ecosystem: nuget
+    directories:
+      - /src/*
+      - /tests/*
+      - /tools/*
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: build
+    # Minor and patch updates of packages that move together land in one PR;
+    # a major update arrives on its own.
+    groups:
+      avalonia:
+        patterns: ["Avalonia*", "Dock.*"]
+        update-types: [minor, patch]
+      reactiveui:
+        patterns: ["ReactiveUI*"]
+        update-types: [minor, patch]
+      microsoft-extensions:
+        patterns: ["Microsoft.Extensions.*"]
+        update-types: [minor, patch]
+      test:
+        patterns: ["xunit*", "Microsoft.NET.Test.Sdk"]
+        update-types: [minor, patch]
+    # Velopack must match the vpk tool release.yml installs
+    # (dotnet tool install -g vpk --version X). Dependabot can't edit those
+    # lines, so build.yml fails a Velopack bump until they match.
+
+  # global.json. Stays on .NET 10; a new major is a deliberate upgrade.
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

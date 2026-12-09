@@ -45,10 +45,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -145,6 +145,37 @@ jobs:
             exit 1
           fi
 
+      # The Velopack package and the vpk tool release.yml installs must be the
+      # same version (vpk packs what the app's updater reads). Dependabot bumps
+      # the package but can't edit the `dotnet tool install -g vpk --version`
+      # lines, so a bump fails here until they are changed to match.
+      - name: Check Velopack matches vpk in release.yml
+        shell: bash
+        run: |
+          set -euo pipefail
+          # sed, not grep -P: the macOS leg has BSD grep.
+          pkg=$(sed -nE 's/.*<PackageReference Include="Velopack" Version="([^"]+)".*/\1/p' src/Genie.App/Genie.App.csproj)
+          tools=()
+          while IFS= read -r v; do tools+=("$v"); done < <(
+            sed -nE 's/.*dotnet tool install -g vpk --version ([^[:space:]]+).*/\1/p' .github/workflows/release.yml)
+          if [ -z "$pkg" ]; then
+            echo "::error::No Velopack PackageReference found in src/Genie.App/Genie.App.csproj"
+            exit 1
+          fi
+          if [ "${#tools[@]}" -eq 0 ]; then
+            echo "::error::No 'dotnet tool install -g vpk --version' line found in release.yml"
+            exit 1
+          fi
+          bad=0
+          for v in "${tools[@]}"; do
+            if [ "$v" != "$pkg" ]; then
+              echo "::error file=.github/workflows/release.yml::vpk $v does not match the Velopack package $pkg in Genie.App.csproj. Bump every 'dotnet tool install -g vpk --version' line in release.yml to $pkg."
+              bad=1
+            fi
+          done
+          [ "$bad" -eq 0 ] && echo "Velopack $pkg matches vpk in release.yml (${#tools[@]} jobs)."
+          exit "$bad"
+
   publish-smoke:
     name: dotnet publish smoke (win-x64)
     runs-on: windows-latest
@@ -155,10 +186,10 @@ jobs:
     if: github.event_name != 'pull_request'
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
