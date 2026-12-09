@@ -16,10 +16,12 @@ public sealed class ExtensionManager
         catch (Exception ex) { _host.Echo($"[ext] {ext.Name}: init failed — {ex.Message}"); }
     }
 
+    /// <summary>Called when the core is disposed, and by the host when the program
+    /// closes. The list is kept: the connection can still be up then, and the
+    /// game thread in the middle of a dispatch.</summary>
     public void Shutdown()
     {
         foreach (var e in _extensions) { try { e.Shutdown(); } catch { } }
-        _extensions.Clear();
     }
 
     public void DispatchGameLine(string line)

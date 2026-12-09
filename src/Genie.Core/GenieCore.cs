@@ -2430,6 +2430,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             // $Skill.*/$SpellTimer.* globals don't bleed the previous character's data
             // into the next. A same-character reconnect / first-from-offline keeps it.
             if (clearPerCharacter) Scripts.Extensions.DispatchReset();
+            // Every connect: the game has not said yet who is connected this time.
+            Scripts.OnConnecting();
             // reloadRules drives the per-connection .cfg auto-load: replay the
             // connecting character's saved rules (true on first connect AND on a switch;
             // false on a same-char reconnect so runtime-added rules survive).
@@ -2725,6 +2727,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         _liveAudit.Dispose();
         AutoMapper.CurrentNodeChanged -= SyncMapperGlobals;
         Plugins.Shutdown();
+        // The built-ins too: the Spell Timer writes what it could not write yet.
+        Scripts.Extensions.Shutdown();
         Scripts.StopAll();
 
         // Complete the relay subjects so any lingering subscriber sees the stream
