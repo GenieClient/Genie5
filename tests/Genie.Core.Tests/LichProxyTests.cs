@@ -180,6 +180,23 @@ public class LichProxyTests
         Assert.Equal(new LichLaunchPlan("127.0.0.2", 8123, "--login Tester --genie --headless 8123"), plan);
     }
 
+    /// <summary>The setup from a live test: a profile saved as Headless Lich on
+    /// 127.0.0.1:8000, and Genie 4's lichargs. Lich came up as a Lich proxy on
+    /// 11024 and Genie waited out lichstartpause on 8000; now it says why at once.</summary>
+    [Theory]
+    [InlineData("--genie --dragonrealms")]
+    [InlineData("")]
+    [InlineData("--genie --dragonrealms --home=C:\\lich")]
+    public void A_headless_launch_plan_refuses_lichargs_that_do_not_make_Lich_log_in(string lichargs)
+    {
+        var cfg = new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = 8000, CharacterName = "Tester" };
+
+        Assert.False(LichLaunchPlan.TryCreate(cfg, lichargs, out _, out var error));
+        Assert.Contains("attaches to a headless Lich on 127.0.0.1:8000", error);
+        Assert.Contains("--login {character} --dragonrealms --genie --headless {port}", error);
+        Assert.Contains("'Lich proxy (Genie 4 style)'", error);
+    }
+
     [Fact]
     public void A_proxy_launch_plan_refuses_headless_lichargs()
     {
