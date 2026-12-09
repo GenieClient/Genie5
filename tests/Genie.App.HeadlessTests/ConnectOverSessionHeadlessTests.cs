@@ -50,12 +50,14 @@ public class ConnectOverSessionHeadlessTests : IDisposable
         return port;
     }
 
-    private (DevReplayServer server, ConnectionConfig cfg) Server(string name)
+    /// <param name="closesAtOnce">The server sends its one line and closes the
+    /// link, as the game does for a stale key or a character already logged in.</param>
+    private (DevReplayServer server, ConnectionConfig cfg) Server(string name, bool closesAtOnce = false)
     {
         var replay = Path.Combine(_dir, name + ".xml");
         File.WriteAllText(replay, "<settingsInfo/>\n");
         var port   = FreeTcpPort();
-        var server = new DevReplayServer(replay, port: port, speed: 0.0, hangAfterStream: true);
+        var server = new DevReplayServer(replay, port: port, speed: 0.0, hangAfterStream: !closesAtOnce);
         server.Start();
         return (server, new ConnectionConfig
         {
@@ -78,6 +80,25 @@ public class ConnectOverSessionHeadlessTests : IDisposable
 
     private static int DisconnectedMarkers(MainWindowViewModel vm)
         => vm.GameText.Lines.Count(l => l.Text.EndsWith("disconnected", StringComparison.Ordinal));
+
+    /// <summary>A connect to a port nothing listens on, set to fail quickly.</summary>
+    private static ConnectionConfig DeadPort(string name) => new()
+    {
+        Mode                 = ConnectionMode.DevReplay,
+        LichProxyHost        = "127.0.0.1",
+        LichProxyPort        = FreeTcpPort(),
+        CharacterName        = name,
+        MaxReconnectAttempts = 1,
+        ReconnectDelayMs     = 10,
+        ConnectTimeoutMs     = 3_000,
+    };
+
+    /// <summary>Wait for a link the server closed to be seen as closed.</summary>
+    private static async Task SettleUntilDisconnected(MainWindowViewModel vm)
+    {
+        for (int i = 0; i < 40 && vm.IsConnected; i++) await Settle();
+        await Settle();
+    }
 
     [AvaloniaFact]
     public async Task Connecting_over_an_open_session_shows_no_disconnect()
@@ -125,5 +146,130 @@ public class ConnectOverSessionHeadlessTests : IDisposable
         Assert.False(vm.IsConnected);
         Assert.Equal(1, popups);
         Assert.Equal(1, DisconnectedMarkers(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task Connect_command_over_an_open_session_shows_no_disconnect()
+    {
+        var (a, cfgA) = Server("Alpha");
+        await using var _a = a;
+
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        int popups = 0;
+        using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
+
+        await vm.ReplaceSessionAsync(cfgA, profile: null);
+        await Settle();
+        Assert.True(vm.IsConnected);
+
+        // A bare #connect: the last session again, over the open one.
+        await vm.HandleConnectRequest(new Genie.Core.Commanding.ConnectRequest(Array.Empty<string>(), IsLich: false));
+        await Settle();
+
+        Assert.True(vm.IsConnected);
+        Assert.False(vm.IsReplacingSession);
+        Assert.Equal(0, popups);
+        Assert.Equal(0, DisconnectedMarkers(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task A_new_link_the_server_closes_at_once_is_announced()
+    {
+        var (a, cfgA) = Server("Alpha");
+        var (b, cfgB) = Server("Beta", closesAtOnce: true);
+        await using var _a = a;
+        await using var _b = b;
+
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        int popups = 0;
+        using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
+
+        await vm.ReplaceSessionAsync(cfgA, profile: null);
+        await Settle();
+        Assert.True(vm.IsConnected);
+
+        await vm.ReplaceSessionAsync(cfgB, profile: null);     // Beta connects, then the server closes it
+        await SettleUntilDisconnected(vm);
+
+        Assert.False(vm.IsConnected);
+        Assert.Equal(1, popups);                                // Beta's end, not Alpha's
+        Assert.Equal(1, DisconnectedMarkers(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task A_first_link_the_server_closes_at_once_is_announced()
+    {
+        var (a, cfgA) = Server("Alpha", closesAtOnce: true);
+        await using var _a = a;
+
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        int popups = 0;
+        using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
+
+        await vm.ReplaceSessionAsync(cfgA, profile: null);     // nothing to replace
+        await SettleUntilDisconnected(vm);
+
+        Assert.False(vm.IsConnected);
+        Assert.Equal(1, popups);
+        Assert.Equal(1, DisconnectedMarkers(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task A_replace_whose_new_connect_fails_says_the_session_ended()
+    {
+        var (a, cfgA) = Server("Alpha");
+        await using var _a = a;
+
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        string? popup = null;
+        int popups = 0;
+        using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; popup = ctx.Input; ctx.SetOutput(Unit.Default); });
+
+        await vm.ReplaceSessionAsync(cfgA, profile: null);
+        await Settle();
+        Assert.True(vm.IsConnected);
+
+        // Alpha is closed for the new connect, and the new connect reaches nothing:
+        // the player is out of the game.
+        await Assert.ThrowsAnyAsync<Exception>(() => vm.ReplaceSessionAsync(DeadPort("Beta"), profile: null));
+        await Settle();
+
+        Assert.False(vm.IsConnected);
+        Assert.Equal(1, popups);
+        Assert.Contains("The new connection failed", popup);
+        Assert.Equal(1, DisconnectedMarkers(vm));
+        // A login that failed, not a link that dropped.
+        Assert.DoesNotContain(vm.GameText.Lines, l => l.Text.Contains("Connection lost", StringComparison.Ordinal));
+        Assert.Contains(vm.GameText.Lines, l => l.Text.Contains("Connection failed", StringComparison.Ordinal));
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_first_connect_shows_no_disconnect()
+    {
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        int popups = 0;
+        using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
+
+        // Never in the game, so there is no session to end.
+        await Assert.ThrowsAnyAsync<Exception>(() => vm.ReplaceSessionAsync(DeadPort("Alpha"), profile: null));
+        await Settle();
+
+        Assert.Equal(0, popups);
+        Assert.Equal(0, DisconnectedMarkers(vm));
+    }
+
+    [AvaloniaFact]
+    public async Task A_connect_cancels_a_pending_auto_reconnect()
+    {
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+
+        vm.ScheduleReconnect();                                 // a dropped session's reconnect, counting down
+        Assert.True(vm.ReconnectPending);
+
+        // The Connect dialog's path, with no live link. The connect fails, so
+        // nothing but the connect itself can have cleared the countdown.
+        await Assert.ThrowsAnyAsync<Exception>(() => vm.ReplaceSessionAsync(DeadPort("Alpha"), profile: null));
+
+        Assert.False(vm.ReconnectPending);
     }
 }

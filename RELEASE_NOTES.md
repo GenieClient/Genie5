@@ -318,7 +318,10 @@ your settings.
   sent by a script, printed a `disconnected` line and opened the "You have been
   disconnected" popup while the new login went ahead, and stopped the Lich Genie
   had started, which could be the one the new connect had just launched. Now the
-  old session closes quietly. A session that really ends still shows both. Thanks
+  old session closes quietly. A session that really ends still shows both, and
+  that includes a new connect that fails after the old session was closed: you
+  are out of the game, and Genie says so. Connecting from the Connect dialog
+  also cancels a pending auto-reconnect now, as `#connect` already did. Thanks
   @dylb0t ([#490](https://github.com/GenieClient/Genie5/issues/490)).
 - ⚠ **Behaviour change: `#config automapper` turns the mapper on and off, as in
   Genie 4; Record is now `#config automapperrecord`** — scripts written for Genie 4,
