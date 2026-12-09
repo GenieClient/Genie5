@@ -19,6 +19,11 @@ namespace Genie.App.Tests;
 /// <c>#lc</c> / <c>#connect</c> pick, what happens to a Lich Genie started, the
 /// startup <c>--mode=relay</c> flag, and the line a relay connect prints.
 /// </summary>
+// Building a core (WireCore) installs its rules into process-wide highlight
+// statics such as UserHighlights.Engine. Tests in this collection swap those
+// statics too, so this class runs alongside none of them: in parallel, a core
+// built here replaced the engine another test had just installed.
+[Collection("highlight-statics")]
 public class LichRelayAppWiringTests : IDisposable
 {
     private readonly string _dir;
