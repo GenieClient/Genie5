@@ -74,7 +74,10 @@ public class MapExitListTests
         list.Insert(1, e);
         Assert.Equal(new[] { n, e, s }, list);
         Assert.Equal(1, list.IndexOf(e));
-        Assert.True(list.Contains(s));
+        // MapExitList.Contains itself is under test, so call it; Assert.Contains
+        // would enumerate the list instead.
+        var hasSouth = list.Contains(s);
+        Assert.True(hasSouth);
 
         list[1] = s;
         list.RemoveAt(2);
