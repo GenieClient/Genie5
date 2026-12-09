@@ -64,8 +64,13 @@ Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for
   makes. Saved profiles keep their mode.
   ⚠️ **Startup shortcuts:** `--mode=proxy` (and `lichproxy`) now means the Lich proxy, as
   Lich uses the word. A shortcut that attached to a headless Lich with `--mode=proxy`
-  now stops with a message saying to use `--mode=headless` (or `detachable`, or the
-  older `lich`). `--mode=genie4` and the older `relay` still mean the Lich proxy.
+  should use `--mode=headless` (or `detachable`, or the older `lich`). Without a
+  `--profile`, or with one that has no saved password, the old shortcut stops with a
+  message saying so. With `--profile=` naming a Direct profile that has a saved
+  password, it no longer attaches: it logs in with Genie and hands the game to a Lich
+  proxy at `#config lichserver` / `lichport`, or at `--host` / `--port` if given. Change
+  it to `--mode=headless` to keep attaching. `--mode=genie4` and the older `relay`
+  still mean the Lich proxy.
 - **A Lich on another machine is confirmed before Genie sends it your login** — with
   `#config lichserver` set to another machine, the first Lich proxy connect to it asks,
   since the login and the session go there unencrypted. No is the default. A Yes is

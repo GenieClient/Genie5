@@ -19,11 +19,12 @@ namespace Genie.App;
 ///   profile, the connection is treated as <see cref="ConnectionMode.LichHeadless"/>
 ///   — direct SGE needs a password, which is intentionally never accepted on
 ///   the command line.</item>
-///   <item><c>--mode=headless</c> (also <c>detachable</c>; the older <c>proxy</c>,
-///   <c>lichproxy</c> and <c>lich</c> still mean this): attach to a headless
-///   Lich's detachable client.</item>
-///   <item><c>--mode=genie4</c> (also <c>relay</c>, <c>lichrelay</c>): the Lich
-///   proxy, Genie 4's <c>#lc</c>. Genie logs in and Lich carries the game. It
+///   <item><c>--mode=headless</c> (also <c>detachable</c>, and the older
+///   <c>lich</c>): attach to a headless Lich's detachable client.</item>
+///   <item><c>--mode=proxy</c> (also <c>lichproxy</c>, <c>genie4</c>, and the older
+///   <c>relay</c> / <c>lichrelay</c>): the Lich proxy, Genie 4's <c>#lc</c>.
+///   Before the modes took Lich's names, <c>proxy</c> and <c>lichproxy</c> meant
+///   the headless attach. Genie logs in and Lich carries the game. It
 ///   needs a <c>--profile</c> with a saved password; <c>--host</c>/<c>--port</c>
 ///   are then where that Lich listens (<c>lichserver</c> / <c>lichport</c>).</item>
 /// </list>

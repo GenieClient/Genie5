@@ -168,7 +168,7 @@ public class LichProxyTests
     public void A_proxy_launch_plan_waits_on_the_instance_port_with_the_instance_flags()
     {
         var cfg = new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DRF", CharacterName = "Tester" };
-        Assert.True(LichLaunchPlan.TryCreate(cfg, "--home={character}", out var plan, out var error), error);
+        Assert.True(LichLaunchPlan.TryCreate(cfg, "--home={character}", out var plan, out var error, isListening: NotListening), error);
         Assert.Equal(new LichLaunchPlan("127.0.0.1", 11324, "--home=Tester --genie --fallen"), plan);
     }
 
@@ -176,8 +176,61 @@ public class LichProxyTests
     public void A_headless_launch_plan_is_lichargs_on_the_headless_port()
     {
         var cfg = new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.2", LichHeadlessPort = 8123, CharacterName = "Tester" };
-        Assert.True(LichLaunchPlan.TryCreate(cfg, "--login {character} --genie --headless {port}", out var plan, out var error), error);
+        Assert.True(LichLaunchPlan.TryCreate(cfg, "--login {character} --genie --headless {port}", out var plan, out var error, isListening: NotListening), error);
         Assert.Equal(new LichLaunchPlan("127.0.0.2", 8123, "--login Tester --genie --headless 8123"), plan);
+    }
+
+    private static bool NotListening(string host, int port) => false;
+
+    // ── A Lich that is already up is attached to, whatever lichargs say ──────
+
+    [Theory]
+    [InlineData("--genie --dragonrealms")]   // lichargs set up for the Lich proxy
+    [InlineData("")]
+    public void A_headless_Lich_already_listening_is_attached_to_whatever_lichargs_say(string lichargs)
+    {
+        var cfg = new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = 8000, CharacterName = "Tester" };
+
+        Assert.True(LichLaunchPlan.TryCreate(cfg, lichargs, out var plan, out var error, isListening: (h, p) => h == "127.0.0.1" && p == 8000), error);
+        Assert.Equal(("127.0.0.1", 8000), (plan.Host, plan.Port));
+    }
+
+    [Fact]
+    public void A_Lich_proxy_already_listening_is_attached_to_with_headless_lichargs()
+    {
+        var cfg = new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DR", CharacterName = "Tester" };
+
+        Assert.True(LichLaunchPlan.TryCreate(cfg, "--login {character} --dragonrealms --genie --headless {port}",
+            out var plan, out var error, isListening: (_, p) => p == 11024), error);
+        Assert.Equal(11024, plan.Port);
+    }
+
+    [Fact]
+    public void A_remote_lichserver_is_still_refused_even_if_something_answers()
+    {
+        var cfg = new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DR", LichServerHost = "192.0.2.10" };
+
+        Assert.False(LichLaunchPlan.TryCreate(cfg, "", out _, out var error, isListening: (_, _) => true));
+        Assert.Contains("not this machine", error);
+    }
+
+    /// <summary>Mahtra's case, against a real listener and the real probe:
+    /// auto-launch on, lichargs empty (set up for the Lich proxy), and a headless
+    /// Lich the player started on the profile's port.</summary>
+    [Fact]
+    public void A_headless_port_bound_for_real_is_attached_to_with_empty_lichargs()
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            var cfg = new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = port };
+
+            Assert.True(LichLaunchPlan.TryCreate(cfg, "", out var plan, out var error), error);
+            Assert.Equal(port, plan.Port);
+        }
+        finally { listener.Stop(); }
     }
 
     /// <summary>The setup from a live test: a profile saved as Headless Lich on
@@ -191,7 +244,7 @@ public class LichProxyTests
     {
         var cfg = new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = 8000, CharacterName = "Tester" };
 
-        Assert.False(LichLaunchPlan.TryCreate(cfg, lichargs, out _, out var error));
+        Assert.False(LichLaunchPlan.TryCreate(cfg, lichargs, out _, out var error, isListening: NotListening));
         Assert.Contains("attaches to a headless Lich on 127.0.0.1:8000", error);
         Assert.Contains("--login {character} --dragonrealms --genie --headless {port}", error);
         Assert.Contains("'Lich proxy (Genie 4 style)'", error);
@@ -201,7 +254,7 @@ public class LichProxyTests
     public void A_proxy_launch_plan_refuses_headless_lichargs()
     {
         var cfg = new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DR", CharacterName = "Tester" };
-        Assert.False(LichLaunchPlan.TryCreate(cfg, "--login {character} --headless {port}", out _, out var error));
+        Assert.False(LichLaunchPlan.TryCreate(cfg, "--login {character} --headless {port}", out _, out var error, isListening: NotListening));
         Assert.Contains("'--login'", error);
     }
 
@@ -217,12 +270,12 @@ public class LichProxyTests
     public void A_proxy_launch_plan_refuses_a_lichport_Lich_will_not_listen_on()
     {
         var cfg = new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DRX", LichServerPort = 11024 };
-        Assert.False(LichLaunchPlan.TryCreate(cfg, "--genie --dragonrealms", out _, out var error));
+        Assert.False(LichLaunchPlan.TryCreate(cfg, "--genie --dragonrealms", out _, out var error, isListening: NotListening));
         Assert.Contains("lichport is 11024", error);
         Assert.Contains("listens on 11124", error);
 
         // The instance's own port, given explicitly, is fine.
-        Assert.True(LichLaunchPlan.TryCreate(cfg with { LichServerPort = 11124 }, "", out var plan, out error), error);
+        Assert.True(LichLaunchPlan.TryCreate(cfg with { LichServerPort = 11124 }, "", out var plan, out error, isListening: NotListening), error);
         Assert.Equal(11124, plan.Port);
     }
 
@@ -230,7 +283,7 @@ public class LichProxyTests
     public void A_proxy_launch_plan_refuses_a_lichserver_on_another_machine()
     {
         var cfg = new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DR", LichServerHost = "192.0.2.10" };
-        Assert.False(LichLaunchPlan.TryCreate(cfg, "", out _, out var error));
+        Assert.False(LichLaunchPlan.TryCreate(cfg, "", out _, out var error, isListening: NotListening));
         Assert.Contains("192.0.2.10", error);
     }
 

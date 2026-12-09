@@ -229,14 +229,34 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
     /// the Lich proxy on <see cref="ConnectionConfig.ResolvedLichServerHost"/> at the port Lich
     /// will listen on; a <c>lichport</c> that is not that port is refused, since
     /// Genie would wait on one port while Lich listens on another.
+    /// <para>
+    /// The checks on <paramref name="lichArguments"/> are about the Lich Genie
+    /// would start. When a Lich (or anything) is already listening on this
+    /// machine's host and port (<paramref name="isListening"/>, by default the
+    /// launcher's bind probe), Genie only attaches, so the plan is made
+    /// whatever <c>lichargs</c> say: a Lich you started yourself is used even
+    /// when <c>lichargs</c> are set up for the other mode.
+    /// </para>
     /// </summary>
     public static bool TryCreate(ConnectionConfig cfg, string? lichArguments,
-                                 out LichLaunchPlan plan, out string error)
+                                 out LichLaunchPlan plan, out string error,
+                                 Func<string, int, bool>? isListening = null)
     {
         plan = new LichLaunchPlan(string.Empty, 0, string.Empty);
         var proxy = cfg.Mode == ConnectionMode.LichProxy;
         var host  = proxy ? cfg.ResolvedLichServerHost : cfg.LichHeadlessHost;
         var port  = proxy ? cfg.ResolvedLichServerPort : cfg.LichHeadlessPort;
+
+        if (LichGameProxy.IsLoopback(host) && port is >= 1 and <= 65535
+            && (isListening ?? LichLauncher.IsListening)(host, port))
+        {
+            // Already up: the launcher attaches and starts nothing, so lichargs
+            // don't matter. Expanded if they can be, for the owned-Lich bookkeeping.
+            error = string.Empty;
+            plan = new LichLaunchPlan(host, port,
+                LichLauncher.TryExpandArguments(lichArguments, cfg.CharacterName, port, out var up, out _) ? up : string.Empty);
+            return true;
+        }
 
         if (!LichLauncher.TryExpandArguments(lichArguments, cfg.CharacterName, port, out var args, out error))
             return false;
