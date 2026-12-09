@@ -14,7 +14,7 @@
 
 ## Connection modes with Lich
 
-The two Lich modes use Lich 5's own names (`lich --help login`). `--headless PORT` runs Lich "without a frontend" and exposes a *detachable client*, which Genie attaches to. Without `--login`, a Lich started with `--genie` is the classic Lich *proxy*: it "pretends to be" the game host, and the front end connects to it as if it were the game. Earlier Genie 5 builds called these **Lich proxy (local)** and **Direct login through Lich**. Profiles saved under the old names keep working. One startup flag changed meaning with the names: `--mode=proxy` is now the Lich proxy, and `--mode=headless` is the headless attach.
+The two Lich modes use Lich 5's own names (`lich --help login` and `lich --help advanced`). `--headless PORT` runs Lich "without a frontend" and exposes a *detachable client*, which Genie attaches to. Without `--login`, a Lich started with `--genie` is the classic Lich *proxy* (Lich's "`--game` proxy" listener): it "pretends to be" the game host, and the front end connects to it as if it were the game. Genie 4 never named its mode; its `#lc` started Lich exactly that way (`licharguments` defaulted to `--genie --dragonrealms`), which is why this page calls it the Genie 4 style. Genie 4's settings keep their names (`lichserver`, `lichport`, `lichpath`, `lichstartpause`, and `rubypath` / `licharguments` as `lichruby` / `lichargs`), and so do `#lc`, `#lconnect` and `#lichconnect`. Earlier Genie 5 builds called these **Lich proxy (local)** and **Direct login through Lich**. Profiles saved under the old names keep working. One startup flag changed meaning with the names: `--mode=proxy` is now the Lich proxy, and `--mode=headless` is the headless attach.
 
 ### 1. Headless Lich (detachable client)
 
