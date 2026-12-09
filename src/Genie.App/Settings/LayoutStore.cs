@@ -48,18 +48,16 @@ public sealed class LayoutStore
     /// Sorted alphabetically for stable menu order.</summary>
     public IReadOnlyList<string> List()
     {
-        var names = new List<string>();
-        if (Directory.Exists(_dir))
-            names.AddRange(Directory.EnumerateFiles(_dir, "*.json")
-                .Select(p => Path.GetFileNameWithoutExtension(p) ?? "")
-                .Where(n => !string.IsNullOrEmpty(n)));
-        if (_builtinDir is not null && Directory.Exists(_builtinDir))
-            names.AddRange(Directory.EnumerateFiles(_builtinDir, "*.json")
-                .Select(p => Path.GetFileNameWithoutExtension(p) ?? "")
-                .Where(n => !string.IsNullOrEmpty(n)
-                         && !names.Contains(n, StringComparer.OrdinalIgnoreCase)));
+        var names = FileNames(_dir).ToList();
+        names.AddRange(FileNames(_builtinDir).Where(n => !names.Contains(n, StringComparer.OrdinalIgnoreCase)));
         return names.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    private static IEnumerable<string> FileNames(string? dir) =>
+        Directory.Exists(dir)
+            ? Directory.EnumerateFiles(dir, "*.json").Select(p => Path.GetFileNameWithoutExtension(p))
+                .Where(n => !string.IsNullOrEmpty(n))
+            : [];
 
     /// <summary>Load a saved layout by name — the user's save wins over a
     /// shipped built-in with the same name. Returns null if not found
@@ -98,6 +96,57 @@ public sealed class LayoutStore
 
         var path = ResolvePath(layout.Name);
         File.WriteAllText(path, layout.ToJson());
+    }
+
+    /// <summary>Move the user file within this store. The filename is the
+    /// authoritative layout name on load. An occupied destination, including
+    /// a shipped layout or the source's own name, is refused; the source's
+    /// name in another case renames its file in place.</summary>
+    public bool TryRename(string oldName, string newName, out string storedName)
+    {
+        var name = Sanitize(newName);
+        var own  = Sanitize(oldName);
+        storedName = name;
+        if (name == own || FileNames(_builtinDir).Contains(name, StringComparer.OrdinalIgnoreCase)
+            || FileNames(_dir).Any(n => n != own && n.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        var source = ResolvePath(oldName);
+        var destination = ResolvePath(name);
+
+        // Only the case changes. Where case is ignored that is the source's own
+        // file, so it is moved, not copied. Decided from the names, so every
+        // file system takes this path.
+        if (name.Equals(own, StringComparison.OrdinalIgnoreCase))
+        {
+            File.Move(source, destination);
+            return true;
+        }
+
+        FileStream output;
+        try
+        {
+            output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        }
+        catch (IOException) when (File.Exists(destination))
+        {
+            return false;
+        }
+
+        try
+        {
+            using (output)
+            using (var input = File.OpenRead(source))
+                input.CopyTo(output);
+        }
+        catch
+        {
+            File.Delete(destination);
+            throw;
+        }
+
+        File.Delete(source);
+        return true;
     }
 
     /// <summary>Delete the named layout's USER file. Shipped built-ins are

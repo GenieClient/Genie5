@@ -298,6 +298,8 @@ Rearrange the panels however you like, then keep the arrangement — the **Layou
 
 ***Manage Layouts…** — copy, rename, delete, and pick the default.*
 
+Rename refuses a name that another layout in the same set already has, in upper or lower case, and the name of a layout that ships with Genie; then nothing changes, the default included. Changing only the case of a layout’s own name, `two` to `Two`, renames it.
+
 ![The Layout menu with the Roundtime submenu open — Command Bar or Hands Strip, the three indicator styles, and Keep Visible](images/menu-layout-roundtime.png)
 
 ***Layout → Roundtime** — where the indicator sits and how it is drawn.*
