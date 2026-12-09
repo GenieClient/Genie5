@@ -16,7 +16,8 @@ namespace Genie.Core.Update.Updaters;
 /// SHA256-fingerprints it for the audit log, and (if the plugin is currently
 /// loaded) unloads via <see cref="PluginManager.Unload"/> before putting the
 /// new DLL in place. Apply reloads a previously loaded DLL once after the
-/// write, even if it supplied multiple plugin registrations.</para>
+/// write, even if it supplied multiple plugin registrations. When the new DLL
+/// does not load, the previous one is put back and reloaded, and Apply fails.</para>
 ///
 /// <para><b>Trust model in v1.</b> HTTPS-only and GitHub-hosts-only: the
 /// source's <c>GithubHttp</c> refuses the asset URL, or any redirect hop, that
@@ -158,7 +159,8 @@ public sealed class PluginUpdater : IUpdater
             return new UpdateApplyResult(false, refusal, new[] { refusal });
         }
 
-        var staged = Path.Combine(_pluginsDir, Path.GetRandomFileName() + ".tmp");
+        // Named for the sweep, so a staged file a kill left behind goes at the next start.
+        var staged = Path.Combine(_pluginsDir, Path.GetRandomFileName() + PluginLoadContext.ImageSuffix);
         var backup = Path.Combine(_pluginsDir, Path.GetRandomFileName() + PluginLoadContext.ImageSuffix);
         var loaded = _manager?.PluginsFromFile(localPath).ToDictionary(p => p.Id, p => p.Enabled,
             StringComparer.OrdinalIgnoreCase) ?? new();
@@ -196,25 +198,40 @@ public sealed class PluginUpdater : IUpdater
         catch (Exception ex)
         {
             var message = $"Write to '{localPath}' failed: {ex.Message}";
+            // A replace that stopped halfway leaves the old DLL under the backup name only.
+            if (!File.Exists(localPath) && File.Exists(backup)) TryMove(backup, localPath);
             if (wasLoaded && !Reload()) message += " Could not reload the original plugin.";
             return new UpdateApplyResult(false, message, new[] { message });
         }
         finally { TryDelete(staged); }
-        // Windows refuses while the old image is mapped; the next start sweeps it.
-        TryDelete(backup);
 
-        var reloaded = false;
         if (wasLoaded)
         {
             progress?.Report(new UpdateProgress(1, 1, _feed.Name, "reloading", Indeterminate: true));
-            reloaded = Reload();
+            if (!Reload())
+            {
+                var failure = $"{asset.Name} {latest.Version} did not load";
+                // Two renames: right after the unload Windows still has the old DLL
+                // mapped, and a mapped file can be renamed.
+                var rejected = Path.Combine(_pluginsDir, Path.GetRandomFileName() + PluginLoadContext.ImageSuffix);
+                if (!File.Exists(backup)) failure += ".";
+                else if (TryMove(localPath, rejected) && TryMove(backup, localPath))
+                {
+                    TryDelete(rejected);
+                    failure += Reload()
+                        ? "; the previous version was put back and reloaded."
+                        : "; the previous version was put back but did not load either.";
+                }
+                else failure += $"; the previous version could not be put back: it is '{Path.GetFileName(backup)}' in the Plugins folder until Genie next starts.";
+                return new UpdateApplyResult(false, failure, new[] { failure });
+            }
         }
+        // Windows refuses while the old image is mapped; the next start sweeps it.
+        TryDelete(backup);
 
-        var summary = reloaded
+        var summary = wasLoaded
             ? $"Updated {asset.Name} to {latest.Version} (reloaded). SHA256 {sha256[..16]}…"
-            : wasLoaded
-                ? $"Updated {asset.Name} to {latest.Version} (reload failed; restart to apply). SHA256 {sha256[..16]}…"
-                : $"Installed {asset.Name} {latest.Version}. SHA256 {sha256[..16]}…";
+            : $"Installed {asset.Name} {latest.Version}. SHA256 {sha256[..16]}…";
 
         return new UpdateApplyResult(
             Succeeded: errors.Count == 0,
@@ -227,6 +244,13 @@ public sealed class PluginUpdater : IUpdater
     private static void TryDelete(string path)
     {
         try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private static bool TryMove(string from, string to)
+    {
+        try { File.Move(from, to); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>

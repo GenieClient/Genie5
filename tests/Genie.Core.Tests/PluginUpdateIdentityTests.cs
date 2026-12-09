@@ -1,3 +1,4 @@
+extern alias newerhost;
 extern alias updated;
 
 using System;
@@ -6,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.Loader;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Genie.Core.Update;
@@ -193,7 +195,7 @@ public sealed class PluginUpdateIdentityTests : IAsyncLifetime
             var result = await _updater.ApplyAsync();
             Assert.False(result.Succeeded);
             Assert.DoesNotContain("Could not reload", result.Summary);
-            Assert.Empty(Directory.EnumerateFiles(_dir, "*.tmp"));
+            Assert.Equal([_target], Directory.EnumerateFiles(_dir));
         }
         foreach (var plugin in previous)
             Assert.Equal(plugin.Enabled, _core.Plugins.Plugins.Single(p => p.Id == plugin.Id).Enabled);
@@ -314,13 +316,107 @@ public sealed class PluginUpdateIdentityTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AnUpdateWhoseDllDoesNotLoadSaysTheReloadFailed()
+    public async Task AnUpdateWhoseDllDoesNotLoadPutsThePreviousOneBack()
     {
         Assert.True(_core.Plugins.LoadFile(_target));
+        var old = _core.Plugins.Plugins.Where(p => p != _unrelated).ToArray();
+        old[0].Enabled = false;
+        var previous = old.Select(p => (p.Id, p.Enabled)).ToArray();
+        var bytes = File.ReadAllBytes(_target);
         var asset = Path.GetFileName(_target);
-        var updater = new PluginUpdater(new FeedEntry { AssetPattern = asset },
-            new Release(asset, "not an assembly"u8.ToArray()), _dir, _core.Plugins);
-        Assert.Contains("(reload failed; restart to apply)", (await updater.ApplyAsync()).Summary);
+        var result = await Updater(asset, "not an assembly"u8.ToArray()).ApplyAsync();
+        Assert.False(result.Succeeded);
+        Assert.Equal($"{asset} 2.0.0 did not load; the previous version was put back and reloaded.", result.Summary);
+        Assert.Equal([result.Summary], result.Errors);
+        ThePreviousVersionRuns(previous, bytes);
+        if (!OperatingSystem.IsWindows()) Assert.Equal([_target], Directory.EnumerateFiles(_dir));
+        GC.KeepAlive(old);   // the old DLL stays mapped, as it does right after a real unload
+    }
+
+    [Fact]
+    public async Task AnUpdateTheHostTurnsDownPutsThePreviousOneBack()
+    {
+        Assert.True(_core.Plugins.LoadFile(_target));
+        _core.Plugins.Plugins.First(p => p != _unrelated).Enabled = false;
+        var previous = _core.Plugins.Plugins.Where(p => p != _unrelated).Select(p => (p.Id, p.Enabled)).ToArray();
+        var bytes = File.ReadAllBytes(_target);
+        var lines = new List<string>();
+        _core.EchoLine += lines.Add;
+        var asset = Path.GetFileName(_target);
+        var newer = File.ReadAllBytes(typeof(newerhost::Genie.TestPlugin.PalettePlugin).Assembly.Location);
+        var result = await Updater(asset, newer).ApplyAsync();
+        Assert.Contains(lines, line => line.StartsWith("[plugin] test.palette: needs host >= 999.0.0"));
+        Assert.False(result.Succeeded);
+        Assert.Equal($"{asset} 2.0.0 did not load; the previous version was put back and reloaded.", result.Summary);
+        ThePreviousVersionRuns(previous, bytes);
+        if (!OperatingSystem.IsWindows()) Assert.Equal([_target], Directory.EnumerateFiles(_dir));
+    }
+
+    [Fact]
+    public async Task WhenThePreviousVersionCannotBePutBackOrLoadedTheLineSaysSo()
+    {
+        Assert.True(_core.Plugins.LoadFile(_target));
+        var bytes = File.ReadAllBytes(_target);
+        var held = new List<FileStream>();
+        UpdateApplyResult result;
+        try
+        {
+            // The new DLL and the backup held from the reload on. Windows then refuses
+            // the loads and the renames; elsewhere only the loads, as the lock is .NET's own.
+            result = await _updater.ApplyAsync(new Steps(step =>
+            {
+                if (step.Status != "reloading") return;
+                foreach (var file in Directory.EnumerateFiles(_dir))
+                    held.Add(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None));
+            }));
+        }
+        finally { held.ForEach(file => file.Dispose()); }
+        Assert.Equal(2, held.Count);
+        Assert.False(result.Succeeded);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.EndsWith("; the previous version was put back but did not load either.", result.Summary);
+            Assert.Equal(bytes, File.ReadAllBytes(_target));
+            return;
+        }
+        var where = Regex.Match(result.Summary,
+            @"; the previous version could not be put back: it is '(\w+\.\w+\.plugin-image)' in the Plugins folder until Genie next starts\.$");
+        Assert.True(where.Success, result.Summary);
+        Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(_dir, where.Groups[1].Value)));
+    }
+
+    [Fact]
+    public async Task AnUpdateThatDoesNotLoadWithNoPreviousDllSaysOnlyThat()
+    {
+        if (OperatingSystem.IsWindows()) return;   // a loaded DLL cannot be deleted there
+        Assert.True(_core.Plugins.LoadFile(_target));
+        File.Delete(_target);
+        var asset = Path.GetFileName(_target);
+        var result = await Updater(asset, "not an assembly"u8.ToArray()).ApplyAsync();
+        Assert.Equal($"{asset} 2.0.0 did not load.", result.Summary);
+        Assert.Equal("not an assembly", File.ReadAllText(_target));
+    }
+
+    [Fact]
+    public async Task AStagedFileAnotherGenieSweepsFailsTheUpdateAndKeepsThePlugins()
+    {
+        Assert.True(_core.Plugins.LoadFile(_target));
+        _core.Plugins.Plugins.First(p => p != _unrelated).Enabled = false;
+        var previous = _core.Plugins.Plugins.Where(p => p != _unrelated).Select(p => (p.Id, p.Enabled)).ToArray();
+        var bytes = File.ReadAllBytes(_target);
+        var staged = new List<string>();
+        var result = await _updater.ApplyAsync(new Steps(step =>
+        {
+            if (step.Status != "unloading") return;
+            // Written and not yet in place; a Genie starting now sweeps it.
+            staged.AddRange(Directory.EnumerateFiles(_dir).Where(f => f != _target));
+            foreach (var file in staged) new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.DeleteOnClose).Dispose();
+        }));
+        Assert.EndsWith(".plugin-image", Assert.Single(staged));
+        Assert.False(result.Succeeded);
+        Assert.StartsWith($"Write to '{_target}' failed: ", result.Summary);
+        Assert.DoesNotContain("Could not reload", result.Summary);
+        ThePreviousVersionRuns(previous, bytes);
     }
 
     [Fact]
@@ -354,8 +450,23 @@ public sealed class PluginUpdateIdentityTests : IAsyncLifetime
         return reader.ReadToEnd().Trim();
     }
 
-    private PluginUpdater Updater(string asset) =>
-        new(new FeedEntry { AssetPattern = asset }, new Release(asset), _dir, _core.Plugins);
+    private PluginUpdater Updater(string asset, byte[]? bytes = null) =>
+        new(new FeedEntry { AssetPattern = asset }, new Release(asset, bytes), _dir, _core.Plugins);
+
+    // The DLL as it was, its plugins running the old code with their Enabled states,
+    // and beside it only files the next start sweeps.
+    private void ThePreviousVersionRuns((string Id, bool Enabled)[] previous, byte[] bytes)
+    {
+        Assert.Equal(bytes, File.ReadAllBytes(_target));
+        Assert.Equal("3.0.0", _updater.CurrentVersion);
+        foreach (var (id, enabled) in previous)
+        {
+            var plugin = _core.Plugins.Plugins.Single(p => p.Id == id);
+            Assert.Equal(enabled, plugin.Enabled);
+            Assert.Equal("Original palette", Message(plugin));
+        }
+        Assert.All(Directory.EnumerateFiles(_dir), f => Assert.True(f == _target || f.EndsWith(".plugin-image"), f));
+    }
 
     public Task InitializeAsync() => Task.CompletedTask;
 

@@ -13,7 +13,11 @@ public class PalettePlugin : IGeniePlugin
     public string Version { get; }
     public string Author => "Test";
     public string Description => "";
+#if NEEDS_NEWER_HOST
+    public string MinHostVersion => "999.0.0";   // the build the host turns down
+#else
     public string MinHostVersion => "";
+#endif
     public bool Enabled { get; set; } = true;
     public void Initialize(IPluginHost host) { }
     public void Shutdown() { }

@@ -83,6 +83,14 @@
   capitals is found too, where it read "(not installed)". **Update** no longer unloads
   whichever plugin had loaded first in place of one loaded from the DLL it replaces
   ([#523](https://github.com/GenieClient/Genie5/issues/523)).
+- **Updating a loaded plugin works on Windows** — **Update** wrote the new DLL over the
+  installed one, which Windows refuses while the plugin's DLL is still mapped, so the
+  update failed and the plugin stayed unloaded until a restart. The new DLL is now put
+  in the old one's place and the plugins from it are reloaded, each with its Enabled
+  state. A new DLL that does not load is taken out again, the previous one is reloaded,
+  and the update says it failed. Until Genie next starts, the Plugins folder can hold
+  `.plugin-image` files; Genie deletes them when it loads the folder and no running
+  Genie still uses them.
 - **A `#goto` to another map no longer reports arrival in the wrong room** — room
   numbers are local to a map, and the walker compared them without asking which map
   was loaded. A walk to a room in another map stopped, with the arrival line, in the
