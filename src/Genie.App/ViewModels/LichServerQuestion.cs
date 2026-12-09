@@ -1,7 +1,7 @@
 namespace Genie.App.ViewModels;
 
 /// <summary>
-/// The question a Lich relay connect asks the first time its <c>lichserver</c>
+/// The question a Lich proxy connect asks the first time its <c>lichserver</c>
 /// is another machine: send the login and the session there? Answered with a
 /// Yes/No dialog; true connects and remembers the host.
 /// </summary>

@@ -15,9 +15,9 @@ using Xunit;
 namespace Genie.App.Tests;
 
 /// <summary>
-/// The App-side wiring of the Lich relay mode (Genie 4's <c>#lc</c>): which mode
+/// The App-side wiring of the Lich proxy mode (Genie 4's <c>#lc</c>): which mode
 /// <c>#lc</c> / <c>#connect</c> pick, what happens to a Lich Genie started, the
-/// startup <c>--mode=relay</c> flag, and the line a relay connect prints.
+/// startup <c>--mode=proxy</c> flag, and the line a Lich proxy connect prints.
 /// </summary>
 // A MainWindowViewModel that builds its core (the first command or connect does
 // it) points the shared highlight, preset and name engines (UserHighlights.Engine,
@@ -25,12 +25,12 @@ namespace Genie.App.Tests;
 // back. Outside this collection that swapped an engine under a test that was
 // using one, which failed now and then.
 [Collection("highlight-statics")]
-public class LichRelayAppWiringTests : IDisposable
+public class LichProxyAppWiringTests : IDisposable
 {
     private readonly string _dir;
     private readonly MainWindowViewModel _vm;
 
-    public LichRelayAppWiringTests()
+    public LichProxyAppWiringTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "genie_relay_app_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
@@ -39,10 +39,10 @@ public class LichRelayAppWiringTests : IDisposable
                          gameCode: "DR", characterName: "Tester");
         _vm.Profiles.Add("NoPassword", "eaccess.play.net", 7900, "acct", "", isSimutronics: true,
                          gameCode: "DR", characterName: "Tester");
-        _vm.Profiles.Add("Relay", "eaccess.play.net", 7900, "acct", "secret", isSimutronics: true,
-                         gameCode: "DRX", characterName: "Tester", mode: ConnectionMode.LichRelay);
-        _vm.Profiles.Add("Proxy", "127.0.0.1", 8000, "", "", gameCode: "DR", characterName: "Tester",
-                         mode: ConnectionMode.LichProxy);
+        _vm.Profiles.Add("LichProxy", "eaccess.play.net", 7900, "acct", "secret", isSimutronics: true,
+                         gameCode: "DRX", characterName: "Tester", mode: ConnectionMode.LichProxy);
+        _vm.Profiles.Add("Headless", "127.0.0.1", 8000, "", "", gameCode: "DR", characterName: "Tester",
+                         mode: ConnectionMode.LichHeadless);
     }
 
     public void Dispose()
@@ -60,10 +60,10 @@ public class LichRelayAppWiringTests : IDisposable
     // ── #lc / #connect ──────────────────────────────────────────────────────
 
     [Fact]
-    public void Lc_with_a_direct_profile_logs_in_and_relays()
+    public void Lc_with_a_direct_profile_logs_in_through_the_proxy()
     {
         var cfg = Resolve(isLich: true, "Direct");
-        Assert.Equal(ConnectionMode.LichRelay, cfg.Mode);
+        Assert.Equal(ConnectionMode.LichProxy, cfg.Mode);
         Assert.Equal("acct", cfg.AccountName);
         Assert.Equal("secret", cfg.AccountPassword);
     }
@@ -74,25 +74,25 @@ public class LichRelayAppWiringTests : IDisposable
         Resolve(isLich: true, "Direct");   // builds the core, which holds lichargs
         _vm.Core!.Config.SetSetting("lichargs", "--login {character} --dragonrealms --genie --headless {port}");
 
-        Assert.Equal(ConnectionMode.LichProxy, Resolve(isLich: true, "Direct").Mode);
+        Assert.Equal(ConnectionMode.LichHeadless, Resolve(isLich: true, "Direct").Mode);
     }
 
     [Theory]
-    [InlineData("NoPassword", true,  ConnectionMode.LichProxy)]   // nothing to log in with
-    [InlineData("Proxy",      true,  ConnectionMode.LichProxy)]
-    [InlineData("Relay",      true,  ConnectionMode.LichRelay)]
-    [InlineData("Relay",      false, ConnectionMode.LichRelay)]   // #connect keeps a relay profile's mode
+    [InlineData("NoPassword", true,  ConnectionMode.LichHeadless)]   // nothing to log in with
+    [InlineData("Headless",      true,  ConnectionMode.LichHeadless)]
+    [InlineData("LichProxy",      true,  ConnectionMode.LichProxy)]
+    [InlineData("LichProxy",      false, ConnectionMode.LichProxy)]   // #connect keeps a Lich proxy profile's mode
     [InlineData("Direct",     false, ConnectionMode.DirectSGE)]
     public void Other_profiles_keep_their_mode(string profile, bool isLich, ConnectionMode expected) =>
         Assert.Equal(expected, Resolve(isLich, profile).Mode);
 
     [Fact]
-    public void Lc_with_credentials_relays_and_connect_logs_in_directly()
+    public void Lc_with_credentials_goes_through_the_proxy_and_connect_logs_in_directly()
     {
         var lc = Resolve(isLich: true, "acct", "secret", "Tester", "DRF");
-        Assert.Equal(ConnectionMode.LichRelay, lc.Mode);
+        Assert.Equal(ConnectionMode.LichProxy, lc.Mode);
         Assert.Equal("secret", lc.AccountPassword);
-        Assert.Equal(11324, lc.ResolvedLichRelayPort);
+        Assert.Equal(11324, lc.ResolvedLichServerPort);
 
         Assert.Equal(ConnectionMode.DirectSGE, Resolve(isLich: false, "acct", "secret", "Tester", "DR").Mode);
     }
@@ -143,7 +143,7 @@ public class LichRelayAppWiringTests : IDisposable
     }
 
     [Fact]
-    public void An_owned_relay_Lich_that_stopped_listening_is_replaced()
+    public void An_owned_Lich_proxy_that_stopped_listening_is_replaced()
     {
         using var lich = StartStandIn();
         try
@@ -151,7 +151,7 @@ public class LichRelayAppWiringTests : IDisposable
             var plan = new LichLaunchPlan("127.0.0.1", FreePort(), "--genie --dragonrealms");
             Own(lich, MainWindowViewModel.OwnedLichLaunchKey("Tester", plan.Port));
 
-            var action = _vm.PrepareOwnedLich(ConnectionMode.LichRelay, "Tester", plan, out _);
+            var action = _vm.PrepareOwnedLich(ConnectionMode.LichProxy, "Tester", plan, out _);
 
             Assert.Equal(OwnedLichAction.Replace, action);
             Assert.True(lich.WaitForExit(5000));
@@ -161,7 +161,7 @@ public class LichRelayAppWiringTests : IDisposable
     }
 
     [Fact]
-    public void An_owned_relay_Lich_still_waiting_is_used()
+    public void An_owned_Lich_proxy_still_waiting_is_used()
     {
         using var lich = StartStandIn();
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -171,7 +171,7 @@ public class LichRelayAppWiringTests : IDisposable
             var plan = new LichLaunchPlan("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, "--genie --dragonrealms");
             Own(lich, MainWindowViewModel.OwnedLichLaunchKey("Tester", plan.Port));
 
-            Assert.Equal(OwnedLichAction.Use, _vm.PrepareOwnedLich(ConnectionMode.LichRelay, "Tester", plan, out _));
+            Assert.Equal(OwnedLichAction.Use, _vm.PrepareOwnedLich(ConnectionMode.LichProxy, "Tester", plan, out _));
             Assert.False(lich.HasExited);
             Assert.Equal(lich.Id, OwnedPid());
         }
@@ -183,7 +183,7 @@ public class LichRelayAppWiringTests : IDisposable
     }
 
     [Fact]
-    public void An_owned_proxy_Lich_is_reattached_to()
+    public void An_owned_headless_Lich_is_reattached_to()
     {
         using var lich = StartStandIn();
         try
@@ -191,7 +191,7 @@ public class LichRelayAppWiringTests : IDisposable
             var plan = new LichLaunchPlan("127.0.0.1", FreePort(), "--login Tester --headless 8000");
             Own(lich, MainWindowViewModel.OwnedLichLaunchKey("Tester", plan.Port));
 
-            Assert.Equal(OwnedLichAction.Reattach, _vm.PrepareOwnedLich(ConnectionMode.LichProxy, "Tester", plan, out _));
+            Assert.Equal(OwnedLichAction.Reattach, _vm.PrepareOwnedLich(ConnectionMode.LichHeadless, "Tester", plan, out _));
             Assert.False(lich.HasExited);
         }
         finally { if (!lich.HasExited) lich.Kill(); }
@@ -206,64 +206,64 @@ public class LichRelayAppWiringTests : IDisposable
             var plan = new LichLaunchPlan("127.0.0.1", FreePort(), "--genie --dragonrealms");
             Own(lich, MainWindowViewModel.OwnedLichLaunchKey("Someone", plan.Port));
 
-            Assert.Equal(OwnedLichAction.Use, _vm.PrepareOwnedLich(ConnectionMode.LichRelay, "Tester", plan, out var key));
+            Assert.Equal(OwnedLichAction.Use, _vm.PrepareOwnedLich(ConnectionMode.LichProxy, "Tester", plan, out var key));
             Assert.True(lich.WaitForExit(5000));
             Assert.Equal(MainWindowViewModel.OwnedLichLaunchKey("Tester", plan.Port), key);
         }
         finally { if (!lich.HasExited) lich.Kill(); }
     }
 
-    // ── --mode=relay at startup ─────────────────────────────────────────────
+    // ── --mode=proxy at startup ─────────────────────────────────────────────
 
     [Theory]
     [InlineData("relay")]
     [InlineData("lichrelay")]
     [InlineData("genie4")]
-    public void The_startup_flag_names_the_relay(string spelling) =>
-        Assert.Equal(ConnectionMode.LichRelay, StartupOptions.Parse(new[] { $"--mode={spelling}" }).Mode);
+    public void The_startup_flag_names_the_Lich_proxy(string spelling) =>
+        Assert.Equal(ConnectionMode.LichProxy, StartupOptions.Parse(new[] { $"--mode={spelling}" }).Mode);
 
     [Fact]
-    public void Startup_relay_uses_a_direct_profile_and_takes_host_and_port_for_Lich()
+    public void Startup_proxy_uses_a_direct_profile_and_takes_host_and_port_for_Lich()
     {
-        var o = StartupOptions.Parse(new[] { "--profile=Direct", "--mode=relay", "--host=127.0.0.2", "--port=12000" });
+        var o = StartupOptions.Parse(new[] { "--profile=Direct", "--mode=proxy", "--host=127.0.0.2", "--port=12000" });
 
         var (cfg, profile) = _vm.ResolveStartupConfig(o);
 
         Assert.Equal("Direct", profile?.Name);
-        Assert.Equal(ConnectionMode.LichRelay, cfg!.Mode);
+        Assert.Equal(ConnectionMode.LichProxy, cfg!.Mode);
         Assert.Equal("secret", cfg.AccountPassword);
-        Assert.Equal("127.0.0.2", cfg.LichRelayHost);
-        Assert.Equal(12000, cfg.ResolvedLichRelayPort);
+        Assert.Equal("127.0.0.2", cfg.LichServerHost);
+        Assert.Equal(12000, cfg.ResolvedLichServerPort);
         Assert.Equal("eaccess.play.net", cfg.SgeHost);
     }
 
     [Fact]
-    public void Startup_relay_without_a_profile_does_not_connect()
+    public void Startup_proxy_without_a_profile_does_not_connect()
     {
-        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--mode=relay", "--host=127.0.0.1" }));
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--mode=proxy", "--host=127.0.0.1" }));
 
         Assert.Null(cfg);
-        Assert.Contains("--mode=relay", _vm.ConnectionStatus);
+        Assert.Contains("--mode=proxy", _vm.ConnectionStatus);
     }
 
     [Fact]
-    public void Startup_relay_profile_without_a_password_names_the_profile()
+    public void Startup_proxy_profile_without_a_password_names_the_profile()
     {
-        _vm.Profiles.Add("RelayNoPassword", "eaccess.play.net", 7900, "acct", "", isSimutronics: true,
-                         gameCode: "DR", characterName: "Tester", mode: ConnectionMode.LichRelay);
+        _vm.Profiles.Add("LichProxyNoPassword", "eaccess.play.net", 7900, "acct", "", isSimutronics: true,
+                         gameCode: "DR", characterName: "Tester", mode: ConnectionMode.LichProxy);
 
-        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=RelayNoPassword" }));
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=LichProxyNoPassword" }));
 
         Assert.Null(cfg);
-        Assert.Contains("profile 'RelayNoPassword'", _vm.ConnectionStatus);
+        Assert.Contains("profile 'LichProxyNoPassword'", _vm.ConnectionStatus);
         Assert.Contains("saved password", _vm.ConnectionStatus);
-        Assert.DoesNotContain("--mode=relay", _vm.ConnectionStatus);
+        Assert.DoesNotContain("--mode=proxy", _vm.ConnectionStatus);
     }
 
     [Fact]
-    public void Startup_relay_with_an_unknown_profile_says_so()
+    public void Startup_proxy_with_an_unknown_profile_says_so()
     {
-        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Nobody", "--mode=relay", "--host=127.0.0.1" }));
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Nobody", "--mode=proxy", "--host=127.0.0.1" }));
 
         Assert.Null(cfg);
         Assert.Equal("Startup: no profile named 'Nobody'", _vm.ConnectionStatus);
@@ -276,43 +276,43 @@ public class LichRelayAppWiringTests : IDisposable
         _vm.Core!.Config.SetSetting("lichserver", "192.0.2.10");
 
         var (cfg, _) = _vm.ResolveStartupConfig(
-            StartupOptions.Parse(new[] { "--profile=Direct", "--mode=relay", "--host=127.0.0.1" }));
+            StartupOptions.Parse(new[] { "--profile=Direct", "--mode=proxy", "--host=127.0.0.1" }));
         var filled = _vm.Core.WithLichSettings(cfg!);
 
-        Assert.Equal("127.0.0.1", filled.ResolvedLichRelayHost);
+        Assert.Equal("127.0.0.1", filled.ResolvedLichServerHost);
 
         // Without --host the setting applies.
-        (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Direct", "--mode=relay" }));
-        Assert.Equal("192.0.2.10", _vm.Core.WithLichSettings(cfg!).ResolvedLichRelayHost);
+        (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Direct", "--mode=proxy" }));
+        Assert.Equal("192.0.2.10", _vm.Core.WithLichSettings(cfg!).ResolvedLichServerHost);
     }
 
     [Fact]
-    public void Startup_direct_on_a_relay_profile_logs_in_directly()
+    public void Startup_direct_on_a_Lich_proxy_profile_logs_in_directly()
     {
-        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Relay", "--mode=direct" }));
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=LichProxy", "--mode=direct" }));
         Assert.Equal(ConnectionMode.DirectSGE, cfg!.Mode);
     }
 
     // ── A lichserver on another machine ─────────────────────────────────────
 
-    private static ConnectionConfig RelayTo(string host) =>
-        new() { Mode = ConnectionMode.LichRelay, GameCode = "DR", LichRelayHost = host };
+    private static ConnectionConfig ProxyTo(string host) =>
+        new() { Mode = ConnectionMode.LichProxy, GameCode = "DR", LichServerHost = host };
 
     private bool LastLineSays(string text) =>
         _vm.GameText.Lines.Count > 0 && _vm.GameText.Lines.Last().Text.Contains(text);
 
     [Fact]
-    public async Task A_relay_to_this_machine_is_never_asked_about()
+    public async Task A_proxy_to_this_machine_is_never_asked_about()
     {
         Resolve(isLich: true, "Direct");
         var asked = 0;
         using var _ = _vm.ConfirmRemoteLichServer.RegisterHandler(ctx => { asked++; ctx.SetOutput(false); });
 
-        Assert.True(await _vm.ApproveLichServerAsync(RelayTo("127.0.0.1")));
-        Assert.True(await _vm.ApproveLichServerAsync(RelayTo("localhost")));
-        Assert.True(await _vm.ApproveLichServerAsync(RelayTo("")));
+        Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("127.0.0.1")));
+        Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("localhost")));
+        Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("")));
         Assert.True(await _vm.ApproveLichServerAsync(
-            new ConnectionConfig { Mode = ConnectionMode.LichProxy, LichProxyHost = "192.0.2.10" }));
+            new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "192.0.2.10" }));
         Assert.Equal(0, asked);
     }
 
@@ -322,7 +322,7 @@ public class LichRelayAppWiringTests : IDisposable
         Resolve(isLich: true, "Direct");
 
         // No window registered a handler: the unattended case.
-        Assert.False(await _vm.ApproveLichServerAsync(RelayTo("192.0.2.10")));
+        Assert.False(await _vm.ApproveLichServerAsync(ProxyTo("192.0.2.10")));
         Assert.True(LastLineSays("not connecting: lichserver is another machine (192.0.2.10)"));
     }
 
@@ -333,8 +333,8 @@ public class LichRelayAppWiringTests : IDisposable
         var asked = 0;
         using var _ = _vm.ConfirmRemoteLichServer.RegisterHandler(ctx => { asked++; ctx.SetOutput(false); });
 
-        Assert.False(await _vm.ApproveLichServerAsync(RelayTo("192.0.2.10")));
-        Assert.False(await _vm.ApproveLichServerAsync(RelayTo("192.0.2.10")));
+        Assert.False(await _vm.ApproveLichServerAsync(ProxyTo("192.0.2.10")));
+        Assert.False(await _vm.ApproveLichServerAsync(ProxyTo("192.0.2.10")));
         Assert.Equal(2, asked);
     }
 
@@ -344,17 +344,17 @@ public class LichRelayAppWiringTests : IDisposable
         Resolve(isLich: true, "Direct");
         LichServerQuestion? question = null;
         using (_vm.ConfirmRemoteLichServer.RegisterHandler(ctx => { question = ctx.Input; ctx.SetOutput(true); }))
-            Assert.True(await _vm.ApproveLichServerAsync(RelayTo("LichBox.LAN")));
+            Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("LichBox.LAN")));
 
         Assert.Equal("LichBox.LAN", question!.Host);
         Assert.Equal(11024, question.Port);
         Assert.Contains("unencrypted", question.Text);
 
         // Remembered, without a handler, in another case, and on disk.
-        Assert.True(await _vm.ApproveLichServerAsync(RelayTo("lichbox.lan")));
+        Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("lichbox.lan")));
         Assert.True(File.Exists(Path.Combine(_vm.Core!.Config.ConfigDir, LichServerApprovals.FileName)));
         // Another host still asks.
-        Assert.False(await _vm.ApproveLichServerAsync(RelayTo("192.0.2.11")));
+        Assert.False(await _vm.ApproveLichServerAsync(ProxyTo("192.0.2.11")));
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public class LichRelayAppWiringTests : IDisposable
         var dir = Path.Combine(_dir, "startup");
         Directory.CreateDirectory(dir);
         var vm = new MainWindowViewModel(
-            startup: StartupOptions.Parse(new[] { "--profile=Direct", "--mode=relay", "--host=192.0.2.10" }),
+            startup: StartupOptions.Parse(new[] { "--profile=Direct", "--mode=proxy", "--host=192.0.2.10" }),
             dataDirectoryOverride: dir);
         vm.Profiles.Add("Direct", "eaccess.play.net", 7900, "acct", "secret", isSimutronics: true,
                         gameCode: "DR", characterName: "Tester");
@@ -396,18 +396,18 @@ public class LichRelayAppWiringTests : IDisposable
     // ── The connect line ────────────────────────────────────────────────────
 
     [Fact]
-    public void A_relay_to_this_machine_names_the_endpoint()
+    public void A_proxy_to_this_machine_names_the_endpoint()
     {
-        var line = MainWindowViewModel.LichRelayConnectLine(
-            new ConnectionConfig { Mode = ConnectionMode.LichRelay, GameCode = "DR" });
+        var line = MainWindowViewModel.LichProxyConnectLine(
+            new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DR" });
         Assert.Equal("[lich] logging in with Genie, then handing the game to Lich at 127.0.0.1:11024.", line);
     }
 
     [Fact]
-    public void A_relay_to_another_machine_says_the_login_leaves_it_unencrypted()
+    public void A_proxy_to_another_machine_says_the_login_leaves_it_unencrypted()
     {
-        var line = MainWindowViewModel.LichRelayConnectLine(
-            new ConnectionConfig { Mode = ConnectionMode.LichRelay, GameCode = "DR", LichRelayHost = "192.0.2.10" });
+        var line = MainWindowViewModel.LichProxyConnectLine(
+            new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DR", LichServerHost = "192.0.2.10" });
         Assert.Contains("UNENCRYPTED to another machine", line);
         Assert.Contains("192.0.2.10:11024", line);
         Assert.Contains("#config lichserver 127.0.0.1", line);

@@ -51,12 +51,12 @@ public class ConnectDialogViewModel : ReactiveObject
         new(ConnectionMode.DirectSGE, "Direct (SGE login)"),
         // Named as Lich names them. --login ... --headless PORT runs Lich
         // "without a frontend" and exposes a detachable client, which Genie
-        // attaches to (ConnectionMode.LichProxy, a historical name).
-        new(ConnectionMode.LichProxy, "Headless Lich (detachable client)"),
+        // attaches to (ConnectionMode.LichHeadless, a historical name).
+        new(ConnectionMode.LichHeadless, "Headless Lich (detachable client)"),
         // Genie 4's #lc: Genie logs in, and Lich, started with --genie and no
         // --login, is the proxy in between ("pretending to be" the game host).
         // Lich needs no saved login of its own.
-        new(ConnectionMode.LichRelay, "Lich proxy (Genie 4 style)"),
+        new(ConnectionMode.LichProxy, "Lich proxy (Genie 4 style)"),
     ];
 
     // ── Profile picker ────────────────────────────────────────────────────────
@@ -124,28 +124,28 @@ public class ConnectDialogViewModel : ReactiveObject
 
     // ── Connection mode ───────────────────────────────────────────────────────
 
-    /// <summary>The selected connection method (Direct SGE vs Lich proxy).</summary>
+    /// <summary>The selected connection method (Direct SGE, headless Lich or Lich proxy).</summary>
     [Reactive] public ConnectionModeOption SelectedMode { get; set; } = ConnectionModes[0];
 
-    /// <summary>Lich proxy host — the address the local Lich 5 process listens on.
+    /// <summary>Headless Lich host — where the Lich 5 detachable client listens.
     /// Defaults to loopback; Lich almost always runs on the same machine.</summary>
-    [Reactive] public string        LichHost    { get; set; } = "127.0.0.1";
+    [Reactive] public string        HeadlessHost    { get; set; } = "127.0.0.1";
 
-    /// <summary>Lich proxy port (string-bound so the TextBox stays simple; parsed
+    /// <summary>Headless Lich port (string-bound so the TextBox stays simple; parsed
     /// on connect). Lich prints the actual port in its launch window — it is not
     /// fixed, so this must be editable rather than a baked-in constant.</summary>
-    [Reactive] public string        LichPort    { get; set; } = "8000";
+    [Reactive] public string        HeadlessPort    { get; set; } = "8000";
 
     /// <summary>True when the Direct (SGE) fields should be shown / required.</summary>
     public extern bool IsDirectMode { [ObservableAsProperty] get; }
 
-    /// <summary>True when the Lich proxy host/port fields should be shown / required.</summary>
-    public extern bool IsLichMode   { [ObservableAsProperty] get; }
+    /// <summary>True when the headless Lich host/port fields should be shown / required.</summary>
+    public extern bool IsHeadlessMode   { [ObservableAsProperty] get; }
 
     /// <summary>True for a direct login whose game key goes to Lich
-    /// (<see cref="ConnectionMode.LichRelay"/>): the credentials are shown, plus
+    /// (<see cref="ConnectionMode.LichProxy"/>): the credentials are shown, plus
     /// a line on how Lich has to be started.</summary>
-    public extern bool IsRelayMode  { [ObservableAsProperty] get; }
+    public extern bool IsLichProxyMode  { [ObservableAsProperty] get; }
 
     /// <summary>
     /// Connect to SGE over TLS (port 7910) instead of plaintext (7900).
@@ -227,11 +227,11 @@ public class ConnectDialogViewModel : ReactiveObject
             .Select(m => m.Mode.LogsInWithSge())
             .ToPropertyEx(this, x => x.IsDirectMode);
         this.WhenAnyValue(x => x.SelectedMode)
-            .Select(m => m.Mode == ConnectionMode.LichRelay)
-            .ToPropertyEx(this, x => x.IsRelayMode);
-        this.WhenAnyValue(x => x.SelectedMode)
             .Select(m => m.Mode == ConnectionMode.LichProxy)
-            .ToPropertyEx(this, x => x.IsLichMode);
+            .ToPropertyEx(this, x => x.IsLichProxyMode);
+        this.WhenAnyValue(x => x.SelectedMode)
+            .Select(m => m.Mode == ConnectionMode.LichHeadless)
+            .ToPropertyEx(this, x => x.IsHeadlessMode);
 
         // ── Field validity gate for OK / Save / Fetch ──────────────────────
         // Lich mode only needs a host + a valid port (Lich has already
@@ -239,18 +239,18 @@ public class ConnectDialogViewModel : ReactiveObject
         // Direct mode keeps the full credential requirement.
         var canOk = this.WhenAnyValue(
             x => x.SelectedMode, x => x.Account, x => x.Password, x => x.Character,
-            x => x.LichHost, x => x.LichPort,
-            (mode, a, p, c, host, port) => mode.Mode == ConnectionMode.LichProxy
+            x => x.HeadlessHost, x => x.HeadlessPort,
+            (mode, a, p, c, host, port) => mode.Mode == ConnectionMode.LichHeadless
                 ? !string.IsNullOrWhiteSpace(host) && IsValidPort(port)
                 : !string.IsNullOrWhiteSpace(a)
                   && !string.IsNullOrWhiteSpace(p)
                   && !string.IsNullOrWhiteSpace(c));
 
         var canSave = this.WhenAnyValue(
-            x => x.ProfileName, x => x.SelectedMode, x => x.Account, x => x.Character, x => x.LichHost,
+            x => x.ProfileName, x => x.SelectedMode, x => x.Account, x => x.Character, x => x.HeadlessHost,
             (n, mode, a, c, host) => _store is not null
                       && !string.IsNullOrWhiteSpace(n)
-                      && (mode.Mode == ConnectionMode.LichProxy
+                      && (mode.Mode == ConnectionMode.LichHeadless
                             ? !string.IsNullOrWhiteSpace(host)
                             : !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(c)));
 
@@ -299,7 +299,7 @@ public class ConnectDialogViewModel : ReactiveObject
         // 2. Else if there's exactly one saved profile (fresh app start,
         //    no prior connection this session): auto-select it.
         if (lastConnection is not null
-            && lastConnection.Mode == ConnectionMode.LichProxy)
+            && lastConnection.Mode == ConnectionMode.LichHeadless)
         {
             // Lich connects carry no account name, so they never match a saved
             // SGE profile field-for-field — just restore the host/port directly.
@@ -313,8 +313,8 @@ public class ConnectDialogViewModel : ReactiveObject
              && string.Equals(_store.GetPassword(p), lastConnection.AccountPassword, StringComparison.Ordinal)
              && string.Equals(p.CharacterName, lastConnection.CharacterName, StringComparison.OrdinalIgnoreCase)
              && string.Equals(p.GameCode,      lastConnection.GameCode,      StringComparison.OrdinalIgnoreCase)
-             // A direct and a Lich relay profile can share the credentials.
-             && (p.Mode == ConnectionMode.LichRelay) == (lastConnection.Mode == ConnectionMode.LichRelay));
+             // A direct and a Lich proxy profile can share the credentials.
+             && (p.Mode == ConnectionMode.LichProxy) == (lastConnection.Mode == ConnectionMode.LichProxy));
 
             if (match is not null) SelectedProfile = match;
             else                   PopulateFromConfig(lastConnection);
@@ -338,8 +338,8 @@ public class ConnectDialogViewModel : ReactiveObject
             ?? Instances[0];
         Account      = cfg.AccountName;
         Password     = cfg.AccountPassword;
-        LichHost     = cfg.LichProxyHost;
-        LichPort     = cfg.LichProxyPort.ToString();
+        HeadlessHost     = cfg.LichHeadlessHost;
+        HeadlessPort     = cfg.LichHeadlessPort.ToString();
 
         AvailableCharacters.Clear();
         if (!string.IsNullOrEmpty(cfg.CharacterName))
@@ -361,13 +361,13 @@ public class ConnectDialogViewModel : ReactiveObject
         Account      = p.AccountName;
         Password     = _store?.GetPassword(p) ?? "";
 
-        // For Lich profiles the stored Host/Port are the proxy endpoint. For
+        // For Lich profiles the stored Host/Port are the headless Lich's endpoint. For
         // SGE profiles Host/Port are eaccess values we don't surface, so only
         // adopt them when the profile is actually a Lich profile.
-        if (p.Mode == ConnectionMode.LichProxy)
+        if (p.Mode == ConnectionMode.LichHeadless)
         {
-            LichHost = string.IsNullOrWhiteSpace(p.Host) ? "127.0.0.1" : p.Host;
-            LichPort = p.Port > 0 ? p.Port.ToString() : "8000";
+            HeadlessHost = string.IsNullOrWhiteSpace(p.Host) ? "127.0.0.1" : p.Host;
+            HeadlessPort = p.Port > 0 ? p.Port.ToString() : "8000";
         }
 
         // Switching profiles must drop the previous account's character list — it
@@ -411,12 +411,12 @@ public class ConnectDialogViewModel : ReactiveObject
     private static bool IsValidPort(string? port)
         => int.TryParse(port, out var p) && p is > 0 and <= 65535;
 
-    private ConnectionConfig BuildConfig() => SelectedMode.Mode == ConnectionMode.LichProxy
+    private ConnectionConfig BuildConfig() => SelectedMode.Mode == ConnectionMode.LichHeadless
         ? new ConnectionConfig
           {
-              Mode          = ConnectionMode.LichProxy,
-              LichProxyHost = string.IsNullOrWhiteSpace(LichHost) ? "127.0.0.1" : LichHost.Trim(),
-              LichProxyPort = int.TryParse(LichPort, out var lp) ? lp : 8000,
+              Mode          = ConnectionMode.LichHeadless,
+              LichHeadlessHost = string.IsNullOrWhiteSpace(HeadlessHost) ? "127.0.0.1" : HeadlessHost.Trim(),
+              LichHeadlessPort = int.TryParse(HeadlessPort, out var lp) ? lp : 8000,
               // Carried only for title-bar / profile labeling — Lich selects the
               // character itself; the server's pc-name push fills this in live too.
               CharacterName = Character,
@@ -430,10 +430,10 @@ public class ConnectDialogViewModel : ReactiveObject
               AccountPassword = Password,
               CharacterName   = Character,
               GameCode        = Instance.GameCode,
-              // DirectSGE or LichRelay: both log in here, only the key's
+              // DirectSGE or LichProxy: both log in here, only the key's
               // destination differs.
-              Mode            = SelectedMode.Mode == ConnectionMode.LichRelay
-                                    ? ConnectionMode.LichRelay
+              Mode            = SelectedMode.Mode == ConnectionMode.LichProxy
+                                    ? ConnectionMode.LichProxy
                                     : ConnectionMode.DirectSGE,
               UseTls          = UseTls,
               // FrontEndId left at default "GENIE" — A/B testing showed no FE
@@ -484,12 +484,12 @@ public class ConnectDialogViewModel : ReactiveObject
         var existing = _store.Profiles
             .FirstOrDefault(p => string.Equals(p.Name, ProfileName, StringComparison.OrdinalIgnoreCase));
 
-        var isLich = SelectedMode.Mode == ConnectionMode.LichProxy;
-        // Lich profiles store the proxy endpoint and carry no SGE credentials;
+        var isLich = SelectedMode.Mode == ConnectionMode.LichHeadless;
+        // Headless Lich profiles store the Lich endpoint and carry no SGE credentials;
         // SGE profiles store the fixed eaccess endpoint and the account creds.
-        var host        = isLich ? (string.IsNullOrWhiteSpace(LichHost) ? "127.0.0.1" : LichHost.Trim())
+        var host        = isLich ? (string.IsNullOrWhiteSpace(HeadlessHost) ? "127.0.0.1" : HeadlessHost.Trim())
                                  : "eaccess.play.net";
-        var port        = isLich ? (int.TryParse(LichPort, out var lp) ? lp : 8000) : 7900;
+        var port        = isLich ? (int.TryParse(HeadlessPort, out var lp) ? lp : 8000) : 7900;
         var account     = isLich ? "" : Account;
         var password    = isLich ? "" : Password;
 
@@ -608,11 +608,11 @@ public class ConnectDialogViewModel : ReactiveObject
         // A mode switch is itself a meaningful change worth offering to persist.
         if (existing.Mode != SelectedMode.Mode) return true;
 
-        // Lich profiles have no account/password — compare the proxy endpoint.
-        if (SelectedMode.Mode == ConnectionMode.LichProxy)
+        // Lich profiles have no account/password — compare the Lich endpoint.
+        if (SelectedMode.Mode == ConnectionMode.LichHeadless)
         {
-            var port = int.TryParse(LichPort, out var lp) ? lp : 8000;
-            return !string.Equals(existing.Host, LichHost?.Trim(), StringComparison.OrdinalIgnoreCase)
+            var port = int.TryParse(HeadlessPort, out var lp) ? lp : 8000;
+            return !string.Equals(existing.Host, HeadlessHost?.Trim(), StringComparison.OrdinalIgnoreCase)
                 || existing.Port != port;
         }
 

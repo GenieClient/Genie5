@@ -123,9 +123,9 @@ public class WindowTitleIdentityHeadlessTests : IDisposable
 
         ConnectionConfig For(string character, string account) => new()
         {
-            Mode          = ConnectionMode.LichProxy,
-            LichProxyHost = "127.0.0.1",
-            LichProxyPort = game.Port,
+            Mode          = ConnectionMode.LichHeadless,
+            LichHeadlessHost = "127.0.0.1",
+            LichHeadlessPort = game.Port,
             CharacterName = character,
             AccountName   = account,
             GameCode      = "DR",

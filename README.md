@@ -43,7 +43,7 @@ The Genie 4 codebase is WinForms + Windows-only and hasn't kept pace with modern
 | Named script windows (`#window`, `#link`, `#log`, `#clear`, directed `#echo >window`) — Genie 4 menu scripts (`mm_train` et al.) run as-is | ✅ Working |
 | Mapper — click-to-walk, `#goto`/`#go2`, room/zone tags + `#goto @tag`, `$roomid`/`$zoneid`/`$zonename` script vars, zone fingerprinting, Less Obvious Paths, weighted cross-zone travel, map spoiler settings (`#config showmapspoilers` / `avoidmapspoilers`), **Maps ▸ Repair Maps (full re-download)…** | ✅ Working |
 | Session Recorder for raw-XML capture | ✅ Working |
-| Lich 5 headless attach (`ConnectionMode.LichProxy`) and Lich proxy, Genie 4 style (`ConnectionMode.LichRelay`) | ✅ Working |
+| Lich 5 headless attach (`ConnectionMode.LichHeadless`) and Lich proxy, Genie 4 style (`ConnectionMode.LichProxy`) | ✅ Working |
 | Dev-replay mode (replay recorded sessions through the engine) | ✅ Working (via Console) |
 | ~~LAMP 2.0 cross-platform updater~~ | ❌ Canceled — superseded by the in-app updater below |
 | In-app updater (Velopack) — Core / Maps / Plugins / Scripts update tabs, per-kind auto-update policies (Update Settings), apply-on-close client updates, Help-menu badge, startup background check | ✅ Working on all three platforms |
@@ -157,7 +157,7 @@ See [docs/POLICY.md](docs/POLICY.md) for the details.
 
 ```
 TCP bytes
-  └─► GameConnection          (SgeAuthClient or LichProxy)
+  └─► GameConnection          (SgeAuthClient, LichHeadless or LichProxy)
         └─► RawXmlStream      (hot IObservable<string>, always on)
               ├─► DrXmlParser.Feed()
               │     └─► GameEvents  (typed records: TextEvent, NavEvent, …)

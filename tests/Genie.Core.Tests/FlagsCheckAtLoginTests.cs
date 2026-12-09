@@ -178,9 +178,9 @@ public class FlagsCheckAtLoginTests
 
             await core.ConnectAsync(new ConnectionConfig
             {
-                Mode          = kind == Game.LoggedInByLich ? ConnectionMode.LichProxy : ConnectionMode.DevReplay,
-                LichProxyHost = "127.0.0.1",
-                LichProxyPort = game.Port,
+                Mode          = kind == Game.LoggedInByLich ? ConnectionMode.LichHeadless : ConnectionMode.DevReplay,
+                LichHeadlessHost = "127.0.0.1",
+                LichHeadlessPort = game.Port,
             });
 
             await WaitFor(() => until(Now()));

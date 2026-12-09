@@ -61,8 +61,11 @@ Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for
   is now **Headless Lich (detachable client)**, which is what Lich calls
   `--login … --headless PORT`. **Direct login through Lich** is now **Lich proxy
   (Genie 4 style)**: Genie 4's `#lc`, where Lich proxies the game for a login Genie
-  makes. Saved profiles keep their mode. `--mode=headless` and `--mode=genie4` are the
-  new startup spellings, and `proxy`, `lich` and `relay` still work as before.
+  makes. Saved profiles keep their mode.
+  ⚠️ **Startup shortcuts:** `--mode=proxy` (and `lichproxy`) now means the Lich proxy, as
+  Lich uses the word. A shortcut that attached to a headless Lich with `--mode=proxy`
+  now stops with a message saying to use `--mode=headless` (or `detachable`, or the
+  older `lich`). `--mode=genie4` and the older `relay` still mean the Lich proxy.
 
 - **Direct login through Lich, as Genie 4's `#lc` did** — Genie could only attach
   to a Lich that had logged in on its own, which needs a login saved in Lich; most

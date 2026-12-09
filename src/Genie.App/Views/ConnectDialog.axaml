@@ -130,9 +130,9 @@
                    Content="Secure connection (TLS)" Margin="0,8,0,0"
                    ToolTip.Tip="Authenticate over TLS (port 7910). Recommended — otherwise the password is only obfuscated over the wire. Uncheck to use plaintext port 7900."/>
 
-        <!-- Lich relay: how Lich has to be running for the key to reach it. -->
+        <!-- Lich proxy: how Lich has to be running for the key to reach it. -->
         <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2"
-                   IsVisible="{Binding IsRelayMode}"
+                   IsVisible="{Binding IsLichProxyMode}"
                    Text="Genie logs in and hands the game to Lich at #config lichserver (127.0.0.1) on the instance's game port (11024 for Prime; #config lichport changes it). Start Lich with --genie and the instance flag, without --login, or turn on #config lichautolaunch and Genie starts it."
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="0,6,0,0"/>
@@ -147,20 +147,20 @@
              "FE:STORM hypothesis — disconfirmed" for the experiment. -->
       </Grid>
 
-      <!-- Lich proxy fields -->
+      <!-- Headless Lich fields -->
       <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
-            IsVisible="{Binding IsLichMode}">
+            IsVisible="{Binding IsHeadlessMode}">
 
         <TextBlock Grid.Row="0" Grid.Column="0" Text="Host"      VerticalAlignment="Center"/>
         <TextBox   Grid.Row="0" Grid.Column="1"
                    AutomationProperties.Name="Host"
-                   Text="{Binding LichHost}"
+                   Text="{Binding HeadlessHost}"
                    Watermark="127.0.0.1"/>
 
         <TextBlock Grid.Row="1" Grid.Column="0" Text="Port"      VerticalAlignment="Center" Margin="0,8,0,0"/>
         <TextBox   Grid.Row="1" Grid.Column="1" Margin="0,8,0,0"
                    AutomationProperties.Name="Port"
-                   Text="{Binding LichPort}"
+                   Text="{Binding HeadlessPort}"
                    Watermark="Port Lich is listening on (see the Lich window)"/>
 
         <TextBlock Grid.Row="2" Grid.Column="0" Text="Character" VerticalAlignment="Center" Margin="0,8,0,0"/>

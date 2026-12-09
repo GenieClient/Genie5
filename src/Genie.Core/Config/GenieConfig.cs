@@ -408,7 +408,7 @@ public sealed class GenieConfig
     // (cmd → ruby → lich.rbw), waits, then connects. Genie 5's #lichconnect
     // historically only *attached* to an already-running Lich. These keys add
     // the "start Lich for me" half — opt-in and idempotent: with the toggle on,
-    // a LichProxy connect launches Lich ONLY if the proxy port isn't already
+    // a LichHeadless connect launches Lich ONLY if its port isn't already
     // listening (so a manually-started Lich is just attached to, unchanged).
 
     /// <summary>Master opt-in for auto-starting Lich on a <c>#lc</c> /
@@ -416,7 +416,7 @@ public sealed class GenieConfig
     /// those verbs behave as before (attach to an already-running Lich). When on,
     /// the connect launches Lich (via <see cref="LichRubyPath"/> +
     /// <see cref="LichPath"/> + <see cref="LichArguments"/>) if nothing is already
-    /// listening on the proxy host/port, waits up to <see cref="LichStartPause"/>
+    /// listening on the Lich host/port, waits up to <see cref="LichStartPause"/>
     /// seconds for it to come up, then connects. <c>#config lichautolaunch on</c>.</summary>
     public bool LichAutoLaunch { get; set; }
 
@@ -438,7 +438,7 @@ public sealed class GenieConfig
     /// Genie 4's <c>LichArguments</c>. <c>#config lichargs {args}</c>.</summary>
     public string LichArguments { get; set; } = string.Empty;
 
-    /// <summary>Maximum seconds to wait for the Lich proxy port to open after
+    /// <summary>Maximum seconds to wait for the Lich port to open after
     /// launching it, before giving up. Clamped 1–120. Genie 4's
     /// <c>LichStartPause</c> (a fixed sleep); Genie 5 polls the port and returns
     /// as soon as it's up, so this is an upper bound. <c>#config lichstartpause N</c>.</summary>
@@ -446,10 +446,10 @@ public sealed class GenieConfig
 
     /// <summary>Genie 4's <c>lichserver</c>: where a Lich started the Genie 4 way
     /// (<c>--genie</c>, no <c>--login</c>) waits for the game key, used by the
-    /// "Lich proxy (Genie 4 style)" mode (<see cref="Connection.ConnectionMode.LichRelay"/>).
-    /// Default <c>127.0.0.1</c>; <c>localhost</c> means the same. Not the Lich proxy
+    /// "Lich proxy (Genie 4 style)" mode (<see cref="Connection.ConnectionMode.LichProxy"/>).
+    /// Default <c>127.0.0.1</c>; <c>localhost</c> means the same. Not a headless Lich's
     /// endpoint, which is the profile's host and port. <c>#config lichserver {host}</c>.</summary>
-    public string LichServer { get; set; } = Connection.ConnectionConfig.DefaultLichRelayHost;
+    public string LichServer { get; set; } = Connection.ConnectionConfig.DefaultLichServerHost;
 
     /// <summary>Genie 4's <c>lichport</c>: the port of that Lich. 0 (the default)
     /// is the connecting instance's game port, where Lich listens for its instance
@@ -1042,7 +1042,7 @@ public sealed class GenieConfig
     internal static bool IsRemoteLichServer(string key, string value) =>
         key.Equals("lichserver", StringComparison.OrdinalIgnoreCase)
         && !string.IsNullOrWhiteSpace(value)
-        && !Connection.LichRelay.IsLoopback(value.Trim().Trim('"', '\'').Trim());
+        && !Connection.LichGameProxy.IsLoopback(value.Trim().Trim('"', '\'').Trim());
 
     /// <summary>Why a <see cref="IsRemoteLichServer"/> value was not taken over,
     /// and the line that sets it by hand. Shared by the Genie 4 importer and
@@ -1280,7 +1280,7 @@ public sealed class GenieConfig
     internal static string ParseLichServer(string value)
     {
         var v = (value ?? "").Trim().Trim('"', '\'').Trim();
-        if (v.Length == 0) return Connection.ConnectionConfig.DefaultLichRelayHost;
+        if (v.Length == 0) return Connection.ConnectionConfig.DefaultLichServerHost;
         if (v.Contains(':') && !System.Net.IPAddress.TryParse(v, out _))
             throw new ArgumentException(
                 $"lichserver takes a host only, e.g. 127.0.0.1; put the port in #config lichport ('{v}').");

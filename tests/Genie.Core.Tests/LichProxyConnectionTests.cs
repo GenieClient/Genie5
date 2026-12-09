@@ -13,12 +13,12 @@ using Xunit;
 namespace Genie.Core.Tests;
 
 /// <summary>
-/// A <see cref="ConnectionMode.LichRelay"/> connect logs in through SGE like a
+/// A <see cref="ConnectionMode.LichProxy"/> connect logs in through SGE like a
 /// direct one and sends the game key and FE line to the Lich port instead of
 /// the game. Lich (in Genie 4's mode) reads exactly those two lines and then
 /// sends its own handshake to the game.
 /// </summary>
-public class LichRelayConnectionTests
+public class LichProxyConnectionTests
 {
     private const string GameKey = "relaykey0123456789";
 
@@ -153,8 +153,8 @@ public class LichRelayConnectionTests
         AccountPassword      = "secret",
         CharacterName        = "Tester",
         GameCode             = "DR",
-        LichProxyHost        = "127.0.0.1",
-        LichRelayPort        = lichPort,
+        LichHeadlessHost        = "127.0.0.1",
+        LichServerPort        = lichPort,
         MaxReconnectAttempts = 0,
         ConnectTimeoutMs     = 10_000,
     };
@@ -169,7 +169,7 @@ public class LichRelayConnectionTests
         await using var lich = new FirstLines();
         await using var sge  = new FakeSge("127.0.0.1", game.Port);
 
-        var conn = Connection(Config(ConnectionMode.LichRelay, sge.Port, lich.Port));
+        var conn = Connection(Config(ConnectionMode.LichProxy, sge.Port, lich.Port));
         await conn.ConnectAsync();
         try
         {
@@ -219,7 +219,7 @@ public class LichRelayConnectionTests
         probe.Stop();
 
         await using var sge = new FakeSge("127.0.0.1", 1);
-        var conn = Connection(Config(ConnectionMode.LichRelay, sge.Port, deadPort));
+        var conn = Connection(Config(ConnectionMode.LichProxy, sge.Port, deadPort));
 
         var ex = await Assert.ThrowsAsync<SgeAuthException>(() => conn.ConnectAsync());
         Assert.Contains($"isn't listening on 127.0.0.1:{deadPort}", ex.Message);
@@ -233,7 +233,7 @@ public class LichRelayConnectionTests
     {
         await using var lich = new FirstLines();
         await using var sge  = new FakeSge("127.0.0.1", 1);
-        var cfg = Config(ConnectionMode.LichRelay, sge.Port, lich.Port) with { ClientMode = GameClientMode.Wizard };
+        var cfg = Config(ConnectionMode.LichProxy, sge.Port, lich.Port) with { ClientMode = GameClientMode.Wizard };
 
         var ex = await Assert.ThrowsAsync<SgeAuthException>(() => Connection(cfg).ConnectAsync());
         Assert.Contains("Wizard", ex.Message);
