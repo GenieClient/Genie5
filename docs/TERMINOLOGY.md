@@ -31,7 +31,7 @@ Last reviewed May 24, 2026.
 
 | Mode | What it does |
 |---|---|
-| `DR / WIZ / LICH` | Create a recording from a live session (StormFront XML / Wizard plain-text / Lich proxy connections) |
+| `DR / WIZ / LICH` | Create a recording from a live session (StormFront XML / Wizard plain-text / connections through Lich) |
 | `REPLAY <file>` | Replay a recording through the engine — no GUI. Useful for parser stress-testing. |
 | `COMPARE <file>` | Diff parser output vs tag-stripped baseline from the same recording |
 | `ALIGN <xml> <txt>` | Diff XML-mode capture vs Wizard-mode capture (ground-truth alignment) |

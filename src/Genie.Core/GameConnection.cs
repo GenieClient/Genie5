@@ -318,7 +318,7 @@ public sealed class GameConnection : IAsyncDisposable
                 break;
 
             case ConnectionMode.LichProxy:
-                _log.LogInformation("Connecting to Lich proxy {Host}:{Port}",
+                _log.LogInformation("Attaching to headless Lich {Host}:{Port}",
                     _cfg.LichProxyHost, _cfg.LichProxyPort);
                 await _tcp.ConnectAsync(_cfg.LichProxyHost, _cfg.LichProxyPort, ct);
                 _networkStream = _tcp.GetStream();
@@ -417,7 +417,7 @@ public sealed class GameConnection : IAsyncDisposable
                     $"'{LichRelay.GenieFlag} {string.Join(' ', LichRelay.InstanceFlags(_cfg.GameCode))}' " +
                     "and no --login, or turn on #config lichautolaunch (with #config lichpath) so Genie starts it. " +
                     "If your Lich logs in by itself (--login ... --headless PORT), save the profile as " +
-                    "'Lich proxy (local)' with that port instead.");
+                    "'Headless Lich (detachable client)' with that port instead.");
         }
 
         _log.LogInformation("Authenticating via SGE for {Account}", _cfg.AccountName);

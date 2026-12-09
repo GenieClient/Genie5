@@ -5,7 +5,8 @@ Genie 5 reaches DragonRealms three ways. The first two are chosen from **File �
 | Mode | Use it when |
 | --- | --- |
 | **Direct (SGE login)** | You want Genie to log you in with your DragonRealms account — the normal case. |
-| **Lich proxy (local)** | You run [Lich 5](https://github.com/elanthia-online/lich-5) and want Genie connected behind it. See [Lich 5 Integration](Lich-5-Integration). |
+| **Headless Lich (detachable client)** | You run [Lich 5](https://github.com/elanthia-online/lich-5) with a saved login (`--login … --headless PORT`) and want Genie attached to it. See [Lich 5 Integration](Lich-5-Integration). |
+| **Lich proxy (Genie 4 style)** | You want Genie to log in, as Genie 4's `#lc` did, and Lich to carry the game: Lich needs no saved login. See [Lich 5 Integration](Lich-5-Integration). |
 | **Dev replay** | You're replaying a recorded session through the engine (development/testing — Console only, see below). |
 
 ## The Connect dialog
@@ -53,7 +54,7 @@ shows the 🔓 so you know. Seeing 🔓 every time usually means something on yo
 network is blocking the secure port (or that the **Secure connection (TLS)** box
 is unticked); the connection trace below can confirm it. On Linux and macOS,
 builds before beta.8 always showed 🔓 because of a TLS cipher-suite gap — update
-if you are still on one. Lich-proxy sessions show no padlock, since Lich does the
+if you are still on one. Headless-Lich sessions show no padlock, since Lich does the
 login.
 
 ## Profiles
@@ -64,11 +65,11 @@ A **profile** is a saved connection so you don't retype next time. Save one from
 - **Per-character settings.** Each character gets its own profile directory (`Profiles/<Character>-<Account>/`) holding the rules that belong to that character alone — they **layer over** your shared `Config/` rules, which keep applying underneath. Combat triggers saved to one character don't follow you onto a shopping alt, while shared rules work everywhere. See [Application Folders](Application-Folders) for the layout.
 - **Character-Account naming.** Characters are identified as `Character-Account` (for example `Mychar-MYACCOUNT`) so two accounts with a same-named character never collide.
 
-## Lich proxy mode
+## Playing through Lich
 
-If you run Lich 5, start Lich first with `--headless PORT` (for example `--headless 8000`) so it authenticates and waits for a front end on that port, then in Genie's Connect dialog set **Mode** to **Lich proxy (local)** and point it at `127.0.0.1` and the same port. Genie shows the game stream and your Lich scripts keep running underneath.
+If you run Lich 5, start Lich first with `--headless PORT` (for example `--headless 8000`) so it authenticates and waits for a front end on that port, then in Genie's Connect dialog set **Mode** to **Headless Lich (detachable client)** and point it at `127.0.0.1` and the same port. Genie shows the game stream and your Lich scripts keep running underneath.
 
-If Lich has no saved login, use Genie 4's way instead: start Lich with `--genie --dragonrealms` and no `--login`, and pick **Direct login through Lich (Genie 4 style)**, or type `#lc <profile>`. Genie logs in and hands the game to Lich. Full details for both: [Lich 5 Integration](Lich-5-Integration).
+If Lich has no saved login, use Genie 4's way instead: start Lich with `--genie --dragonrealms` and no `--login`, and pick **Lich proxy (Genie 4 style)**, or type `#lc <profile>`. Genie logs in and hands the game to Lich. Full details for both: [Lich 5 Integration](Lich-5-Integration).
 
 ## Dev replay mode
 
@@ -109,7 +110,7 @@ session's Lich `temp/debug-*.log` into the game window as `[lich-debug]` lines:
 #config lichdebug true
 ```
 
-`conndebug` and `lichdebug` are independent — enable both for a full Lich-proxy
+`conndebug` and `lichdebug` are independent — enable both for a full Lich
 connection diagnosis. See [Lich 5 Integration](Lich-5-Integration).
 
 ## Related

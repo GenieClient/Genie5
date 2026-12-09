@@ -35,7 +35,7 @@ Two facts about the codebase shape every option below:
    - **SkiaSharp** rendering (via Avalonia) — this one *does* work on iOS.
 
 Also: DR is reached over a **raw TCP connection** to `play.net` (SGE auth +
-game stream) or via a **local Lich proxy on `127.0.0.1:8000`**. iOS apps can
+game stream) or via a **local headless Lich on `127.0.0.1:8000`**. iOS apps can
 open TCP sockets fine; **browsers cannot**, which rules out a pure-web client
 without a server-side bridge (see Option 5).
 

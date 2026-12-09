@@ -70,7 +70,7 @@ Test-harness output lands in `test_results/` (gitignored — your captures stay 
 
 To keep these straight:
 
-- **Live session** — a real socket open to `play.net` (or a Lich proxy), created by the **App** or the **Console**.
+- **Live session** — a real socket open to `play.net` (or a Lich), created by the **App** or the **Console**.
 - **Recording** — the `.xml` file capturing a live session's raw byte stream (App: `Logs/`; Console: `test_results/`).
 - **Replay** — running a recording back through the engine. It **only reads, never writes** — it cannot touch a live server.
 

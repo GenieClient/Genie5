@@ -132,7 +132,7 @@ public static class LichRelay
                 error = $"[lich] lichargs has '{token}', which Lich can't use when Genie logs in. " +
                         "Genie gives Lich the login, so Lich must be started with only " +
                         $"{GenieFlag} and the instance flags (and path flags such as --home=). " +
-                        "Remove it from #config lichargs, or use the 'Lich proxy' mode for a Lich that logs in itself.";
+                        "Remove it from #config lichargs, or use the 'Headless Lich' mode for a Lich that logs in itself.";
                 return false;
             }
 

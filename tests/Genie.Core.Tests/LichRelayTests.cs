@@ -75,7 +75,7 @@ public class LichRelayTests
         Assert.Equal("", args);
         Assert.Equal(0, port);
         Assert.Contains($"'{token}'", error);
-        Assert.Contains("Lich proxy", error);
+        Assert.Contains("Headless Lich", error);
     }
 
     [Theory]

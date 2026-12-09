@@ -282,7 +282,7 @@ public sealed class GenieConfig
     /// high-level connect status lines show regardless. Default OFF — a normal
     /// login stays quiet; flip on to capture a full trace when diagnosing a
     /// connection stall (<c>#config conndebug true</c>). Complementary to
-    /// <see cref="LichDebug"/> for Lich-proxy diagnosis.</summary>
+    /// <see cref="LichDebug"/> for Lich connection diagnosis.</summary>
     public bool ConnDebug { get; set; }
 
     /// <summary>Seconds of total server silence before the connection is declared
@@ -433,7 +433,7 @@ public sealed class GenieConfig
     /// <summary>Extra arguments passed to Lich after the script path (e.g.
     /// <c>--login MyChar --without-frontend --detachable-client=8000</c>).
     /// Supports <c>{character}</c> and <c>{port}</c> placeholders, expanded at
-    /// auto-launch from the Lich-proxy profile's Character field and proxy port
+    /// auto-launch from the profile's Character field and the port Lich listens on
     /// (e.g. <c>--login {character} --dragonrealms --genie --headless {port}</c>).
     /// Genie 4's <c>LichArguments</c>. <c>#config lichargs {args}</c>.</summary>
     public string LichArguments { get; set; } = string.Empty;
@@ -446,7 +446,7 @@ public sealed class GenieConfig
 
     /// <summary>Genie 4's <c>lichserver</c>: where a Lich started the Genie 4 way
     /// (<c>--genie</c>, no <c>--login</c>) waits for the game key, used by the
-    /// "Direct login through Lich" mode (<see cref="Connection.ConnectionMode.LichRelay"/>).
+    /// "Lich proxy (Genie 4 style)" mode (<see cref="Connection.ConnectionMode.LichRelay"/>).
     /// Default <c>127.0.0.1</c>; <c>localhost</c> means the same. Not the Lich proxy
     /// endpoint, which is the profile's host and port. <c>#config lichserver {host}</c>.</summary>
     public string LichServer { get; set; } = Connection.ConnectionConfig.DefaultLichRelayHost;
@@ -462,7 +462,7 @@ public sealed class GenieConfig
     /// from that session's <c>temp/debug-*.log</c> are mirrored into the game
     /// window with a <c>[lich-debug]</c> prefix for the whole owned session.
     /// Default OFF. Independent of <see cref="ConnDebug"/> — enable both for a
-    /// full Lich-proxy connection diagnosis. <c>#config lichdebug true</c>.</summary>
+    /// full Lich connection diagnosis. <c>#config lichdebug true</c>.</summary>
     public bool LichDebug { get; set; }
 
     /// <summary>When <c>true</c>, the automapper echoes one <c>[mapper]</c> trace

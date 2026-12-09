@@ -66,7 +66,7 @@ public static partial class LichLauncher
     /// <summary>
     /// Expands <c>{character}</c> and <c>{port}</c> placeholders in a
     /// <c>#config lichargs</c> template so auto-launch can take the Character /
-    /// port from the Genie Lich-proxy profile (or Connect dialog) instead of a
+    /// port from the Genie profile (or Connect dialog) instead of a
     /// hard-coded <c>--login</c> name.
     /// </summary>
     /// <remarks>
@@ -96,7 +96,7 @@ public static partial class LichLauncher
         {
             expanded = string.Empty;
             error =
-                "[lich] lichargs uses {character} but no Character is set on this Lich-proxy " +
+                "[lich] lichargs uses {character} but no Character is set for this " +
                 "connect. Set Character in the Connect dialog / profile, or replace {character} " +
                 "with a fixed --login name in #config lichargs.";
             return false;
