@@ -4955,7 +4955,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         coreCfg              = _core.WithLichSettings(coreCfg);
         // A lichserver on another machine gets the login: the player confirms it
         // the first time, before anything about this connect changes.
-        if (!await ApproveLichServerAsync(coreCfg)) return;
+        if (!await ApproveLichServerAsync(coreCfg)) return false;   // said why
         ConnectedProfile     = profile;   // null if user typed credentials without picking a saved profile
         LastConnectionConfig = cfg;       // original cadence preserved for the Connect dialog + manual reconnects
         CharacterGuild       = "";        // cleared until this session's `info` reveals the guild
