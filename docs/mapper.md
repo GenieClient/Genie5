@@ -61,8 +61,11 @@ On every relevant state change, [OnStateChanged](../src/Genie.Core/Mapper/AutoMa
 1. **(a) Server room id** — if `<nav rm="…"/>` gave us an id and a node has that `ServerRoomId`, that's definitive.
 2. **(b) Graph walk** — if we know the previous node and the movement verb used, follow that arc and confirm the destination title matches. Handles both compass directions and non-compass `MoveCommand`s (`go alley`, `climb trellis`).
 3. **(c) Fingerprint index** — [MapFingerprint](../src/Genie.Core/Mapper/MapFingerprint.cs) hashes title + cardinal exits. A single match wins; on collisions (dense cities with duplicate titles) it disambiguates by adjacency to `prevNode`, then by description, and otherwise **declines** rather than guess — a wrong lock-in cascades through every subsequent move.
-4. **(d) Reverse-arc search**, **(e) description tiebreaker**, then
-5. **(f)** create a new node (if learning is enabled) or fire `RoomNotFoundInZone` (the hook the UI uses to auto-switch zones).
+4. **(d) Reverse-arc search**, then **(e) description**: the same-title rooms whose text matches the live description. A room can store several descriptions (day and night, seasonal) and any of them counts (`AutoMapperEngine.DescriptionMatches`, first 80 characters, case ignored), as in Genie 4. One match wins; several are narrowed by exit overlap.
+5. **(f) Title + exits**: among the same-title rooms (or the description twins from (e)), the one with the same compass exit set; failing that, the **only** room sharing an exit, with the arrival stub's non-compass exits as a tie-break.
+   - Several rooms with the same exit set, or description twins the exits cannot split, are **ambiguous**: the position is left **unknown** (`RoomAmbiguousInZone`), the mapper status names the candidates, and the mapper locks on again at the next distinct room. Genie 4 did the same. One check runs first: a re-read of the room the character already stands on, with no move sent and the same server room, keeps that room (stay-put).
+   - Several rooms that only share an exit, with no description twins, are a **miss**, not ambiguous: step 6 applies.
+6. Otherwise create a new node (if learning is enabled) or fire `RoomNotFoundInZone` (the hook the UI uses to auto-switch zones).
 
 Once matched, `ServerRoomId` is stamped (when learning is on) so future visits resolve via (a) in O(1). An index (`RebuildIndex`) keeps fingerprint→nodes and serverRoomId→node lookups warm.
 
