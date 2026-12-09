@@ -2397,7 +2397,13 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
             host = ConnectionConfig.DefaultLichRelayHost;
 
-        var port = cfg.LichRelayPort > 0 ? cfg.LichRelayPort : Config.LichPort;
+        // Filled with the port actually dialled, never left at 0, so a second
+        // call (GenieCore.ConnectAsync after the App's own) can't read
+        // #config lichport again: it may have changed during the auto-launch
+        // wait in between. The host is filled the same way above.
+        var port = cfg.LichRelayPort > 0 ? cfg.LichRelayPort
+                 : Config.LichPort > 0   ? Config.LichPort
+                 : LichRelay.ListenPort(cfg.GameCode);
         return cfg with { LichRelayHost = host, LichRelayPort = port };
     }
 
