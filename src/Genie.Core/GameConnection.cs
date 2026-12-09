@@ -537,6 +537,15 @@ public sealed class GameConnection : IAsyncDisposable
             _log.LogError(ex, "Read loop error — will trigger reconnect");
             EmitState(new ConnectionEvent(ConnectionEventKind.Error, 0, ex.Message));
         }
+        catch (Exception ex)
+        {
+            // Shutting down, and the read failed instead of being cancelled. On
+            // Windows a peer that resets the socket while we cancel completes the
+            // pending read with ConnectionReset, not OperationAborted. It is still
+            // a normal shutdown: letting it escape made DisconnectAsync, and so
+            // GenieCore.DisposeAsync, throw.
+            _log.LogDebug(ex, "Read loop ended by a socket error during shutdown");
+        }
         finally
         {
             EmitState(new ConnectionEvent(ConnectionEventKind.Disconnected));

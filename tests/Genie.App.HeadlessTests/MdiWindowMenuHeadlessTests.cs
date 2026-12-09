@@ -118,6 +118,7 @@ public class MdiWindowMenuHeadlessTests : IDisposable
         Windowed();
         var talk = MdiContent("talk");
         var host = (IWindowMenuHost)talk.DataContext!;
+        Assert.NotNull(host.WindowMenu);
         var before = host.WindowMenu.IsTimestampOn;
 
         var menu = talk.ContextMenu!;

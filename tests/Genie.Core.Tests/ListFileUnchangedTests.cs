@@ -80,7 +80,7 @@ public class ListFileUnchangedTests : IDisposable
     private string Shared(string file) => Path.Combine(_config.ConfigDir, file);
 
     private string[] Files(string dir) => Directory.Exists(dir)
-        ? Directory.GetFiles(dir).Select(Path.GetFileName).OrderBy(n => n).ToArray()!
+        ? Directory.GetFiles(dir).Select(f => Path.GetFileName(f)).OrderBy(n => n).ToArray()
         : Array.Empty<string>();
 
     private List<string> Said(Action act)
