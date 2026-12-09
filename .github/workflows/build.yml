@@ -8,14 +8,18 @@ on:
     branches: [main]
 
 jobs:
-  # Decide which OS matrix to run based on the trigger, to conserve the monthly
-  # Actions minute budget. GitHub bills included minutes with per-OS multipliers
-  # (Linux 1x, Windows 2x, macOS 10x), so running all three on every PR push
-  # burns the free 2,000-minute allowance fast — macOS alone is the dominant
-  # cost. Tiering:
-  #   - pull_request      -> Linux only        (cheap compile sanity, 1x)
-  #   - push to main      -> Linux + Windows    (validate the primary target, 2x)
-  #   - push tag v*       -> Linux + Windows + macOS (full cross-platform gate at release)
+  # Decide which OS matrix to run based on the trigger. Standard GitHub-hosted
+  # runners are free in public repositories and don't draw on the included
+  # minutes (https://docs.github.com/en/billing/concepts/product-billing/github-actions),
+  # so here every pull request runs Windows as well as Linux: most players are
+  # on Windows, and a Windows failure should show up before the merge, not on
+  # main. In a private repository (the dev tree shares this file) minutes are
+  # billed per OS (Windows 2x, macOS 10x the Linux rate), so there a pull
+  # request keeps to Linux. Tiering:
+  #   - pull_request, public  -> Linux + Windows
+  #   - pull_request, private -> Linux only (billed minutes)
+  #   - push to main          -> Linux + Windows
+  #   - push tag v*           -> Linux + Windows + macOS (full cross-platform gate at release)
   setup:
     name: Decide OS matrix
     runs-on: ubuntu-latest
@@ -25,10 +29,14 @@ jobs:
       - name: Pick OS matrix by event
         id: pick
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$IS_PRIVATE" = "true" ]; then
             echo 'os=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
-          elif [ "${{ startsWith(github.ref, 'refs/tags/') }}" = "true" ]; then
+          elif [ "$IS_TAG" = "true" ]; then
             echo 'os=["windows-latest","ubuntu-latest","macos-latest"]' >> "$GITHUB_OUTPUT"
           else
             echo 'os=["windows-latest","ubuntu-latest"]' >> "$GITHUB_OUTPUT"
@@ -72,9 +80,9 @@ jobs:
       - name: Build solution (Release)
         run: dotnet build Genie.slnx -c Release --no-restore
 
-      # Run the unit-test suite (tests/Genie.Core.Tests). The suite itself runs
-      # in ~1s, so it rides every matrix leg: Linux gates PRs, pushes/tags get
-      # cross-platform coverage for free via the event-tiered matrix above.
+      # Run the unit-test suite (tests/Genie.Core.Tests). It rides every matrix
+      # leg, so Linux and Windows gate PRs and release tags add macOS (see the
+      # event-tiered matrix above).
       # The test project is a plain ProjectReference again (Core went back to
       # being a library when the console harness moved to tools/Genie.TestHarness),
       # so the usual build/test ordering applies with no special handling.
