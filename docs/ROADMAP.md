@@ -258,8 +258,6 @@ current set:
   ([#407](https://github.com/GenieClient/Genie5/issues/407)).
 - `#config automapper true` turns on Record mode, where Genie 4 only enabled the
   mapper ([#401](https://github.com/GenieClient/Genie5/issues/401)).
-- The Room window ignores its font and colour settings and the `roomdesc` preset
-  ([#424](https://github.com/GenieClient/Genie5/issues/424)).
 - Linux: memory grows when a configured font is not installed
   ([#393](https://github.com/GenieClient/Genie5/issues/393)).
 
