@@ -9,6 +9,17 @@
   nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
 
 ## 🐛 Fixes
+- **Genie starts in the global default layout, as in Genie 4** — Genie always
+  opened in its built-in tabbed layout and applied a default layout only when a
+  character connected, so a windowed default came up tabbed until then. With a
+  global default layout set, Genie now opens in it before any connection:
+  windowed if it was saved windowed, at the saved window size, with its floating
+  windows. A character whose profile has a layout of its own still switches to
+  it on connect; one without keeps the layout Genie started in. With no global
+  default set, Genie opens in the built-in layout as before. **Layout ▸ Save
+  Default Layout** and **Manage Layouts… ▸ Set as Default** set the global
+  default in a window with no saved profile
+  ([#505](https://github.com/GenieClient/Genie5/issues/505)).
 - **Connecting while a session is open no longer looks like a disconnect, as in
   Genie 4** — switching character in the Connect dialog, or a `#connect` typed or
   sent by a script, printed a `disconnected` line and opened the "You have been

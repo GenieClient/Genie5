@@ -1612,11 +1612,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         };
 
         DockFactory = factory;
-        // Always start in the built-in tabbed layout. The document mode,
-        // window geometry, and MDI window positions are NOT auto-restored from
-        // the last session — they only load when a layout profile is applied
-        // (the Layout menu, or the per-profile / global default layout on
-        // connect via ApplyDefaultLayoutForConnect).
+        // Build the built-in tabbed layout first. The document mode, window
+        // geometry and MDI window positions are NOT restored from the last
+        // session: they come from a layout. The global default layout, when
+        // the user has set one, replaces this at the end of the constructor
+        // (ApplyStartupLayout, public #505); a profile's own default replaces
+        // that on connect (ApplyDefaultLayoutForConnect).
         DockLayout  = factory.BuildDefaultLayout();
         // Float memory (public #359) is restored AFTER the layout is built, so
         // a panel the startup layout just docked keeps that placement and only
@@ -2581,6 +2582,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         ConnectCommand        .ThrownExceptions.Subscribe(ex => ErrorLog.Log("ConnectCommand",         ex));
         DisconnectCommand     .ThrownExceptions.Subscribe(ex => ErrorLog.Log("DisconnectCommand",      ex));
         DisplaySettingsCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("DisplaySettingsCommand", ex));
+
+        // Last, with every panel and command in place: open in the user's
+        // global default layout, as Genie 4 did (public #505).
+        ApplyStartupLayout();
     }
 
     /// <summary>
@@ -6964,6 +6969,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// is in none.</param>
     internal void ApplyLayout(Settings.SavedLayout layout, Settings.LayoutStore? from)
     {
+        // Any layout applied after the startup one supersedes what the startup
+        // layout still had to do once the window opened.
+        _startupLayoutPending = null;
         // Display flags — these have property-changed observers that
         // push through to the Avalonia resources so changes show
         // immediately.
@@ -7001,7 +7009,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         // Restore the main-window geometry from the layout (only when the
         // layout actually captured it — older layouts leave the window as-is).
-        if (layout.HasWindowGeometry)
+        if (layout.HasWindowGeometry && !_applyingStartupLayout)
             ApplyWindowGeometry?.Invoke(
                 layout.WindowWidth, layout.WindowHeight,
                 layout.WindowX, layout.WindowY, layout.WindowMaximized);
@@ -7055,7 +7063,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // Deferred a UI tick: FloatDockable needs the freshly-assigned tree
             // live on the DockControl and the owner window realized (the same
             // constraint FloatMapperIfPending documents).
-            if (layout.FloatingWindows is { Count: > 0 } floats)
+            if (layout.FloatingWindows is { Count: > 0 } floats && !_applyingStartupLayout)
                 Avalonia.Threading.Dispatcher.UIThread.Post(
                     () => { factory.RestoreFloatingWindows(floats); RefreshVisibilityBools(); },
                     Avalonia.Threading.DispatcherPriority.Background);
@@ -7088,15 +7096,19 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// default on purpose.)
     /// </summary>
     private bool HasUserDefinedDefaultLayout()
-        => (!string.IsNullOrWhiteSpace(Display.GlobalDefaultLayout)
-            // The factory value ("Strongbox", the shipped classic default) is
-            // not a *user* choice — it mirrors the built-in arrangement and
-            // floats the Mapper itself, so the startup auto-float must keep
-            // running for fresh installs exactly as before.
-            && !string.Equals(Display.GlobalDefaultLayout,
-                   Settings.LayoutStore.ShippedDefaultLayoutName,
-                   StringComparison.OrdinalIgnoreCase))
+        => HasUserGlobalDefaultLayout()
            || Profiles.Profiles.Any(p => !string.IsNullOrWhiteSpace(p.DefaultLayoutName));
+
+    /// <summary>True when the global default layout is one the user set.</summary>
+    private bool HasUserGlobalDefaultLayout()
+        => !string.IsNullOrWhiteSpace(Display.GlobalDefaultLayout)
+           // The factory value ("Strongbox", the shipped classic default) is
+           // not a *user* choice — it mirrors the built-in arrangement and
+           // floats the Mapper itself, so the startup auto-float must keep
+           // running for fresh installs exactly as before.
+           && !string.Equals(Display.GlobalDefaultLayout,
+                  Settings.LayoutStore.ShippedDefaultLayoutName,
+                  StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Post <see cref="TryFloatPendingMapper"/> to run after the dock tree has
@@ -7107,6 +7119,71 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         => Avalonia.Threading.Dispatcher.UIThread.Post(
                TryFloatPendingMapper,
                Avalonia.Threading.DispatcherPriority.Background);
+
+    /// <summary>The startup layout while its window geometry and floating
+    /// windows still wait for the main window to open.</summary>
+    private Settings.SavedLayout? _startupLayoutPending;
+
+    /// <summary>True while <see cref="ApplyStartupLayout"/> applies its layout:
+    /// there is no window yet to size or to own a floating window.</summary>
+    private bool _applyingStartupLayout;
+
+    /// <summary>
+    /// At startup, open in the global default layout
+    /// (<see cref="DisplaySettings.GlobalDefaultLayout"/>) when the user has set
+    /// one, as Genie 4 opened in its default layout before any connection
+    /// (public #505). A windowed (MDI) default comes up windowed. Without one,
+    /// or with the shipped default, which is the built-in arrangement, the
+    /// built-in layout stays. The layout's window geometry and floating windows
+    /// are applied by <see cref="FinishStartupLayout"/> once the window is open.
+    /// A layout that cannot be applied leaves the built-in one: it must not stop
+    /// Genie starting.
+    /// </summary>
+    internal void ApplyStartupLayout()
+    {
+        if (!HasUserGlobalDefaultLayout()) return;
+        try
+        {
+            if (_globalLayouts.Load(Display.GlobalDefaultLayout) is not { } layout) return;
+            _applyingStartupLayout = true;
+            try { ApplyLayout(layout, _globalLayouts); }
+            finally { _applyingStartupLayout = false; }
+            _startupLayoutPending = layout;
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Log("ApplyStartupLayout", ex);
+            _startupLayoutPending = null;
+            if (DockFactory is GenieDockFactory factory)
+            {
+                Display.WindowedMode = false;
+                DockLayout = factory.BuildDefaultLayout();
+                RefreshVisibilityBools();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The part of the startup layout that needs the main window: its size and
+    /// position, and its floating windows. Called from <c>MainWindow.OnOpened</c>.
+    /// A no-op when there was no startup layout, or another layout has been
+    /// applied since (a command-line connect to a profile with its own default).
+    /// </summary>
+    public void FinishStartupLayout()
+    {
+        if (_startupLayoutPending is not { } layout) return;
+        _startupLayoutPending = null;
+
+        if (layout.HasWindowGeometry)
+            ApplyWindowGeometry?.Invoke(
+                layout.WindowWidth, layout.WindowHeight,
+                layout.WindowX, layout.WindowY, layout.WindowMaximized);
+
+        if (layout.FloatingWindows is { Count: > 0 } floats && DockFactory is GenieDockFactory factory)
+            Avalonia.Threading.Dispatcher.UIThread.Post(
+                () => { factory.RestoreFloatingWindows(floats); RefreshVisibilityBools(); },
+                Avalonia.Threading.DispatcherPriority.Background);
+    }
 
     /// <summary>
     /// On connect, apply the appropriate default layout: the profile's own
@@ -7140,7 +7217,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         {
             ApplyLayout(gl, _globalLayouts);
         }
-        // else: keep whatever is showing (built-in default from startup).
+        // else: keep whatever is showing (the layout Genie started in).
     }
 
     /// <summary>Re-read the disk and rebuild <see cref="SavedLayouts"/>
