@@ -7,7 +7,7 @@ using Xunit;
 namespace Genie.App.Tests;
 
 /// <summary>
-/// The Connect dialog's "Direct login through Lich" mode (Genie 4's <c>#lc</c>):
+/// The Connect dialog's "Lich proxy (Genie 4 style)" mode (Genie 4's <c>#lc</c>):
 /// it asks for the credentials like a direct login and connects in
 /// <see cref="ConnectionMode.LichRelay"/>.
 /// </summary>
