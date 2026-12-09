@@ -230,6 +230,20 @@ public class LichServerPortSettingsTests : IDisposable
         Assert.Equal("127.0.0.1", core.WithLichSettings(relay with { LichRelayHost = "127.0.0.1" }).ResolvedLichRelayHost);
         Assert.Equal("10.0.0.9", core.WithLichSettings(relay with { LichRelayHost = "10.0.0.9" }).ResolvedLichRelayHost);
 
+        // Read once: the App fills the endpoint, prints and waits from it, then
+        // GenieCore.ConnectAsync fills it again. A lichserver or lichport changed
+        // in between (during the auto-launch wait) must not move the connect.
+        core.Config.SetSetting("lichserver", "");
+        core.Config.SetSetting("lichport", "0");
+        var shown = core.WithLichSettings(relay);
+        Assert.Equal("127.0.0.1", shown.ResolvedLichRelayHost);
+        Assert.Equal(11124, shown.ResolvedLichRelayPort);
+        core.Config.SetSetting("lichserver", "10.0.0.5");
+        core.Config.SetSetting("lichport", "12000");
+        var dialled = core.WithLichSettings(shown);
+        Assert.Equal("127.0.0.1", dialled.ResolvedLichRelayHost);
+        Assert.Equal(11124, dialled.ResolvedLichRelayPort);
+
         // The Lich proxy keeps its own endpoint.
         Assert.Same(proxy, core.WithLichSettings(proxy));
     }
