@@ -2166,10 +2166,14 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
 
     void ICommandHost.ConfigCommand(string args)
     {
-        if (ConfigCommandRequested is null)
+        // The App listens on ConfigCommandIssued, older hosts on
+        // ConfigCommandRequested; only with neither is there no host.
+        if (ConfigCommandRequested is null && ConfigCommandIssued is null)
+        {
             RaiseEchoLine("[config] no config host wired (Console build).");
-        else
-            ConfigCommandRequested.Invoke(args);
+            return;
+        }
+        ConfigCommandRequested?.Invoke(args);
         ConfigCommandIssued?.Invoke(args, Commands.CurrentCommandIsTyped);
     }
 

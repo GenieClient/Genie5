@@ -258,6 +258,42 @@ public class PlayerOnlySettingsTests : IAsyncDisposable
         Assert.Single(_echoed, l => l.Contains("#config load from a script reloads settings.cfg but keeps"));
     }
 
+    /// <summary>A live test printed "no config host wired" on every #config:
+    /// the App listens on ConfigCommandIssued only, and the check looked at
+    /// ConfigCommandRequested alone.</summary>
+    [Fact]
+    public async Task A_host_on_the_new_event_alone_is_a_host()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gc_playeronly_host_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        await using var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
+        var echoed = new List<string>();
+        var issued = new List<string>();
+        core.EchoLine += echoed.Add;
+        core.ConfigCommandIssued += (a, _) => issued.Add(a);
+
+        core.ProcessInput("#config save", typed: true);
+
+        Assert.Equal(new[] { "save" }, issued);
+        Assert.DoesNotContain(echoed, l => l.Contains("no config host wired"));
+        try { Directory.Delete(dir, true); } catch { /* best effort */ }
+    }
+
+    [Fact]
+    public async Task With_no_host_at_all_it_says_so()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gc_playeronly_nohost_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        await using var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
+        var echoed = new List<string>();
+        core.EchoLine += echoed.Add;
+
+        core.ProcessInput("#config save", typed: true);
+
+        Assert.Contains(echoed, l => l.Contains("no config host wired"));
+        try { Directory.Delete(dir, true); } catch { /* best effort */ }
+    }
+
     [Fact]
     public void An_untyped_load_keeps_the_player_only_keys_from_the_file()
     {
