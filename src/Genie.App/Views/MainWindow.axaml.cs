@@ -392,6 +392,20 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 }
             }));
 
+            d(ViewModel!.ConfirmRemoteLichServer.RegisterHandler(async ctx =>
+            {
+                try
+                {
+                    var dlg = new ConfirmDialog(ctx.Input.Title, ctx.Input.Text);
+                    ctx.SetOutput(await dlg.ShowDialog<bool>(this));
+                }
+                catch (Exception ex)
+                {
+                    Genie.App.Diagnostics.ErrorLog.Log("ConfirmDialog.Show", ex);
+                    ctx.SetOutput(false);   // no answer is a No
+                }
+            }));
+
             d(ViewModel!.ConfirmLayoutOverwrite.RegisterHandler(async ctx =>
             {
                 try

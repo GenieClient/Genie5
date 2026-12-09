@@ -66,7 +66,8 @@ public class ConnectDialogLichRelayTests
         Assert.Equal("secret", cfg.AccountPassword);
         Assert.Equal("Tester", cfg.CharacterName);
         Assert.Equal("DRX", cfg.GameCode);
-        Assert.Equal("127.0.0.1", cfg.LichRelayHost);
+        Assert.Equal("", cfg.LichRelayHost);               // left to #config lichserver
+        Assert.Equal("127.0.0.1", cfg.ResolvedLichRelayHost);
         Assert.Equal(11124, cfg.ResolvedLichRelayPort);
     }
 

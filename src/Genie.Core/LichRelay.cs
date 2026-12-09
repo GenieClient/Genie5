@@ -226,7 +226,7 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
     /// and for a relay adds the front-end and instance flags
     /// (<see cref="LichRelay.TryBuildArguments"/>). The proxy waits on
     /// <see cref="ConnectionConfig.LichProxyHost"/>:<see cref="ConnectionConfig.LichProxyPort"/>,
-    /// the relay on <see cref="ConnectionConfig.LichRelayHost"/> at the port Lich
+    /// the relay on <see cref="ConnectionConfig.ResolvedLichRelayHost"/> at the port Lich
     /// will listen on; a <c>lichport</c> that is not that port is refused, since
     /// Genie would wait on one port while Lich listens on another.
     /// </summary>
@@ -235,7 +235,7 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
     {
         plan = new LichLaunchPlan(string.Empty, 0, string.Empty);
         var relay = cfg.Mode == ConnectionMode.LichRelay;
-        var host  = relay ? cfg.LichRelayHost : cfg.LichProxyHost;
+        var host  = relay ? cfg.ResolvedLichRelayHost : cfg.LichProxyHost;
         var port  = relay ? cfg.ResolvedLichRelayPort : cfg.LichProxyPort;
 
         if (!LichLauncher.TryExpandArguments(lichArguments, cfg.CharacterName, port, out var args, out error))
@@ -363,4 +363,72 @@ public static class LichHostsFile
     // Ruby on Windows writes in text mode, so Lich's "\r\n" can reach the file
     // as "\r\r\n"; compare with every line ending as "\n".
     private static string Normalize(string s) => s.Replace("\r\n", "\n").Replace('\r', '\n');
+}
+
+/// <summary>
+/// The Lich hosts on other machines the player has agreed to send the login to,
+/// in the Lich relay mode. A relay connect to such a host sends the game key
+/// and the whole session there unencrypted, and <c>#config lichserver</c> can be
+/// changed by a script, a trigger or an import. So the first connect to each
+/// host waits for the player to confirm it, and the answer is kept here, one
+/// host per line, in a file of its own: no <c>#config</c> key reads or writes
+/// it, so only the player's confirmation adds a host. This machine's addresses
+/// never need one.
+/// </summary>
+public sealed class LichServerApprovals
+{
+    /// <summary>The file name, in the Config folder.</summary>
+    public const string FileName = "lichserver-approved.txt";
+
+    private readonly string _path;
+
+    public LichServerApprovals(string path) => _path = path;
+
+    /// <summary>The approvals file in <paramref name="configDir"/>.</summary>
+    public static LichServerApprovals In(string configDir) => new(Path.Combine(configDir, FileName));
+
+    /// <summary>True for a loopback host, or one the player has confirmed.</summary>
+    public bool IsApproved(string host)
+    {
+        var key = Key(host);
+        if (key.Length == 0 || LichRelay.IsLoopback(key)) return true;
+        return Read().Contains(key);
+    }
+
+    /// <summary>Remembers <paramref name="host"/>. False when the file can't be
+    /// written; the connect the player confirmed still goes ahead, and the next
+    /// one asks again.</summary>
+    public bool Approve(string host)
+    {
+        var key = Key(host);
+        if (key.Length == 0 || LichRelay.IsLoopback(key)) return true;
+        var hosts = Read();
+        if (!hosts.Add(key)) return true;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            File.WriteAllLines(_path, hosts.OrderBy(h => h, StringComparer.Ordinal));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private HashSet<string> Read()
+    {
+        try
+        {
+            return File.Exists(_path)
+                ? File.ReadLines(_path).Select(Key).Where(k => k.Length > 0).ToHashSet(StringComparer.Ordinal)
+                : new HashSet<string>(StringComparer.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+    }
+
+    private static string Key(string host) => host.Trim().TrimEnd('.').ToLowerInvariant();
 }
