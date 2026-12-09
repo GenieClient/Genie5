@@ -52,11 +52,11 @@
         <TextBlock Grid.Row="1" Grid.Column="0" Text="Mode"   VerticalAlignment="Center" Margin="0,8,0,0"/>
         <ComboBox  Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0"
                    AutomationProperties.Name="Connection mode"
-                   AutomationProperties.HelpText="Direct logs in via SGE. Lich proxy attaches to a locally-running Lich 5 that has already authenticated. Direct login through Lich logs in via SGE and plays through a Lich started with --genie and no --login, as Genie 4 did."
+                   AutomationProperties.HelpText="Direct logs in via SGE. Headless Lich attaches to a Lich 5 started with --login CHARACTER --headless PORT, as a detachable client: Lich has already logged in. Lich proxy logs in via SGE and hands the game to a Lich started with --genie and no --login, as Genie 4's #lc did."
                    ItemsSource="{x:Static vm:ConnectDialogViewModel.ConnectionModes}"
                    SelectedItem="{Binding SelectedMode}"
                    HorizontalAlignment="Stretch"
-                   ToolTip.Tip="Direct logs in via SGE. Lich proxy attaches to a locally-running Lich 5 that has already authenticated. Direct login through Lich logs in via SGE and plays through a Lich started with --genie and no --login, as Genie 4 did."/>
+                   ToolTip.Tip="Direct logs in via SGE. Headless Lich attaches to a Lich 5 started with --login CHARACTER --headless PORT, as a detachable client: Lich has already logged in. Lich proxy logs in via SGE and hands the game to a Lich started with --genie and no --login, as Genie 4's #lc did."/>
 
         <TextBlock Grid.Row="2" Grid.Column="0" Text="Data folder" VerticalAlignment="Center" Margin="0,8,0,0"/>
         <TextBox   Grid.Row="2" Grid.Column="1" Margin="0,8,0,0"
@@ -181,7 +181,7 @@
                    ToolTip.Tip="Which DR instance Lich is logged into. Scripts read this as $game; the server corrects it automatically after connect."/>
 
         <TextBlock Grid.Row="4" Grid.Column="1"
-                   Text="Lich must already be running and authenticated for this character. Genie just attaches to its local port."
+                   Text="Start Lich with --login CHARACTER --headless PORT (Lich&apos;s detachable client). Lich logs in itself; Genie attaches to that port."
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="0,6,0,0"/>
       </Grid>

@@ -27,7 +27,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `lichautolaunch` | `False` | Opt-in: a `#lc` / `#lconnect` / `#lichconnect` connect launches Lich itself if nothing is listening on the proxy port yet. |
+| `lichautolaunch` | `False` | Opt-in: a `#lc` / `#lconnect` / `#lichconnect` connect launches Lich itself if nothing is listening on its port yet. |
 | `lichruby` | *(empty)* | Path to the Ruby executable used to run Lich; empty = rely on `ruby` on PATH. |
 | `lichpath` | *(empty)* | Path to the Lich script to launch (e.g. `lich.rbw`); required for auto-launch. |
 | `lichargs` | *(empty)* | Extra arguments passed to Lich; supports `{character}` and `{port}` placeholders. |

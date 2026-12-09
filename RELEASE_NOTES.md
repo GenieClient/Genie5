@@ -57,6 +57,12 @@ Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for
   included. The file is applied, not added to the list; **Save Layout As…** keeps
   it. A file that is not a layout, or that names no window Genie has, is refused and
   nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
+- **The Lich modes use Lich's own names** — the Connect dialog's **Lich proxy (local)**
+  is now **Headless Lich (detachable client)**, which is what Lich calls
+  `--login … --headless PORT`. **Direct login through Lich** is now **Lich proxy
+  (Genie 4 style)**: Genie 4's `#lc`, where Lich proxies the game for a login Genie
+  makes. Saved profiles keep their mode. `--mode=headless` and `--mode=genie4` are the
+  new startup spellings, and `proxy`, `lich` and `relay` still work as before.
 
 - **Direct login through Lich, as Genie 4's `#lc` did** — Genie could only attach
   to a Lich that had logged in on its own, which needs a login saved in Lich; most

@@ -49,10 +49,14 @@ public class ConnectDialogViewModel : ReactiveObject
     public static readonly ConnectionModeOption[] ConnectionModes =
     [
         new(ConnectionMode.DirectSGE, "Direct (SGE login)"),
-        new(ConnectionMode.LichProxy, "Lich proxy (local)"),
-        // Genie 4's #lc: Genie logs in, Lich (started with --genie and no
-        // --login) relays the game. Lich needs no saved login of its own.
-        new(ConnectionMode.LichRelay, "Direct login through Lich (Genie 4 style)"),
+        // Named as Lich names them. --login ... --headless PORT runs Lich
+        // "without a frontend" and exposes a detachable client, which Genie
+        // attaches to (ConnectionMode.LichProxy, a historical name).
+        new(ConnectionMode.LichProxy, "Headless Lich (detachable client)"),
+        // Genie 4's #lc: Genie logs in, and Lich, started with --genie and no
+        // --login, is the proxy in between ("pretending to be" the game host).
+        // Lich needs no saved login of its own.
+        new(ConnectionMode.LichRelay, "Lich proxy (Genie 4 style)"),
     ];
 
     // ── Profile picker ────────────────────────────────────────────────────────

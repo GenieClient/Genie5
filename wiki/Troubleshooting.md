@@ -42,7 +42,7 @@ A firewall/proxy is blocking `play.net`, or the game is down for maintenance. Ge
 🔒 means your login was encrypted (TLS); 🔓 means Genie couldn't reach the secure login port and fell back to the legacy plaintext path — it still connects, but the password is only obfuscated, not encrypted. If it happens every time, something on your network (firewall/filter) is blocking the secure port. Confirm with `#config conndebug true` and reconnect — the trace shows the TLS attempt and why it fell back. See [Connecting](Connecting#secure-tls-login--the-padlock).
 
 **Connecting through Lich.**
-Start Lich first with `--headless PORT` so it's listening on a port you know (Genie's Connect dialog starts at `127.0.0.1:8000`), then choose **Lich proxy (local)** in the Connect dialog. If Lich has no saved login, start it with `--genie --dragonrealms` and no `--login`, and choose **Direct login through Lich (Genie 4 style)**. The messages Genie prints when either one doesn't connect are in [Lich 5 Integration → When it doesn't connect](Lich-5-Integration#when-it-doesnt-connect).
+Start Lich first with `--headless PORT` so it's listening on a port you know (Genie's Connect dialog starts at `127.0.0.1:8000`), then choose **Headless Lich (detachable client)** in the Connect dialog. If Lich has no saved login, start it with `--genie --dragonrealms` and no `--login`, and choose **Lich proxy (Genie 4 style)**. The messages Genie prints when either one doesn't connect are in [Lich 5 Integration → When it doesn't connect](Lich-5-Integration#when-it-doesnt-connect).
 
 More on connection messages: [Connecting & Profiles](Connecting#connection-troubleshooting).
 

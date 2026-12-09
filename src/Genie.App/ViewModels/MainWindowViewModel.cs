@@ -5093,7 +5093,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (coreCfg.Mode == ConnectionMode.LichRelay)
             GameText.AddSystemLine(LichRelayConnectLine(coreCfg));
         else if (coreCfg.Mode == ConnectionMode.LichProxy)
-            GameText.AddSystemLine($"[lich] connecting to the Lich proxy at {coreCfg.LichProxyHost}:{coreCfg.LichProxyPort}.");
+            GameText.AddSystemLine($"[lich] attaching to the headless Lich at {coreCfg.LichProxyHost}:{coreCfg.LichProxyPort} (detachable client).");
 
         await _core.ConnectAsync(coreCfg, reloadRules: reloadRules, clearPerCharacter: charSwitch);
         return true;

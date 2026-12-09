@@ -27,8 +27,12 @@ public enum ConnectionMode
     DirectSGE,
 
     /// <summary>
-    /// Lich proxy: skip SGE auth entirely; connect to a local Lich-5 proxy port.
-    /// Lich handles authentication and stream augmentation.
+    /// Headless Lich ("Headless Lich (detachable client)" in the Connect
+    /// dialog): skip SGE auth entirely and attach to a Lich started with
+    /// <c>--login CHARACTER --headless PORT</c>, which Lich calls a detachable
+    /// client. Lich handles authentication and stream augmentation. The name
+    /// predates the Lich proxy mode (<see cref="LichRelay"/>) and is kept so
+    /// stored profiles and code keep their meaning.
     /// </summary>
     LichProxy,
 
@@ -38,6 +42,7 @@ public enum ConnectionMode
     DevReplay,
 
     /// <summary>
+    /// The Lich proxy ("Lich proxy (Genie 4 style)" in the Connect dialog),
     /// Genie 4's Lich mode: Genie logs in through SGE with the account and
     /// password, as in <see cref="DirectSGE"/>, then sends the game key to a
     /// Lich started with <c>--genie --dragonrealms</c> instead of to the game.

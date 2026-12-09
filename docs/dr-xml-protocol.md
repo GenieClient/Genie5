@@ -141,7 +141,7 @@ A few events are parsed out of plain game text rather than a tag:
 | `info` output (`Guild: X` line) | `GuildEvent(guild)` | DR doesn't push guild in a structured tag; fires only when the player runs `info`. |
 | `health` report (the summary line after `Your body feels …`) | `InjuryEvent(area, None, 0)` per healthy region | The summary names every injured region, so any region it does NOT name reads healthy — the only way to clear injuries DR healed while it was pushing no dialog data (death → resurrection). Nerve wording (`the entire body`, `the skin`, the muscle/convulsion phrases) leaves `nsys` to the nerve scan below. Armed by the report's first line, with line-count + 5 s valves so an unrelated "You have …" can't be mistaken for the summary. |
 | `health` nerve line | `InjuryEvent("nsys", kind, severity)` | The only wound-vs-scar source for the nervous system — the dialog image can't say. |
-| Lich ident reply | `CharacterNameEvent(name)` | Character name learned mid-session on a Lich-proxy attach (public #127), where the client never sees `<app char=…/>`. |
+| Lich ident reply | `CharacterNameEvent(name)` | Character name learned mid-session when attached to a headless Lich (public #127), where the client never sees `<app char=…/>`. |
 | Connect-time silent `flags` probe | `FlagsReportEvent(flags)` | Flag name → ON/OFF; the probe's output is suppressed from display, and GenieCore warns if a stream-affecting flag deviates from the verified baseline. See [DR_FLAGS.md](DR_FLAGS.md). |
 
 ### Anything unrecognised
