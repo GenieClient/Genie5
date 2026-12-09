@@ -8031,7 +8031,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // session, so a later unexpected drop may be auto-reconnected.
         _userInputSinceConnect = true;
 
-        _core!.ProcessInput(cmd);
+        // The command line is the one place input is typed: only it may set a
+        // setting that starts a program or sends the login elsewhere (#config).
+        _core!.ProcessInput(cmd, typed: true);
         return Task.CompletedTask;
     }
 

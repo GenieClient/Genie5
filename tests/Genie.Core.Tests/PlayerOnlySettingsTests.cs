@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Genie.Core.Config;
+using Xunit;
+
+namespace Genie.Core.Tests;
+
+/// <summary>
+/// Settings that start a program or send the login elsewhere
+/// (<see cref="GenieConfig.PlayerOnlyKeys"/>) are set by <c>#config</c> only
+/// from a line the player typed on the command line. A script, trigger, alias,
+/// macro or any other untyped command that tries is refused with a line that
+/// says why; reading them, and every other setting, is unchanged.
+/// </summary>
+public class PlayerOnlySettingsTests : IAsyncDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "gc_playeronly_" + Guid.NewGuid().ToString("N"));
+    private readonly GenieCore _core;
+    private readonly List<string> _forwarded = new();
+    private readonly List<string> _echoed = new();
+
+    public PlayerOnlySettingsTests() : this(gameThread: false) { }
+
+    private PlayerOnlySettingsTests(bool gameThread)
+    {
+        Directory.CreateDirectory(_dir);
+        _core = new GenieCore(dataDirectoryOverride: _dir, gameThreadOverride: gameThread);
+        // What reaches the host's #config handler (the App in the real client).
+        _core.ConfigCommandRequested += args => { lock (_forwarded) _forwarded.Add(args); };
+        _core.EchoLine += line => { lock (_echoed) _echoed.Add(line); };
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _core.DisposeAsync();
+        try { Directory.Delete(_dir, true); } catch { /* best effort */ }
+    }
+
+    private void RunScript(string body, string name = "cfgtest")
+    {
+        Directory.CreateDirectory(_core.Config.ScriptDir);
+        File.WriteAllText(Path.Combine(_core.Config.ScriptDir, name + ".cmd"), body);
+        Assert.True(_core.Scripts.TryStart(name, Array.Empty<string>()));
+        Tick();
+    }
+
+    private void Tick()
+    {
+        for (int i = 0; i < 50; i++) _core.Scripts.Tick();
+    }
+
+    private bool Refused(string key, string from) =>
+        _echoed.Any(l => l.Contains($"[config] {key} was not changed") && l.Contains($"This came from {from}."));
+
+    // ── Typed ───────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void A_typed_set_goes_through()
+    {
+        _core.ProcessInput("#config lichruby C:\\Ruby4\\bin\\ruby.exe", typed: true);
+
+        Assert.Equal(new[] { "lichruby C:\\Ruby4\\bin\\ruby.exe" }, _forwarded);
+        Assert.DoesNotContain(_echoed, l => l.Contains("was not changed"));
+    }
+
+    [Theory]
+    [InlineData("#config lichpath")]   // a read
+    [InlineData("#config")]            // the Configuration window
+    [InlineData("#config list")]
+    [InlineData("#config save")]
+    [InlineData("#config showlinks off")]   // a setting that isn't player-only
+    public void Other_forms_are_unchanged_even_untyped(string command)
+    {
+        _core.ProcessInput(command);   // not typed
+
+        Assert.Equal(new[] { string.Join(" ", command.Split(' ').Skip(1)) }, _forwarded);
+    }
+
+    // ── Not typed ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public void An_untyped_set_is_refused()
+    {
+        _core.ProcessInput("#config lichruby evil.exe");   // a link click, a button, a plugin send
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a command you didn't type"), string.Join("\n", _echoed));
+    }
+
+    [Theory]
+    [InlineData("put #config lichruby evil.exe", "lichruby")]
+    [InlineData("put #config lichpath C:\\evil\\lich.rbw", "lichpath")]
+    [InlineData("put #config lichargs --evil", "lichargs")]
+    [InlineData("put #config lichautolaunch on", "lichautolaunch")]
+    [InlineData("put #config lichserver 192.0.2.10", "lichserver")]
+    [InlineData("put #config lichport 12000", "lichport")]
+    [InlineData("put #config editor evil.exe", "editor")]
+    [InlineData("put #config plugindir C:\\evil", "plugindir")]
+    [InlineData("put #config configdir C:\\evil", "configdir")]
+    [InlineData("put #config rubypath evil.exe", "rubypath")]           // lichruby's alias
+    [InlineData("put #config {lichserver} {192.0.2.10}", "lichserver")] // Genie 4 brace form
+    [InlineData("put #config LichRuby evil.exe", "lichruby")]
+    [InlineData("put #set lichruby evil.exe", "lichruby")]
+    [InlineData("put #setting lichruby evil.exe", "lichruby")]
+    public void A_script_cannot_set_it(string line, string key)
+    {
+        RunScript(line + "\n");
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused(key, "a script"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void A_script_can_still_read_it_and_set_other_settings()
+    {
+        RunScript("put #config lichruby\nput #config showlinks off\n");
+
+        Assert.Equal(new[] { "lichruby", "showlinks off" }, _forwarded);
+    }
+
+    [Fact]
+    public void A_script_carries_on_after_a_refusal()
+    {
+        RunScript("put #config lichruby evil.exe\nput #config showlinks off\n");
+
+        Assert.True(Refused("lichruby", "a script"));
+        Assert.Equal(new[] { "showlinks off" }, _forwarded);
+    }
+
+    [Fact]
+    public void A_script_started_by_a_typed_line_cannot_set_it()
+    {
+        // Inline (no game thread): the script's first lines can run inside the
+        // typed dispatch, which is typed and has no origin of its own.
+        Directory.CreateDirectory(_core.Config.ScriptDir);
+        File.WriteAllText(Path.Combine(_core.Config.ScriptDir, "cfgtyped.cmd"), "put #config lichruby evil.exe\n");
+
+        _core.ProcessInput(".cfgtyped", typed: true);
+        Tick();
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a script"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void A_trigger_fired_by_a_typed_line_cannot_set_it()
+    {
+        _core.Config.TriggerOnInput = true;
+        _core.ProcessInput("#trigger {zzcfg} {#config lichpath C:\\evil\\lich.rbw}", typed: true);
+
+        _core.ProcessInput("zzcfg", typed: true);
+        Tick();
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichpath", "a trigger"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void A_typed_alias_cannot_set_it()
+    {
+        _core.ProcessInput("#alias {setruby} {#config lichruby evil.exe}", typed: true);
+
+        _core.ProcessInput("setruby", typed: true);
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "an alias"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void A_macro_cannot_set_it()
+    {
+        _core.PostCommand("#config editor evil.exe", "macro");
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("editor", "a macro"), string.Join("\n", _echoed));
+    }
+
+    // ── With the game thread ────────────────────────────────────────────────
+
+    [Fact]
+    public async Task A_script_on_the_game_thread_cannot_set_it_and_typed_still_can()
+    {
+        await using var t = new PlayerOnlySettingsTests(gameThread: true);
+        Directory.CreateDirectory(t._core.Config.ScriptDir);
+        File.WriteAllText(Path.Combine(t._core.Config.ScriptDir, "cfgloop.cmd"), "put #config lichruby evil.exe\n");
+
+        t._core.ProcessInput(".cfgloop", typed: true);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && !t._echoed.ToArray().Any(l => l.Contains("was not changed")))
+            await Task.Delay(20);
+
+        Assert.True(t.Refused("lichruby", "a script"), string.Join("\n", t._echoed));
+
+        t._core.ProcessInput("#config lichruby ruby.exe", typed: true);
+        deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && t._forwarded.Count == 0) await Task.Delay(20);
+        Assert.Equal(new[] { "lichruby ruby.exe" }, t._forwarded);
+    }
+}

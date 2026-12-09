@@ -45,6 +45,18 @@ public sealed class CommandEngine
     /// `#var RP OFF` spamming "Variable set: RP=OFF").
     /// </summary>
     private bool _interactive = true;
+
+    /// <summary>
+    /// Whether the outermost command now running is a line the player typed on
+    /// the command line (<see cref="ProcessInput"/> called with
+    /// <c>typed: true</c>, which only the command line does). Set once at depth
+    /// 0, like <see cref="_interactive"/>. Narrower than it: a link click, a
+    /// server dialog button and a panel button are interactive but not typed.
+    /// Together with an empty <see cref="CurrentOrigin"/> (no alias, trigger,
+    /// macro or script in between) it is what lets <c>#config</c> set a
+    /// <see cref="GenieConfig.IsPlayerOnly"/> key.
+    /// </summary>
+    private bool _typed;
     private const int MaxProcessInputDepth = 100;
 
     // Serializes #log file writes (multiple scripts can #log concurrently).
@@ -163,7 +175,32 @@ public sealed class CommandEngine
         public void Dispose() => _engine.CurrentOrigin = _previous;
     }
 
-    public void ProcessInput(string input, string? echoOverride = null, bool interactive = true)
+    /// <summary>
+    /// <c>#config &lt;key&gt; &lt;value&gt;</c> for a key that starts a program
+    /// or sends the login elsewhere (<see cref="GenieConfig.IsPlayerOnly"/>) is
+    /// carried out only for a line the player typed, with nothing in between:
+    /// not from a script, a trigger, an alias, a macro, a link or a button,
+    /// whose text the player didn't write or may not have read. Reading the
+    /// value, and every other form of <c>#config</c>, is unchanged. Returns true
+    /// (after saying why) when the set is refused.
+    /// </summary>
+    private bool RefusePlayerOnlySetting(IReadOnlyList<string> parts)
+    {
+        if (parts.Count < 3) return false;   // bare, a subcommand alone, or a read
+        var key = parts[1].Trim();   // the parser has already taken off {braces}
+        if (!GenieConfig.IsPlayerOnly(key)) return false;
+        if (_typed && CurrentOrigin.Length == 0) return false;
+
+        var from = CurrentOrigin.Length == 0 ? "a command you didn't type"
+                 : "aeiou".Contains(char.ToLowerInvariant(CurrentOrigin[0])) ? $"an {CurrentOrigin}"
+                 : $"a {CurrentOrigin}";
+        _host.Echo($"[config] {key.ToLowerInvariant()} was not changed: it decides which program Genie starts or where " +
+                   $"your login goes, so only you can set it, by typing #config {key.ToLowerInvariant()} on the " +
+                   $"command line. This came from {from}.");
+        return true;
+    }
+
+    public void ProcessInput(string input, string? echoOverride = null, bool interactive = true, bool typed = false)
     {
         if (string.IsNullOrWhiteSpace(input)) return;
 
@@ -175,6 +212,7 @@ public sealed class CommandEngine
         {
             CommandObserved?.Invoke(input);
             _interactive = interactive;
+            _typed       = typed && interactive;
         }
 
         // Re-entrancy guard (#40): abort a runaway alias/trigger recursion
@@ -697,6 +735,7 @@ public sealed class CommandEngine
                 // (minus the verb) so the App layer can dispatch save / load /
                 // edit / get-key / set-key, or open the Configuration dialog
                 // for the bare-verb form.
+                if (RefusePlayerOnlySetting(parts)) break;
                 _host.ConfigCommand(string.Join(" ", parts.Skip(1)));
                 break;
             case "play":

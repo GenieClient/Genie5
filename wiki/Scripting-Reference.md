@@ -26,6 +26,8 @@ When a script loads, it's transformed in a few passes: `include foo` is expanded
 
 **Includes.** `include name` looks for `name`, then `name.inc`, then `name.cmd`, relative to the folder of the script you started (`include name.js` loads a [JavaScript library](JavaScript-Scripting) instead). Each file is pulled in once per run, and a cycle stops itself. The resolved file must sit inside your Scripts folder or the repo-scripts folder (`#config reposcriptdir`); anything else — `..\..\secret.txt`, an absolute path elsewhere — is refused with `[script] include refused — outside the scripts folder: …` instead of being read.
 
+**Settings.** A script can read any setting and set most of them with `put #config key value`. The exceptions are the settings that start a program or send your login elsewhere: `lichruby`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir` and `configdir`. Only you can set those, by typing `#config` on the command line. From a script, trigger, alias or macro the set is refused with `[config] KEY was not changed: …`, and the script carries on. See the [settings reference](https://github.com/GenieClient/Genie5/blob/main/docs/SETTINGS_REFERENCE.md).
+
 ## Statement reference
 
 ### Flow control
