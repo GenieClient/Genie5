@@ -259,6 +259,20 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
                 return false;
             }
         }
+        else if (!LichGameProxy.MakesLichLogIn(args))
+        {
+            // A headless Lich listens on HOST:PORT only when it logs in itself
+            // (--login ... --headless PORT). Without that, these arguments start a
+            // Lich proxy (or nothing that listens) on another port, and Genie
+            // would wait out lichstartpause on a port Lich never opens.
+            error = $"[lich] This connect attaches to a headless Lich on {host}:{port}, but #config lichargs " +
+                    $"('{(args.Length == 0 ? "(none)" : args)}') don't make Lich log in and listen there. " +
+                    "For a headless Lich, use --login {character} --dragonrealms --genie --headless {port}. " +
+                    "To have Genie log in instead (Lich started with --genie and no --login), save the password in " +
+                    "the profile and set its mode to 'Lich proxy (Genie 4 style)', or type " +
+                    "#lc account password character game.";
+            return false;
+        }
 
         plan = new LichLaunchPlan(host, port, args);
         return true;
