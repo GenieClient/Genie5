@@ -11,9 +11,9 @@ namespace Genie.Core.Tests;
 
 /// <summary>
 /// Genie 4's <c>lichserver</c> / <c>lichport</c>: where a Lich started the Genie 4
-/// way waits for the game key. They apply to the "Direct login through Lich" mode
+/// way waits for the game key. They apply to the "Lich proxy (Genie 4 style)" mode
 /// (<see cref="ConnectionMode.LichRelay"/>), the one that sends Lich a key, and
-/// never to the Lich proxy, which a port alone can't make work with that Lich.
+/// never to a headless Lich, which a port alone can't make work with that Lich.
 /// </summary>
 public class LichServerPortSettingsTests : IDisposable
 {
