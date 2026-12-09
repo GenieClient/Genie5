@@ -1776,7 +1776,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             var layout  = CaptureCurrentLayout();
             layout.Name = name;
             store.Save(layout);
-            RememberLoadedLayout(layout.Name);
+            RememberLoadedLayout(layout.Name, store);
             RefreshSavedLayoutList();
             GameText.AddSystemLine(
                 $"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
@@ -1890,7 +1890,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 GameText.AddSystemLine($"[layout] could not load '{item.Name}'");
                 return;
             }
-            ApplyLayout(loaded);
+            ApplyLayout(loaded, store);
             GameText.AddSystemLine(
                 $"[layout] loaded '{item.Name}'{(item.Scope == LayoutScope.Global ? " (global)" : "")}");
         });
@@ -1929,7 +1929,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ShowEchoText         = true,
                 ShowScriptText       = true,
             });
-            _loadedLayoutName = null;   // the built-in arrangement is not a saved layout
+            RememberLoadedLayout(null, null);   // the built-in arrangement is not a saved layout
             GameText.AddSystemLine("[layout] reset to default");
             FloatMapperAfterLayout();
         });
@@ -6866,7 +6866,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     private static bool IsUnchosenLayoutMapBackground(string hex)
         => hex.Trim().ToUpperInvariant() is "#EEE8AA" or "#1A1A1A";
 
+    /// <summary>Apply a layout known by its name only. The store is looked up
+    /// as <c>#layout load</c> does, the profile's own first.</summary>
     internal void ApplyLayout(Settings.SavedLayout layout)
+        => ApplyLayout(layout, layout.Name is { Length: > 0 } name ? ResolveLayout(name)?.Store : null);
+
+    /// <param name="from">The store the layout was read from, null for one that
+    /// is in none.</param>
+    internal void ApplyLayout(Settings.SavedLayout layout, Settings.LayoutStore? from)
     {
         // Display flags — these have property-changed observers that
         // push through to the Avalonia resources so changes show
@@ -6967,7 +6974,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             RefreshVisibilityBools();
         }
 
-        RememberLoadedLayout(layout.Name);
+        RememberLoadedLayout(layout.Name, from);
     }
 
     /// <summary>
@@ -7018,7 +7025,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// the global default (<see cref="DisplaySettings.GlobalDefaultLayout"/>),
     /// else leave the current/built-in layout untouched.
     /// </summary>
-    private void ApplyDefaultLayoutForConnect(ConnectionProfile? profile)
+    internal void ApplyDefaultLayoutForConnect(ConnectionProfile? profile)
     {
         var profileDefault = profile?.DefaultLayoutName;
         if (!string.IsNullOrWhiteSpace(profileDefault))
@@ -7028,12 +7035,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // layout name stored on the profile must resolve too.
             if (_profileLayouts?.Load(profileDefault) is { } pl)
             {
-                ApplyLayout(pl);
+                ApplyLayout(pl, _profileLayouts);
                 return;
             }
             if (_globalLayouts.Load(profileDefault) is { } pgl)
             {
-                ApplyLayout(pgl);
+                ApplyLayout(pgl, _globalLayouts);
                 return;
             }
         }
@@ -7042,7 +7049,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (!string.IsNullOrWhiteSpace(globalDefault)
             && _globalLayouts.Load(globalDefault) is { } gl)
         {
-            ApplyLayout(gl);
+            ApplyLayout(gl, _globalLayouts);
         }
         // else: keep whatever is showing (built-in default from startup).
     }
@@ -7132,16 +7139,15 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         // A file from outside the stores can hold anything; a throw here would
         // otherwise end the session.
-        try { ApplyLayout(layout); }
+        // The file is in no store, whatever a store holds under its name,
+        // unless it is the very file a store keeps that name in.
+        try { ApplyLayout(layout, StoreOwning(path)); }
         catch (Exception ex)
         {
             ErrorLog.Log("LoadLayoutFromFile", ex);
             GameText.AddSystemLine($"[layout] could not load '{path}': {ex.Message}");
             return false;
         }
-        // The file is in no store, whatever a store holds under its name,
-        // unless it was picked from a store's own folder.
-        if (!IsAStoresOwnFile(path)) _loadedLayoutWasStored = false;
 
         if (read.Genie4 is { } g4)
         {
@@ -7156,8 +7162,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         return true;
     }
 
-    private bool IsAStoresOwnFile(string path)
-        => (_profileLayouts?.IsOwnFile(path) ?? false) || _globalLayouts.IsOwnFile(path);
+    private Settings.LayoutStore? StoreOwning(string path)
+        => _profileLayouts is { } own && own.IsOwnFile(path) ? own
+         : _globalLayouts.IsOwnFile(path) ? _globalLayouts
+         : null;
 
     /// <summary>Rebuild <see cref="ThemeMenuItems"/> for the Edit → Theme
     /// submenu (#20): re-scan Config/Themes for hand-dropped files and
@@ -7557,7 +7565,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (ResolveLayout(name) is not { } hit) { GameText.AddSystemLine($"[layout] not found: '{name}'"); return; }
         var loaded = hit.Store.Load(name);
         if (loaded is null) { GameText.AddSystemLine($"[layout] could not read '{name}'"); return; }
-        ApplyLayout(loaded);
+        ApplyLayout(loaded, hit.Store);
         GameText.AddSystemLine($"[layout] loaded '{name}'{(hit.Scope == LayoutScope.Global ? " (global)" : "")}");
     }
 
@@ -7594,7 +7602,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         var layout  = CaptureCurrentLayout();
         layout.Name = name.Trim();
         store.Save(layout);
-        RememberLoadedLayout(layout.Name);
+        RememberLoadedLayout(layout.Name, store);
         RefreshSavedLayoutList();
         GameText.AddSystemLine($"[layout] saved '{layout.Name}' ({(ReferenceEquals(store, _profileLayouts) ? "profile" : "global")})");
     }
@@ -7623,6 +7631,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             own.Save(layout);
             profile.DefaultLayoutName = layout.Name;
             SaveProfiles();
+            RememberLoadedLayout(layout.Name, own);
             GameText.AddSystemLine($"[layout] saved '{layout.Name}' as this profile's default.");
         }
         else
@@ -7631,10 +7640,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             _globalLayouts.Save(layout);
             Display.GlobalDefaultLayout = layout.Name;
             Display.Save(_displayPath);
+            RememberLoadedLayout(layout.Name, _globalLayouts);
             GameText.AddSystemLine($"[layout] no profile connected — saved '{layout.Name}' as the global default.");
         }
 
-        RememberLoadedLayout(layout.Name);
         RefreshSavedLayoutList();
     }
 
@@ -7644,18 +7653,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     /// <summary>The layout on screen keeps its name; with none loaded, the
     /// current default is saved over; with neither, a new one is made. A
-    /// shipped layout's name is passed over, so the save never hides a
-    /// built-in behind a different arrangement. The new one is "Default", or
+    /// layout deleted or renamed while it was on screen is not "none loaded":
+    /// what is on screen came from it and not from the current default, so a
+    /// new one is made and the default's file is left alone. A shipped
+    /// layout's name is passed over, so the save never hides a built-in
+    /// behind a different arrangement. The new one is "Default", or
     /// "Default 2" and so on when <paramref name="store"/> already holds a
     /// layout of that name: that one was not asked for and is left alone. The
-    /// same goes for a layout browsed from a file: a stored layout that only
+    /// same goes for a layout that is not <paramref name="store"/>'s own, one
+    /// browsed from a file or loaded from the other store: a layout that only
     /// shares its name is not it, so "Hunting" is saved as "Hunting 2".</summary>
     private string NameForDefaultLayout(string? currentDefault, Settings.LayoutStore store)
     {
         bool Usable(string? name) => !string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name);
 
-        if (LoadedLayoutName() is { } loaded && Usable(loaded))
-            return _loadedLayoutWasStored ? loaded : FreeLayoutName(loaded, store);
+        if (LoadedLayoutLeftItsStore()) return FreeLayoutName(DefaultLayoutSaveName, store);
+        if (_loadedLayoutName is { } loaded && Usable(loaded))
+            return store.Folder == _loadedLayoutFolder ? loaded : FreeLayoutName(loaded, store);
         if (Usable(currentDefault)) return currentDefault!;
         return FreeLayoutName(DefaultLayoutSaveName, store);
     }
@@ -7668,30 +7682,36 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         return free;
     }
 
-    /// <summary>True when a store held the loaded layout at the time it was
-    /// loaded or saved. One browsed from a file is in no store, even when a
-    /// store holds a layout of its name.</summary>
-    private bool _loadedLayoutWasStored;
+    /// <summary>Folder of the store the loaded layout was in when it was loaded
+    /// or saved; null for one that was in none, as a file browsed from elsewhere
+    /// is. The name does not say which: the profile and the shared set can each
+    /// hold a "Hunting".</summary>
+    private string? _loadedLayoutFolder;
 
-    private void RememberLoadedLayout(string? name)
+    private void RememberLoadedLayout(string? name, Settings.LayoutStore? store)
     {
-        _loadedLayoutName      = name;
-        _loadedLayoutWasStored = LoadedLayoutIsInAStore();
+        _loadedLayoutName   = name;
+        _loadedLayoutFolder = store?.Folder;
     }
 
-    /// <summary>The loaded layout's name, unless that layout was in a store and
-    /// no store holds it any more: deleted or renamed here, in Manage Layouts
-    /// or by another window. Then the name is forgotten, so the layout is not
-    /// written back under it.</summary>
-    private string? LoadedLayoutName()
-    {
-        if (_loadedLayoutWasStored && !LoadedLayoutIsInAStore()) _loadedLayoutName = null;
-        return _loadedLayoutName;
-    }
+    /// <summary>True when the store the loaded layout was in no longer holds
+    /// it: deleted or renamed here, in Manage Layouts or by another window, or
+    /// the store was another profile's. A layout of that name in another store
+    /// does not count. Asked at each use and changes nothing: a layout saved
+    /// again under its name is the loaded one again.</summary>
+    private bool LoadedLayoutLeftItsStore()
+        => _loadedLayoutName is { Length: > 0 } name && _loadedLayoutFolder is not null
+           && !(LoadedLayoutStore()?.Exists(name) ?? false);
 
-    private bool LoadedLayoutIsInAStore() =>
-        _loadedLayoutName is { Length: > 0 } name
-        && ((_profileLayouts?.Exists(name) ?? false) || _globalLayouts.Exists(name));
+    /// <summary>The loaded layout's name while its store holds it.</summary>
+    private string? LoadedLayoutName() => LoadedLayoutLeftItsStore() ? null : _loadedLayoutName;
+
+    /// <summary>The store the loaded layout was in, when this window still has it.</summary>
+    private Settings.LayoutStore? LoadedLayoutStore()
+        => _loadedLayoutFolder is null ? null
+         : _profileLayouts is { } own && own.Folder == _loadedLayoutFolder ? own
+         : _globalLayouts.Folder == _loadedLayoutFolder ? _globalLayouts
+         : null;
 
     private void LayoutCmdSetDefault(string name)
     {

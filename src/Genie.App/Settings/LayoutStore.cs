@@ -35,12 +35,14 @@ public sealed class LayoutStore
 
     public LayoutStore(string layoutsDir, string? builtinDir = null)
     {
-        _dir        = layoutsDir;
+        // One spelling for one folder: the main window tells stores apart by it.
+        _dir        = Path.TrimEndingDirectorySeparator(Path.GetFullPath(layoutsDir));
         _builtinDir = builtinDir;
         Directory.CreateDirectory(_dir);
     }
 
-    /// <summary>The folder the user's own saves live in.</summary>
+    /// <summary>The folder the user's own saves live in, as a full path with no
+    /// separator at the end.</summary>
     public string Folder => _dir;
 
     /// <summary>List all saved layouts (file basename without `.json`),

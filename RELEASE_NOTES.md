@@ -23,6 +23,15 @@
   the others until it is closed, and a profile deleted in the older window is written
   back by a newer one, because nothing records that it was deleted
   ([#443](https://github.com/GenieClient/Genie5/issues/443)).
+- **Save Default Layout leaves a layout of the same name in the other set alone** —
+  a profile's own layouts and the shared set can each hold a `Hunting`. With the
+  shared one loaded, **Layout ▸ Save Default Layout** saved over the profile's own and
+  asked nothing. It now knows which set the layout on screen came from: with the
+  shared `Hunting` loaded and a `Hunting` of the profile's own, it saves the layout
+  to the profile under a free name such as `Hunting 2`, and the profile's `Hunting`
+  stays as it was. A layout deleted or renamed while it was on screen is saved as a
+  new layout, `Default` or the next free name, and no longer over the current
+  default ([#527](https://github.com/GenieClient/Genie5/issues/527)).
 - **The first command of a connection no longer has three stray bytes in front** —
   Genie sent a UTF-8 byte order mark (`EF BB BF`) before the first line it wrote after
   the login, which is its own `look`. Through Lich that line reached Lich with the

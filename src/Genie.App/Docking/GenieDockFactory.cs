@@ -1079,21 +1079,62 @@ public class GenieDockFactory : Factory
     /// names one, so a file cannot ask for thousands.</summary>
     internal const int MaxTreeWindows = 200;
 
+    /// <summary>The most entries a tree from a file may hold: groups, splitters
+    /// and windows. <see cref="BuildNode"/> makes an object for each, also for an
+    /// empty group. Four a window is every window alone in its group with a
+    /// split between each two; the largest shipped layout has 47 for 17 windows.</summary>
+    internal const int MaxTreeNodes = 4 * MaxTreeWindows;
+
+    /// <summary>The most document groups a tree from a file may hold. A budget,
+    /// not a bound: one takes several times what a tool group takes to show, and
+    /// the shipped layouts hold two at most. A layout the program saved can hold
+    /// more. Every document group of a loaded layout stays when it is emptied,
+    /// so dragging the game window out of a group it shares, emptying that
+    /// group, saving and loading leaves one more each time.</summary>
+    internal const int MaxTreeDocumentGroups = 32;
+
     /// <summary>Why <see cref="BuildLayout"/> could not build this tree, or null.</summary>
     internal static string? TreeProblem(DockNodeSnapshot root, IReadOnlySet<string> windows)
     {
         if (!IsDockKind(root.Kind)) return "its dock tree does not start with a group of windows";
         if (GroupProblem(root, windows) is { } problem) return problem;
-        return LeafCount(root) > MaxTreeWindows
-            ? $"its dock tree holds more than {MaxTreeWindows} windows"
+        // Ids are matched without case, as the windows are looked up.
+        var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var (nodes, leaves, documents) = Count(root, windows, named);
+        if (leaves > MaxTreeWindows) return $"its dock tree holds more than {MaxTreeWindows} windows";
+        // The program shows a window in one place. Named again, the builder
+        // puts the same window into a second group, and showing it there is slow.
+        if (named.Count < leaves) return "its dock tree names a window more than once";
+        if (documents > MaxTreeDocumentGroups)
+            return $"its dock tree holds more than {MaxTreeDocumentGroups} document groups";
+        return nodes > MaxTreeNodes
+            ? $"its dock tree holds more than {MaxTreeNodes} groups, splitters and windows"
             : null;
     }
 
-    // Called after GroupProblem, so no group's list and no entry is null.
-    private static int LeafCount(DockNodeSnapshot node)
+    // What BuildNode makes: every group and splitter, and the windows it can
+    // show, whose ids go into `named`. A leaf it skips and a kind it does not
+    // know make nothing. Called after GroupProblem, so no group's list and no
+    // entry is null.
+    private static (int Nodes, int Windows, int DocumentGroups) Count(
+        DockNodeSnapshot node, IReadOnlySet<string> windows, HashSet<string> named)
     {
-        if (node.Kind == "leaf") return node.Id is null ? 0 : 1;
-        return IsDockKind(node.Kind) ? node.Children.Sum(LeafCount) : 0;
+        if (node.Kind == "leaf")
+        {
+            if (node.Id is not { } id || !IsWindowId(id, windows)) return (0, 0, 0);
+            named.Add(id);
+            return (1, 1, 0);
+        }
+        if (node.Kind == "splitter") return (1, 0, 0);
+        if (!IsDockKind(node.Kind)) return (0, 0, 0);
+
+        var (nodes, leaves, documents) = (1, 0, node.Kind == "documentdock" ? 1 : 0);
+        foreach (var child in node.Children)
+        {
+            var (n, w, d) = Count(child, windows, named);
+            nodes += n; leaves += w; documents += d;
+        }
+        return (nodes, leaves, documents);
     }
 
     private static string? GroupProblem(DockNodeSnapshot group, IReadOnlySet<string> windows)
@@ -1106,9 +1147,14 @@ public class GenieDockFactory : Factory
         if (!double.IsNaN(group.Proportion) && !(double.IsFinite(group.Proportion) && group.Proportion >= 0))
             return "a group in its dock tree has a share that is not a size";
         if (group.Children is null) return "a group in its dock tree has no list of windows";
+        // The program's tab groups hold windows only. The builder would make a
+        // tab of a group or a splitter put in one, at many times its cost.
+        var tabs = group.Kind is "tooldock" or "documentdock";
         foreach (var child in group.Children)
         {
             if (child is null) return "its dock tree has an empty entry";
+            if (tabs && (IsDockKind(child.Kind) || child.Kind == "splitter"))
+                return "a group of tabs in its dock tree holds a group or a splitter";
             if (IsDockKind(child.Kind) && GroupProblem(child, windows) is { } deeper) return deeper;
         }
         return null;
