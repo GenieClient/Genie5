@@ -21,7 +21,7 @@ recording is the easiest path:
 - [ ] `dotnet build -c Release` succeeds cleanly (warnings OK, errors not)
 - [ ] `dotnet test tests/Genie.Core.Tests -c Release` passes (CI runs this on every PR), plus relevant test-harness modes for the subsystems I touched
 - [ ] **No machine-specific paths** committed (no `C:\Users\…`, no hard-coded home dirs, no local absolute paths — use `AppPaths` / config)
-- [ ] **No AI brand references** in tracked files (the public repo stays vendor-neutral)
+- [ ] **No AI vendor references in shipped code or user-facing text** (UI strings, docs, wiki). Disclosing AI assistance in commit trailers or PR descriptions is fine; the contributor is responsible for the change either way (see CONTRIBUTING.md, *AI-assisted contributions*)
 - [ ] Docs updated if user-visible behaviour changed (README / CONTRIBUTING / `docs/`)
 - [ ] This is a focused PR — one feature or one fix
 
