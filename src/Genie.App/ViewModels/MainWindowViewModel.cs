@@ -1647,9 +1647,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             if (result is null) return;
             // Same teardown as #connect — character change must drop the old
             // session (and Genie-owned Lich) before the new auto-launch.
-            if (IsConnected) await DisconnectAsync();
-            else _manualDisconnect = true;
-            await ConnectAsync(result.Config, result.Profile);
+            await ReplaceSessionAsync(result.Config, result.Profile);
         });
 
         DisplaySettingsCommand = ReactiveCommand.CreateFromTask(async () =>
@@ -4929,10 +4927,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// single per-connect pass and dials. The core, engines, a running <c>.cmd</c>
     /// and all rule/script state survive disconnect→reconnect (issue #88 / #46
     /// Phase 3) — we no longer dispose-and-rebuild the core per connect.</summary>
-    private async Task ConnectAsync(ConnectionConfig cfg, ConnectionProfile? profile, bool isAutoReconnect = false)
+    /// <returns>True once the session is established; false when the connect
+    /// stopped before dialing (it has already said why). A failed dial throws.</returns>
+    private async Task<bool> ConnectAsync(ConnectionConfig cfg, ConnectionProfile? profile, bool isAutoReconnect = false)
     {
         EnsureCoreBuilt(profile);
-        if (_core is null) return;   // ctor failure (already logged) — nothing to connect
+        if (_core is null) return false;   // ctor failure (already logged) — nothing to connect
         _macroSeedPending = false;   // this connect's rule load adds the defaults for its profile
         WarnIfDataRootMismatch(profile);
 
@@ -5022,7 +5022,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                     coreCfg, _core.Config.LichArguments, out var plan, out var planError))
             {
                 GameText.AddSystemLine(planError);
-                return;
+                return false;
             }
             var lichHost = plan.Host;
             var lichPort = plan.Port;
@@ -5064,7 +5064,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                         () => GameText.AddSystemLine(msg)));
                 GameText.AddSystemLine(lich.Message);
                 if (lich.Outcome == Genie.Core.Connection.LichLaunchOutcome.Failed)
-                    return;   // don't attempt a connect we know can't reach Lich
+                    return false;   // don't attempt a connect we know can't reach Lich
 
                 // Only claim ownership on a fresh launch, and never overwrite an
                 // existing owned PID (AlreadyRunning must not become "ours").
@@ -5090,6 +5090,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             GameText.AddSystemLine($"[lich] connecting to the Lich proxy at {coreCfg.LichProxyHost}:{coreCfg.LichProxyPort}.");
 
         await _core.ConnectAsync(coreCfg, reloadRules: reloadRules, clearPerCharacter: charSwitch);
+        return true;
     }
 
     /// <summary>
@@ -5889,6 +5890,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 // Cleared on disconnect/error.
                 if (e.Kind == ConnectionEventKind.Connected)
                 {
+                    _oldLinkClosing = false;   // the old link's close can't still be on its way
                     ReportConnectionTransport(e.Message);
                     OnConnectionEstablished();
                     MaybeShowAnalyticsNotice();
@@ -5917,26 +5919,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 // window, and — unless the user turned it off — pop a modal notice
                 // so leaving the game is unmissable. Suppressed while reconnecting
                 // (a future Connected will resume the session).
-                if (e.Kind == ConnectionEventKind.Disconnected && _reconnectAt is null)
-                {
-                    GameText.AddSystemLine(WindowTimestamp.Prefix() + "disconnected");
-
-                    // Final session end (no auto-reconnect): stop a Genie-started
-                    // Lich. Idempotent with DisconnectAsync's StopOwnedLich. Skipped
-                    // while reconnect is armed so a transient drop can reattach.
-                    StopOwnedLich();
-
-                    if (Display.ShowDisconnectPopup)
-                    {
-                        var body = string.IsNullOrWhiteSpace(_lastDropReason)
-                            ? "You have been disconnected from the game."
-                            : $"You have been disconnected from the game.\n\n{_lastDropReason}";
-                        // Fire-and-forget: a modal notice handled by MainWindow. The
-                        // empty error handler keeps a missing/closing handler (e.g.
-                        // app shutdown) from surfacing as an unobserved exception.
-                        ShowDisconnectNotice.Handle(body).Subscribe(_ => { }, _ => { });
-                    }
-                }
+                // Not when it's the old link closing for a new connect (character
+                // switch, #connect over an open session): Genie 4 showed nothing
+                // then, and the new login is already under way. That one event is
+                // taken here; any later Disconnected is a session ending.
+                if (e.Kind == ConnectionEventKind.Disconnected && !TakeOldLinkClosing()
+                    && _reconnectAt is null)
+                    AnnounceSessionEnded(_lastDropReason);
 
                 // Close any in-flight analyst capture when the session ends, so
                 // its meta sidecar is written rather than left dangling.
@@ -6585,6 +6574,98 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                   FrontEndId      = p.FrontEndId,
               };
 
+    /// <summary>
+    /// Set when a new connect closed a live link (the Connect dialog,
+    /// <c>#connect</c> typed, scripted or from the inbox), until that link's
+    /// Disconnected event arrives. That event is not the session ending: Genie 4
+    /// closed the old socket silently when connecting over it
+    /// (<c>Connection.Connect</c>), so no "disconnected" marker, popup or Lich
+    /// stop for it. It covers that one event and nothing else: the new link
+    /// dropping, or the new connect failing, is still announced. Cleared when the
+    /// new link connects, in case the old link's event never came. UI thread only.
+    /// </summary>
+    private bool _oldLinkClosing;
+
+    /// <summary>True when this Disconnected event is the old link closing for a
+    /// new connect. Takes the flag: the next one is a session ending.</summary>
+    private bool TakeOldLinkClosing()
+    {
+        if (!_oldLinkClosing) return false;
+        _oldLinkClosing = false;
+        return true;
+    }
+
+    /// <summary>True while the old link's Disconnected event is still expected
+    /// after a new connect closed it. For tests.</summary>
+    internal bool IsReplacingSession => _oldLinkClosing;
+
+    /// <summary>
+    /// The session has ended and nothing will resume it: the timestamped
+    /// "disconnected" marker in the Game window (Genie 4 parity, #114), a
+    /// Genie-started Lich stopped, and the popup unless it is turned off.
+    /// </summary>
+    private void AnnounceSessionEnded(string? reason)
+    {
+        GameText.AddSystemLine(WindowTimestamp.Prefix() + "disconnected");
+
+        // Final session end (no auto-reconnect): stop a Genie-started Lich.
+        // Idempotent with DisconnectAsync's StopOwnedLich. Not reached while a
+        // reconnect is armed, so a transient drop can reattach.
+        StopOwnedLich();
+
+        if (!Display.ShowDisconnectPopup) return;
+        var body = string.IsNullOrWhiteSpace(reason)
+            ? "You have been disconnected from the game."
+            : $"You have been disconnected from the game.\n\n{reason}";
+        // Fire-and-forget: a modal notice handled by MainWindow. The empty error
+        // handler keeps a missing/closing handler (e.g. app shutdown) from
+        // surfacing as an unobserved exception.
+        ShowDisconnectNotice.Handle(body).Subscribe(_ => { }, _ => { });
+    }
+
+    /// <summary>
+    /// Close any open session and connect: the Connect dialog and <c>#connect</c>.
+    /// The old link closes without a "disconnected" marker or popup
+    /// (<see cref="_oldLinkClosing"/>). If the new connect then fails, the player
+    /// who was in the game is now out of it, and that is announced here.
+    /// </summary>
+    internal async Task ReplaceSessionAsync(ConnectionConfig cfg, ConnectionProfile? profile)
+    {
+        // An explicit connect supersedes any pending auto-reconnect, which would
+        // otherwise fire during a slow login and tear the new link down.
+        CancelPendingReconnect();
+
+        var closedLiveLink = IsConnected;
+        _oldLinkClosing = closedLiveLink;
+        if (closedLiveLink) await DisconnectAsync();
+        else _manualDisconnect = true;   // ensure an in-flight drop doesn't race an auto-reconnect
+
+        // The session that is starting has not connected yet, so an error from
+        // here on is a failed login, not a lost connection.
+        _wasConnected = false;
+
+        var established = false;
+        string? failure = null;
+        try
+        {
+            established = await ConnectAsync(cfg, profile);
+        }
+        catch (Exception ex)
+        {
+            failure = ex.Message;
+            throw;
+        }
+        finally
+        {
+            // A link that never connected raises no Disconnected of its own.
+            // The old link's, if still on its way, stays covered by the flag.
+            if (closedLiveLink && !established)
+                AnnounceSessionEnded(failure is null
+                    ? "The new connection was not made."
+                    : $"The new connection failed: {failure}");
+        }
+    }
+
     private async Task DisconnectAsync()
     {
         // User-initiated teardown: mark it so the resulting Disconnected event
@@ -6698,7 +6779,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// cref="_reconnectAttempts"/> is the count already made (incremented in
     /// CheckReconnect before each attempt), so the switch picks the delay BEFORE the
     /// next attempt.</summary>
-    private void ScheduleReconnect()
+    internal void ScheduleReconnect()
     {
         if (_reconnectAttempts >= MaxAutoReconnectAttempts)
         {
@@ -6721,6 +6802,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             $"Attempting to reconnect in {delay.TotalSeconds:0} seconds (attempt {_reconnectAttempts + 1}/{MaxAutoReconnectAttempts}).");
         EnsureReconnectTimer();
     }
+
+    /// <summary>Whether an auto-reconnect attempt is scheduled. For tests.</summary>
+    internal bool ReconnectPending => _reconnectAt is not null;
 
     private void CancelPendingReconnect()
     {
@@ -7864,7 +7948,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// a Lich proxy (<see cref="Genie.Core.Commanding.ConnectRequest.ModeForProfile"/>).
     /// The choice is made in <see cref="ResolveConnectRequest"/>.
     /// </summary>
-    private async Task HandleConnectRequest(Genie.Core.Commanding.ConnectRequest req)
+    internal async Task HandleConnectRequest(Genie.Core.Commanding.ConnectRequest req)
     {
         var (cfg, profile, error) = ResolveConnectRequest(req);
         if (cfg is null)
@@ -7881,9 +7965,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         try
         {
-            if (IsConnected) await DisconnectAsync();
-            else _manualDisconnect = true;   // ensure an in-flight drop doesn't race an auto-reconnect
-            await ConnectAsync(cfg, profile);
+            await ReplaceSessionAsync(cfg, profile);
         }
         catch (Exception ex)
         {

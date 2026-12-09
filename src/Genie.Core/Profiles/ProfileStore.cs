@@ -63,6 +63,19 @@ public sealed class ProfileStore
         _baseline.Clear();
         _held.Clear();
         LastLoadError = null;
+        // Another running copy may be in the middle of a save. On Windows the
+        // file cannot be opened while it is swapped in, and for a moment may
+        // not be there at all; read then, it would look unreadable or missing
+        // and this copy would start with no profiles. So wait for the save.
+        // If the lock is still held after the wait, read anyway: starting
+        // matters more, and the read below retries.
+        TryLock(path, out var readLock);
+        try { LoadLocked(path); }
+        finally { Unlock(readLock); }
+    }
+
+    private void LoadLocked(string path)
+    {
         if (!File.Exists(path)) return;
 
         // A file written before the owner-only rule (dev #56) may be group- or
@@ -73,7 +86,7 @@ public sealed class ProfileStore
         try
         {
             var loaded = JsonSerializer.Deserialize<List<ConnectionProfile>>(
-                File.ReadAllText(path), _json) ?? new();
+                ReadText(path), _json) ?? new();
             _profiles.AddRange(loaded);
             RememberBaseline();
         }
@@ -192,8 +205,14 @@ public sealed class ProfileStore
             using (var writer = new StreamWriter(stream))
                 writer.Write(JsonSerializer.Serialize(written, _json));
 
-            if (File.Exists(path)) File.Replace(tmp, path, null);
-            else                   File.Move(tmp, path);
+            // Retried: on Windows the swap fails while anything else has the
+            // file open, such as a virus scanner or an older build reading it.
+            WhenNotInUse(() =>
+            {
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else                   File.Move(tmp, path);
+                return true;
+            });
             // A held profile was not written, so it keeps the entry it had:
             // what the file last held of it.
             var heldEntries = _profiles.Where(p => !written.Contains(p) && _baseline.ContainsKey(p.Id))
@@ -212,14 +231,7 @@ public sealed class ProfileStore
             try { File.Delete(DeletedPath(path) + ".tmp"); } catch { /* best effort */ }
             return false;
         }
-        finally
-        {
-            if (saveLock is not null)
-            {
-                try { saveLock.ReleaseMutex(); } catch { /* best effort */ }
-                saveLock.Dispose();
-            }
-        }
+        finally { Unlock(saveLock); }
     }
 
     /// <summary>Take in what other running copies have written since this store
@@ -229,6 +241,9 @@ public sealed class ProfileStore
     /// <see cref="Save"/>.</summary>
     public void Refresh(string path, Guid? inUse = null)
     {
+        // Not in the middle of another copy's save, as for Load. Without the
+        // lock after the wait, the list stays as it is until the next refresh.
+        if (!TryLock(path, out var readLock)) return;
         try
         {
             if (!File.Exists(path) || ReadEntries(path) is not { } onDisk) return;
@@ -237,6 +252,7 @@ public sealed class ProfileStore
             if (MergeWith(onDisk, ReadDeleted(path), inUse)) RememberBaseline(onDisk);
         }
         catch { /* an old list is better than none */ }
+        finally { Unlock(readLock); }
     }
 
     /// <summary>
@@ -342,7 +358,7 @@ public sealed class ProfileStore
     {
         try
         {
-            if (JsonNode.Parse(File.ReadAllText(path)) is not JsonArray array) return null;
+            if (JsonNode.Parse(ReadText(path)) is not JsonArray array) return null;
             var entries = new List<FileEntry>();
             foreach (var node in array)
             {
@@ -388,7 +404,7 @@ public sealed class ProfileStore
     {
         var file = DeletedPath(path);
         if (!File.Exists(file)) return new();
-        var text = File.ReadAllText(file);
+        var text = ReadText(file);
         try { return JsonSerializer.Deserialize<HashSet<Guid>>(text) ?? new(); }
         catch (JsonException) { return new(); }
     }
@@ -402,11 +418,39 @@ public sealed class ProfileStore
         File.Move(tmp, file, overwrite: true);
     }
 
-    /// <summary>A lock on this file's saves that the other running copies see.
-    /// False when another copy still held it after a second: a save must not
-    /// hang on a lock, and must not write without it either. True with no lock
-    /// when the system cannot make one at all; the save then goes ahead, as it
-    /// did before there was a lock.</summary>
+    /// <summary>The file's text. Tried again for a short while when the file
+    /// is in use: a save in a build without the read lock, or a virus scanner,
+    /// has it for a few milliseconds.</summary>
+    private static string ReadText(string path) => WhenNotInUse(() => File.ReadAllText(path));
+
+    /// <summary>Run a file operation, again after a short wait while it fails
+    /// because the file is in use. About a quarter of a second in all, then
+    /// the failure stands. A missing file or folder is not a file in use.</summary>
+    private static T WhenNotInUse<T>(Func<T> operation)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return operation(); }
+            catch (IOException ex) when (attempt < 6
+                && ex is not FileNotFoundException and not DirectoryNotFoundException)
+            {
+                Thread.Sleep(15 * attempt);
+            }
+        }
+    }
+
+    private static void Unlock(Mutex? held)
+    {
+        if (held is null) return;
+        try { held.ReleaseMutex(); } catch { /* best effort */ }
+        held.Dispose();
+    }
+
+    /// <summary>A lock on this file's saves and reads that the other running
+    /// copies see. False when another copy still held it after a second: a
+    /// save must not hang on a lock, and must not write without it either.
+    /// True with no lock when the system cannot make one at all; the save
+    /// then goes ahead, as it did before there was a lock.</summary>
     private static bool TryLock(string path, out Mutex? taken)
     {
         taken = null;
