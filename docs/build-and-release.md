@@ -134,7 +134,7 @@ Windows releases are EV code-signed (GlobalSign certificate issued to Shadow Rea
 
 ## CI & releases
 
-Four workflows are checked in under [.github/workflows](../.github/workflows):
+Three workflows are checked in under [.github/workflows](../.github/workflows):
 
 - **`build.yml`** — continuous build with an event-tiered OS matrix: PRs build on Linux only; pushes to `main` add Windows; version tags add macOS. A publish-smoke job verifies the self-contained single-file output on pushes.
 - **`release.yml`** — the tag-triggered release pipeline: extracts the tag's section from `RELEASE_NOTES.md` (and **fails if the `# Genie 5 — <tag>` heading is missing**), publishes win-x64, signs `Genie5.exe` via SignPath (maintainer email approval), Velopack-packages all four targets, signs `Setup.exe` (second approval), and attaches the numbered artifacts plus updater feeds to the GitHub Release.
