@@ -23,6 +23,7 @@ namespace Genie.App.HeadlessTests;
 /// App.axaml. It used to hardcode the UI font, size 11 and per-field theme
 /// colours, and only the title took a preset.
 /// </summary>
+[Collection("highlight-statics")]
 public class RoomWindowSettingsHeadlessTests : IDisposable
 {
     private static Genie.App.App? _app;
@@ -127,6 +128,74 @@ public class RoomWindowSettingsHeadlessTests : IDisposable
             // they draw in the window's text colour.
             foreach (var (f, text) in new[] { (fields[2], "Obvious"), (fields[3], "Also here"), (fields[4], "snowdrop") })
                 Assert.Equal(Color.Parse("#123456"), RunColour(f, text));
+        }
+        finally { window.Close(); }
+    }
+
+    /// <summary>A Room window whose size and colour are left to the global
+    /// settings (size 0, colour Default, no background) follows the global game
+    /// font size and colour, and follows them again when they change: the app
+    /// calls NotifyChanged on every window after a global font, colour or theme
+    /// change.</summary>
+    [AvaloniaFact]
+    public void A_room_window_left_to_the_global_settings_follows_them()
+    {
+        EnsureProductionTemplates();
+        DefaultHighlights.PresetEngine = new PresetEngine();
+        var res = Application.Current!.Resources;
+        var keys = new[] { Genie.App.Settings.DisplaySettings.GameFontSizeKey, Genie.App.Settings.DisplaySettings.GameBrushKey };
+        var saved = keys.Select(k => (k, had: res.TryGetValue(k, out var v), v)).ToArray();
+        res[Genie.App.Settings.DisplaySettings.GameFontSizeKey] = 15d;
+        res[Genie.App.Settings.DisplaySettings.GameBrushKey]    = new SolidColorBrush(Color.Parse("#ABCDEF"));
+
+        var settings = new WindowSettings { FontFamily = "", FontSize = 0, Foreground = "Default", Background = "" };
+        var tool = new RoomTool(Room(), settings);
+        var (window, fields, root) = Show(tool);
+        try
+        {
+            foreach (var f in fields)
+            {
+                Assert.Equal(15, f.FontSize);
+                Assert.Equal(Color.Parse("#ABCDEF"), ((ISolidColorBrush)f.Foreground!).Color);
+            }
+            Assert.Null(root.Background);                       // no background of its own: the panel shows through
+
+            res[Genie.App.Settings.DisplaySettings.GameFontSizeKey] = 19d;
+            res[Genie.App.Settings.DisplaySettings.GameBrushKey]    = new SolidColorBrush(Color.Parse("#102030"));
+            settings.NotifyChanged();
+            window.UpdateLayout();
+            foreach (var f in fields)
+            {
+                Assert.Equal(19, f.FontSize);
+                Assert.Equal(Color.Parse("#102030"), ((ISolidColorBrush)f.Foreground!).Color);
+            }
+        }
+        finally
+        {
+            window.Close();
+            foreach (var (k, had, v) in saved)
+                if (had) res[k] = v; else res.Remove(k);
+        }
+    }
+
+    /// <summary>A roomdesc preset set to Default colours nothing, so the
+    /// description is drawn in the window's own text colour.</summary>
+    [AvaloniaFact]
+    public void A_default_roomdesc_preset_leaves_the_window_text_colour()
+    {
+        EnsureProductionTemplates();
+        var presets = new PresetEngine();
+        presets.Apply(new PresetRule { Id = "roomdesc", ForegroundColor = "Default" });
+        DefaultHighlights.PresetEngine = presets;
+
+        var tool = new RoomTool(Room(), new WindowSettings { Foreground = "#123456" });
+        var (window, fields, _) = Show(tool);
+        try
+        {
+            // Foreground is inherited, so a run no layer coloured reads as the
+            // window's text colour. Silver, the stock roomdesc, would show here
+            // if Default were taken for a colour.
+            Assert.Equal(Color.Parse("#123456"), RunColour(fields[1], "Incessant"));
         }
         finally { window.Close(); }
     }
