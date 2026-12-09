@@ -439,6 +439,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <summary>Asked before a layout that exists is written over. Output =
     /// true to replace it.</summary>
     public Interaction<LayoutOverwriteQuestion, bool>     ConfirmLayoutOverwrite   { get; } = new();
+    /// <summary>Asked before the first Lich relay connect to a <c>lichserver</c>
+    /// on another machine. Output = true to connect and remember the host.</summary>
+    public Interaction<LichServerQuestion, bool>          ConfirmRemoteLichServer  { get; } = new();
     public ReactiveCommand<Unit, Unit>                    ToggleStatusBarCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    ToggleIconBarCommand     { get; }
     /// <summary>Layout → Type-Ahead Counter. Shows/hides the pip counter beside the command input.</summary>
@@ -4944,6 +4947,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // waits where the connect will dial (LastConnectionConfig keeps the
         // unfilled config, so a reconnect reads them afresh).
         coreCfg              = _core.WithLichSettings(coreCfg);
+        // A lichserver on another machine gets the login: the player confirms it
+        // the first time, before anything about this connect changes.
+        if (!await ApproveLichServerAsync(coreCfg)) return;
         ConnectedProfile     = profile;   // null if user typed credentials without picking a saved profile
         LastConnectionConfig = cfg;       // original cadence preserved for the Connect dialog + manual reconnects
         CharacterGuild       = "";        // cleared until this session's `info` reveals the guild
@@ -5099,11 +5105,52 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// trigger or settings import, so this line is how the player sees it.
     /// </summary>
     internal static string LichRelayConnectLine(ConnectionConfig cfg) =>
-        Genie.Core.Connection.LichRelay.IsLoopback(cfg.LichRelayHost)
-            ? $"[lich] logging in with Genie, then handing the game to Lich at {cfg.LichRelayHost}:{cfg.ResolvedLichRelayPort}."
+        Genie.Core.Connection.LichRelay.IsLoopback(cfg.ResolvedLichRelayHost)
+            ? $"[lich] logging in with Genie, then handing the game to Lich at {cfg.ResolvedLichRelayHost}:{cfg.ResolvedLichRelayPort}."
             : $"[lich] ⚠ logging in with Genie, then sending the login and the whole session UNENCRYPTED to another machine, " +
-              $"{cfg.LichRelayHost}:{cfg.ResolvedLichRelayPort} (#config lichserver). If you did not set that up, " +
+              $"{cfg.ResolvedLichRelayHost}:{cfg.ResolvedLichRelayPort} (#config lichserver). If you did not set that up, " +
               "disconnect and run #config lichserver 127.0.0.1.";
+
+    /// <summary>
+    /// For a Lich relay connect to a <c>lichserver</c> on another machine: true
+    /// when the player has confirmed that host, now or before. The first time,
+    /// <see cref="ConfirmRemoteLichServer"/> asks, and a Yes is remembered in
+    /// <see cref="Genie.Core.Connection.LichServerApprovals"/>. No, or nobody to
+    /// ask, refuses the connect with a line that says why, so a script that runs
+    /// <c>#lc</c> unattended can't send the login anywhere new. Loopback hosts
+    /// and other modes are always true.
+    /// </summary>
+    internal async Task<bool> ApproveLichServerAsync(ConnectionConfig cfg)
+    {
+        if (cfg.Mode != ConnectionMode.LichRelay || _core is null) return true;
+        var host = cfg.ResolvedLichRelayHost;
+        if (Genie.Core.Connection.LichRelay.IsLoopback(host)) return true;
+
+        var approvals = Genie.Core.Connection.LichServerApprovals.In(_core.Config.ConfigDir);
+        if (approvals.IsApproved(host)) return true;
+
+        bool yes;
+        try
+        {
+            yes = await ConfirmRemoteLichServer.Handle(new LichServerQuestion(host, cfg.ResolvedLichRelayPort));
+        }
+        catch (UnhandledInteractionException<LichServerQuestion, bool>)
+        {
+            yes = false;   // no window to ask in
+        }
+
+        if (!yes)
+        {
+            GameText.AddSystemLine(
+                $"[lich] not connecting: lichserver is another machine ({host}) and sending the login there " +
+                "wasn't confirmed. To play through a Lich on this machine, run #config lichserver 127.0.0.1.");
+            return false;
+        }
+        if (!approvals.Approve(host))
+            GameText.AddSystemLine(
+                $"[lich] couldn't save the approval for {host}; Genie will ask again next time.");
+        return true;
+    }
 
     /// <summary>Stable key for the owned auto-launched Lich (character + proxy port).</summary>
     internal static string OwnedLichLaunchKey(string? characterName, int port) =>
@@ -5314,6 +5361,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // profile-cfg auto-load must not replay on top (it clears each engine,
         // wiping the layered Global rules).
         _core.HostOwnsRuleLoad = true;
+
+        // What the settings load left out of a Genie 4 file, and why.
+        foreach (var notice in _core.Config.LoadNotices)
+            GameText.AddSystemLine(notice);
 
         // A profile Data Directory override repoints Core's whole data root
         // away from the session default the startup [data] line announced —
@@ -6516,10 +6567,18 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // needs a profile with a saved password; host/port are the Lich end.
         if (mode == ConnectionMode.LichRelay)
         {
+            // A --profile that doesn't exist keeps its own message (set above).
+            if (profile is null && !string.IsNullOrWhiteSpace(o.Profile))
+                return (null, null);
             if (!cfg.Mode.LogsInWithSge() || cfg.AccountPassword.Length == 0)
             {
-                ConnectionStatus = "Startup: --mode=relay logs in with Genie, so it needs --profile=NAME " +
-                                   "for a direct profile with a saved password";
+                // Name what was actually asked for: the flag, or a profile
+                // saved as a relay that has no password.
+                ConnectionStatus = o.Mode is null && profile is not null
+                    ? $"Startup: profile '{profile.Name}' logs in with Genie and plays through Lich, " +
+                      "so it needs a saved password"
+                    : "Startup: --mode=relay logs in with Genie, so it needs --profile=NAME " +
+                      "for a direct profile with a saved password";
                 return (null, null);
             }
             return (cfg with

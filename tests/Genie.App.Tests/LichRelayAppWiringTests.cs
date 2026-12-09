@@ -1,9 +1,11 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Threading.Tasks;
 using Genie.App;
 using Genie.App.ViewModels;
 using Genie.Core.Commanding;
@@ -239,10 +241,150 @@ public class LichRelayAppWiringTests : IDisposable
     }
 
     [Fact]
+    public void Startup_relay_profile_without_a_password_names_the_profile()
+    {
+        _vm.Profiles.Add("RelayNoPassword", "eaccess.play.net", 7900, "acct", "", isSimutronics: true,
+                         gameCode: "DR", characterName: "Tester", mode: ConnectionMode.LichRelay);
+
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=RelayNoPassword" }));
+
+        Assert.Null(cfg);
+        Assert.Contains("profile 'RelayNoPassword'", _vm.ConnectionStatus);
+        Assert.Contains("saved password", _vm.ConnectionStatus);
+        Assert.DoesNotContain("--mode=relay", _vm.ConnectionStatus);
+    }
+
+    [Fact]
+    public void Startup_relay_with_an_unknown_profile_says_so()
+    {
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Nobody", "--mode=relay", "--host=127.0.0.1" }));
+
+        Assert.Null(cfg);
+        Assert.Equal("Startup: no profile named 'Nobody'", _vm.ConnectionStatus);
+    }
+
+    [Fact]
+    public void Startup_host_127_0_0_1_wins_over_a_remote_lichserver()
+    {
+        Resolve(isLich: true, "Direct");   // builds the core
+        _vm.Core!.Config.SetSetting("lichserver", "192.0.2.10");
+
+        var (cfg, _) = _vm.ResolveStartupConfig(
+            StartupOptions.Parse(new[] { "--profile=Direct", "--mode=relay", "--host=127.0.0.1" }));
+        var filled = _vm.Core.WithLichSettings(cfg!);
+
+        Assert.Equal("127.0.0.1", filled.ResolvedLichRelayHost);
+
+        // Without --host the setting applies.
+        (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Direct", "--mode=relay" }));
+        Assert.Equal("192.0.2.10", _vm.Core.WithLichSettings(cfg!).ResolvedLichRelayHost);
+    }
+
+    [Fact]
     public void Startup_direct_on_a_relay_profile_logs_in_directly()
     {
         var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Relay", "--mode=direct" }));
         Assert.Equal(ConnectionMode.DirectSGE, cfg!.Mode);
+    }
+
+    // ── A lichserver on another machine ─────────────────────────────────────
+
+    private static ConnectionConfig RelayTo(string host) =>
+        new() { Mode = ConnectionMode.LichRelay, GameCode = "DR", LichRelayHost = host };
+
+    private bool LastLineSays(string text) =>
+        _vm.GameText.Lines.Count > 0 && _vm.GameText.Lines.Last().Text.Contains(text);
+
+    [Fact]
+    public async Task A_relay_to_this_machine_is_never_asked_about()
+    {
+        Resolve(isLich: true, "Direct");
+        var asked = 0;
+        using var _ = _vm.ConfirmRemoteLichServer.RegisterHandler(ctx => { asked++; ctx.SetOutput(false); });
+
+        Assert.True(await _vm.ApproveLichServerAsync(RelayTo("127.0.0.1")));
+        Assert.True(await _vm.ApproveLichServerAsync(RelayTo("localhost")));
+        Assert.True(await _vm.ApproveLichServerAsync(RelayTo("")));
+        Assert.True(await _vm.ApproveLichServerAsync(
+            new ConnectionConfig { Mode = ConnectionMode.LichProxy, LichProxyHost = "192.0.2.10" }));
+        Assert.Equal(0, asked);
+    }
+
+    [Fact]
+    public async Task A_remote_lichserver_nobody_confirms_is_refused()
+    {
+        Resolve(isLich: true, "Direct");
+
+        // No window registered a handler: the unattended case.
+        Assert.False(await _vm.ApproveLichServerAsync(RelayTo("192.0.2.10")));
+        Assert.True(LastLineSays("not connecting: lichserver is another machine (192.0.2.10)"));
+    }
+
+    [Fact]
+    public async Task A_remote_lichserver_the_player_refuses_is_asked_about_again()
+    {
+        Resolve(isLich: true, "Direct");
+        var asked = 0;
+        using var _ = _vm.ConfirmRemoteLichServer.RegisterHandler(ctx => { asked++; ctx.SetOutput(false); });
+
+        Assert.False(await _vm.ApproveLichServerAsync(RelayTo("192.0.2.10")));
+        Assert.False(await _vm.ApproveLichServerAsync(RelayTo("192.0.2.10")));
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public async Task A_remote_lichserver_the_player_confirms_is_remembered()
+    {
+        Resolve(isLich: true, "Direct");
+        LichServerQuestion? question = null;
+        using (_vm.ConfirmRemoteLichServer.RegisterHandler(ctx => { question = ctx.Input; ctx.SetOutput(true); }))
+            Assert.True(await _vm.ApproveLichServerAsync(RelayTo("LichBox.LAN")));
+
+        Assert.Equal("LichBox.LAN", question!.Host);
+        Assert.Equal(11024, question.Port);
+        Assert.Contains("unencrypted", question.Text);
+
+        // Remembered, without a handler, in another case, and on disk.
+        Assert.True(await _vm.ApproveLichServerAsync(RelayTo("lichbox.lan")));
+        Assert.True(File.Exists(Path.Combine(_vm.Core!.Config.ConfigDir, LichServerApprovals.FileName)));
+        // Another host still asks.
+        Assert.False(await _vm.ApproveLichServerAsync(RelayTo("192.0.2.11")));
+    }
+
+    [Fact]
+    public async Task A_connect_to_a_remote_lichserver_stops_before_logging_in_when_nobody_confirms()
+    {
+        var dir = Path.Combine(_dir, "startup");
+        Directory.CreateDirectory(dir);
+        var vm = new MainWindowViewModel(
+            startup: StartupOptions.Parse(new[] { "--profile=Direct", "--mode=relay", "--host=192.0.2.10" }),
+            dataDirectoryOverride: dir);
+        vm.Profiles.Add("Direct", "eaccess.play.net", 7900, "acct", "secret", isSimutronics: true,
+                        gameCode: "DR", characterName: "Tester");
+
+        await vm.RunStartupConnectAsync();
+
+        Assert.Contains(vm.GameText.Lines, l => l.Text.Contains("not connecting: lichserver is another machine (192.0.2.10)"));
+        Assert.Null(vm.ConnectedProfile);   // set only once the connect goes ahead
+        Assert.DoesNotContain(vm.GameText.Lines, l => l.Text.Contains("logging in with Genie"));
+    }
+
+    [Fact]
+    public void A_Genie4_settings_file_with_a_remote_lichserver_says_why_at_startup()
+    {
+        var dir = Path.Combine(_dir, "g4");
+        Directory.CreateDirectory(Path.Combine(dir, "Config"));
+        File.WriteAllLines(Path.Combine(dir, "Config", "settings.cfg"), new[] { "#config {lichserver} {lichbox.lan}" });
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: dir);
+        vm.Profiles.Add("Direct", "eaccess.play.net", 7900, "acct", "secret", isSimutronics: true,
+                        gameCode: "DR", characterName: "Tester");
+
+        var (cfg, _, error) = vm.ResolveConnectRequest(new ConnectRequest(new[] { "Direct" }, IsLich: true));
+
+        Assert.True(cfg is not null, error);
+        Assert.Equal("127.0.0.1", vm.Core!.Config.LichServer);
+        Assert.Contains(vm.GameText.Lines, l => l.Text.Contains("settings.cfg: 'lichserver' is another machine (lichbox.lan)")
+                                              && l.Text.Contains("#config lichserver lichbox.lan"));
     }
 
     // ── The connect line ────────────────────────────────────────────────────

@@ -174,6 +174,15 @@ public class LichServerPortSettingsTests : IDisposable
 
         Assert.True(cfg.Load(file));
         Assert.Equal("127.0.0.1", cfg.LichServer);
+        var notice = Assert.Single(cfg.LoadNotices);
+        Assert.Contains("g4remote.cfg: 'lichserver' is another machine (lichbox.lan)", notice);
+        Assert.Contains("not taken from a Genie 4 settings file", notice);
+        Assert.Contains("'#config lichserver lichbox.lan'", notice);
+
+        // A load with nothing to say clears it.
+        File.WriteAllLines(file, new[] { "#config {lichserver} {localhost}" });
+        Assert.True(cfg.Load(file));
+        Assert.Empty(cfg.LoadNotices);
     }
 
     [Fact]
@@ -187,6 +196,7 @@ public class LichServerPortSettingsTests : IDisposable
         var again = NewConfig(dir);
         Assert.True(again.Load());
         Assert.Equal("lichbox.lan", again.LichServer);
+        Assert.Empty(again.LoadNotices);
     }
 
     [Fact]
@@ -214,6 +224,11 @@ public class LichServerPortSettingsTests : IDisposable
 
         core.Config.SetSetting("lichserver", "10.0.0.5");
         Assert.Equal("10.0.0.5", core.WithLichSettings(relay).LichRelayHost);
+
+        // A host chosen for this connect wins over the setting, 127.0.0.1 too
+        // (--mode=relay --host=127.0.0.1).
+        Assert.Equal("127.0.0.1", core.WithLichSettings(relay with { LichRelayHost = "127.0.0.1" }).ResolvedLichRelayHost);
+        Assert.Equal("10.0.0.9", core.WithLichSettings(relay with { LichRelayHost = "10.0.0.9" }).ResolvedLichRelayHost);
 
         // The Lich proxy keeps its own endpoint.
         Assert.Same(proxy, core.WithLichSettings(proxy));

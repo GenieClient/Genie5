@@ -401,7 +401,7 @@ public sealed class GameConnection : IAsyncDisposable
         // listening, so check it is there before logging in: a key spent on a
         // port nobody listens on is a wasted login, and the reconnect loop would
         // spend one per attempt.
-        var relayHost = _cfg.LichRelayHost;
+        var relayHost = _cfg.ResolvedLichRelayHost;
         var relayPort = _cfg.ResolvedLichRelayPort;
         if (throughLich)
         {

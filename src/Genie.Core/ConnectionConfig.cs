@@ -116,13 +116,21 @@ public sealed record ConnectionConfig
     // ── Lich relay (Genie 4's lichserver / lichport) ────────────────────────
     /// <summary>
     /// <see cref="ConnectionMode.LichRelay"/> only: where Lich listens for the
-    /// game key. Genie 4's <c>lichserver</c>; filled from <c>#config lichserver</c>
-    /// by <see cref="GenieCore.WithLichSettings"/>.
+    /// game key. Empty (the default) means not chosen for this connect, and
+    /// <see cref="GenieCore.WithLichSettings"/> fills it from Genie 4's
+    /// <c>#config lichserver</c>. Any other value, <c>127.0.0.1</c> included,
+    /// was chosen (for example by <c>--host</c>) and is kept.
     /// </summary>
-    public string LichRelayHost  { get; init; } = DefaultLichRelayHost;
+    public string LichRelayHost  { get; init; } = string.Empty;
 
-    /// <summary>The <see cref="LichRelayHost"/> default: Lich binds 127.0.0.1.</summary>
+    /// <summary>The <c>lichserver</c> default: Lich binds 127.0.0.1.</summary>
     public const string DefaultLichRelayHost = "127.0.0.1";
+
+    /// <summary>The host a <see cref="ConnectionMode.LichRelay"/> connect dials:
+    /// <see cref="LichRelayHost"/>, or <see cref="DefaultLichRelayHost"/> when it
+    /// is empty.</summary>
+    public string ResolvedLichRelayHost =>
+        string.IsNullOrWhiteSpace(LichRelayHost) ? DefaultLichRelayHost : LichRelayHost.Trim();
 
     /// <summary>
     /// <see cref="ConnectionMode.LichRelay"/> only: the port Lich listens on.

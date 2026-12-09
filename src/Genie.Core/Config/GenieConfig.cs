@@ -1033,9 +1033,26 @@ public sealed class GenieConfig
         && !string.IsNullOrWhiteSpace(value)
         && !Connection.LichRelay.IsLoopback(value.Trim().Trim('"', '\'').Trim());
 
+    /// <summary>Why a <see cref="IsRemoteLichServer"/> value was not taken over,
+    /// and the line that sets it by hand. Shared by the Genie 4 importer and
+    /// <see cref="Load"/>, so both say the same thing.</summary>
+    internal static string RemoteLichServerNotTaken(string value, string notTaken)
+    {
+        var host = value.Trim().Trim('"', '\'').Trim();
+        return $"'lichserver' is another machine ({host}). Genie sends the login to it unencrypted, " +
+               $"so it is {notTaken}; if Lich runs there, set it with '#config lichserver {host}'";
+    }
+
+    private readonly List<string> _loadNotices = new();
+
+    /// <summary>Lines the last <see cref="Load"/> has for the player: a value
+    /// from a Genie 4 file it did not take, and why. The host prints them.</summary>
+    public IReadOnlyList<string> LoadNotices => _loadNotices;
+
     public bool Load(string fileName = "settings.cfg")
     {
         var path = Path.IsPathRooted(fileName) ? fileName : Path.Combine(ConfigDir, fileName);
+        _loadNotices.Clear();
         if (!File.Exists(path)) return false;
         var rows = File.ReadLines(path)
             .Select(ArgumentParser.ParseArgs)
@@ -1056,8 +1073,15 @@ public sealed class GenieConfig
             // was chosen. Genie 5 knows each instance's port, so a file not written
             // by Genie 5 keeps the per-instance default (0) for that value.
             if (!savedSince401 && IsGenie4DefaultLichPort(parts[1], parts[2])) continue;
-            // Nor does it take a lichserver on another machine from such a file.
-            if (!savedSince401 && IsRemoteLichServer(parts[1], parts[2])) continue;
+            // Nor does it take a lichserver on another machine from such a file,
+            // and it says so: the next save writes the default, and someone who
+            // really ran Lich there needs to know why it stopped working.
+            if (!savedSince401 && IsRemoteLichServer(parts[1], parts[2]))
+            {
+                _loadNotices.Add($"[lich] {Path.GetFileName(path)}: " +
+                                 RemoteLichServerNotTaken(parts[2], "not taken from a Genie 4 settings file"));
+                continue;
+            }
             // Keys owned by another file (update-feeds.json) are never
             // restored from here either — a hand-added line would otherwise
             // overwrite the Updates dialog's choice on every launch.

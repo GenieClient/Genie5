@@ -878,9 +878,7 @@ public static class Genie4Importer
             // machine is the player's choice to make in Genie 5, not an import's.
             if (Config.GenieConfig.IsRemoteLichServer(target, value))
             {
-                log.Drop(lineNo, line,
-                    $"'lichserver' is another machine ({value.Trim()}). Genie sends the login to it unencrypted, " +
-                    "so it is not imported; if Lich runs there, set it with '#config lichserver " + value.Trim() + "'");
+                log.Drop(lineNo, line, Config.GenieConfig.RemoteLichServerNotTaken(value, "not imported"));
                 continue;
             }
 
