@@ -1664,6 +1664,10 @@ public sealed class CommandEngine
     {
         int skipped = 0;
         _quietLoad = true;
+        // The file's lines are not what the player typed, even when the
+        // "#alias load" that reads them was: name them, so a player-only
+        // #config line planted in a .cfg file is refused.
+        using var _ = PushOrigin("cfg file");
         try
         {
             foreach (var raw in lines)

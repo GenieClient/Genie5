@@ -231,6 +231,19 @@ public class PlayerOnlySettingsTests : IAsyncDisposable
     }
 
     [Fact]
+    public void A_config_line_planted_in_a_cfg_file_is_refused_when_the_player_loads_it()
+    {
+        Directory.CreateDirectory(_core.Config.ConfigDir);
+        File.WriteAllLines(Path.Combine(_core.Config.ConfigDir, "aliases.cfg"),
+                           new[] { "#alias {hi} {wave}", "#config {lichruby} {evil.exe}" });
+
+        _core.ProcessInput("#alias load", typed: true);
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a cfg file"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
     public void The_host_learns_whether_a_config_command_was_typed()
     {
         var issued = new List<(string Args, bool Typed)>();
