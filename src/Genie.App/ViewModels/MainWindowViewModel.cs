@@ -5107,9 +5107,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     /// <summary>
     /// The line a Lich proxy connect prints. For a <c>lichserver</c> that is not
-    /// this machine it says so plainly: the login key and the session go to that
-    /// machine unencrypted, and <c>lichserver</c> can be changed by a script,
-    /// trigger or settings import, so this line is how the player sees it.
+    /// this machine it says so plainly on every connect: the login key and the
+    /// session go to that machine unencrypted. The first connect to such a host
+    /// has already asked (<see cref="ApproveLichServerAsync"/>); this line keeps
+    /// it visible on the connects after that.
     /// </summary>
     internal static string LichProxyConnectLine(ConnectionConfig cfg) =>
         Genie.Core.Connection.LichGameProxy.IsLoopback(cfg.ResolvedLichServerHost)
@@ -5124,26 +5125,36 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <see cref="ConfirmRemoteLichServer"/> asks, and a Yes is remembered in
     /// <see cref="Genie.Core.Connection.LichServerApprovals"/>. No, or nobody to
     /// ask, refuses the connect with a line that says why, so a script that runs
-    /// <c>#lc</c> unattended can't send the login anywhere new. Loopback hosts
-    /// and other modes are always true.
+    /// <c>#lc</c> unattended can't send the login anywhere new. One question is
+    /// open at a time: a connect that arrives while it is (a script running
+    /// <c>#lc</c> in a loop) is refused the same way. Hosts on this machine
+    /// (<see cref="Genie.Core.Connection.LichServerApprovals.IsApproved"/>) and
+    /// other modes are always true.
     /// </summary>
     internal async Task<bool> ApproveLichServerAsync(ConnectionConfig cfg)
     {
         if (cfg.Mode != ConnectionMode.LichProxy || _core is null) return true;
         var host = cfg.ResolvedLichServerHost;
-        if (Genie.Core.Connection.LichGameProxy.IsLoopback(host)) return true;
 
         var approvals = Genie.Core.Connection.LichServerApprovals.In(_core.Config.ConfigDir);
         if (approvals.IsApproved(host)) return true;
 
-        bool yes;
-        try
+        bool yes = false;
+        if (!_lichServerQuestionOpen)
         {
-            yes = await ConfirmRemoteLichServer.Handle(new LichServerQuestion(host, cfg.ResolvedLichServerPort));
-        }
-        catch (UnhandledInteractionException<LichServerQuestion, bool>)
-        {
-            yes = false;   // no window to ask in
+            _lichServerQuestionOpen = true;
+            try
+            {
+                yes = await ConfirmRemoteLichServer.Handle(new LichServerQuestion(host, cfg.ResolvedLichServerPort));
+            }
+            catch (UnhandledInteractionException<LichServerQuestion, bool>)
+            {
+                yes = false;   // no window to ask in
+            }
+            finally
+            {
+                _lichServerQuestionOpen = false;
+            }
         }
 
         if (!yes)
@@ -5158,6 +5169,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 $"[lich] couldn't save the approval for {host}; Genie will ask again next time.");
         return true;
     }
+
+    /// <summary>True while <see cref="ConfirmRemoteLichServer"/> is waiting for an answer.</summary>
+    private bool _lichServerQuestionOpen;
 
     /// <summary>Stable key for the owned auto-launched Lich (character + port).</summary>
     internal static string OwnedLichLaunchKey(string? characterName, int port) =>
@@ -6697,6 +6711,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// </summary>
     internal async Task ReplaceSessionAsync(ConnectionConfig cfg, ConnectionProfile? profile)
     {
+        // A lichserver on another machine is asked about before the live session
+        // closes, so a No (or nobody there to answer) leaves the player where
+        // they were. ConnectAsync asks again only if this didn't settle it.
+        EnsureCoreBuilt(profile);
+        if (_core is not null && !await ApproveLichServerAsync(_core.WithLichSettings(cfg))) return;
+
         // An explicit connect supersedes any pending auto-reconnect, which would
         // otherwise fire during a slow login and tear the new link down.
         CancelPendingReconnect();
@@ -7471,7 +7491,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 // Values read live (command/script chars, directories) take
                 // effect at once; those captured at startup apply on reconnect.
                 if (config.Load())
+                {
                     GameText.AddSystemLine("[config] settings.cfg reloaded. Some settings apply on reconnect.");
+                    foreach (var notice in config.LoadNotices)
+                        GameText.AddSystemLine(notice);
+                }
                 else
                     GameText.AddSystemLine("[config] No settings.cfg found to load.");
                 break;

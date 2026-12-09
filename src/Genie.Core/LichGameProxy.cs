@@ -370,15 +370,26 @@ public static class LichHostsFile
 /// in the Lich proxy mode. A Lich proxy connect to such a host sends the game key
 /// and the whole session there unencrypted, and <c>#config lichserver</c> can be
 /// changed by a script, a trigger or an import. So the first connect to each
-/// host waits for the player to confirm it, and the answer is kept here, one
-/// host per line, in a file of its own: no <c>#config</c> key reads or writes
-/// it, so only the player's confirmation adds a host. This machine's addresses
-/// never need one.
+/// host waits for the player to confirm it, and a Yes is kept here.
+/// <para>
+/// Each line is one host, sealed with the same AES-GCM key as saved passwords
+/// (<see cref="Profiles.ProfileCrypto"/>). A line that doesn't open as a sealed
+/// approval counts for nothing, so text appended to the file by a command a
+/// script can run (<c>#log &gt;file</c>) approves no host: only the player's
+/// confirmation, through <see cref="Approve"/>, adds one. Approval is per host
+/// name, not per address or port.
+/// </para>
+/// This machine's addresses never need one, judged on the host as it will be
+/// dialled; an empty host is never approved.
 /// </summary>
 public sealed class LichServerApprovals
 {
     /// <summary>The file name, in the Config folder.</summary>
     public const string FileName = "lichserver-approved.txt";
+
+    /// <summary>Sealed into every line, so a sealed value meant for something
+    /// else (a saved password) doesn't count as an approval.</summary>
+    private const string Purpose = "lichserver-approved|";
 
     private readonly string _path;
 
@@ -387,27 +398,29 @@ public sealed class LichServerApprovals
     /// <summary>The approvals file in <paramref name="configDir"/>.</summary>
     public static LichServerApprovals In(string configDir) => new(Path.Combine(configDir, FileName));
 
-    /// <summary>True for a loopback host, or one the player has confirmed.</summary>
+    /// <summary>True for this machine, or a host the player has confirmed.</summary>
     public bool IsApproved(string host)
     {
+        if (LichGameProxy.IsLoopback(host)) return true;
         var key = Key(host);
-        if (key.Length == 0 || LichGameProxy.IsLoopback(key)) return true;
-        return Read().Contains(key);
+        return key.Length > 0 && Read().Contains(key);
     }
 
     /// <summary>Remembers <paramref name="host"/>. False when the file can't be
-    /// written; the connect the player confirmed still goes ahead, and the next
-    /// one asks again.</summary>
+    /// written, or for an empty host; the connect the player confirmed still
+    /// goes ahead, and the next one asks again.</summary>
     public bool Approve(string host)
     {
+        if (LichGameProxy.IsLoopback(host)) return true;
         var key = Key(host);
-        if (key.Length == 0 || LichGameProxy.IsLoopback(key)) return true;
+        if (key.Length == 0) return false;
         var hosts = Read();
         if (!hosts.Add(key)) return true;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllLines(_path, hosts.OrderBy(h => h, StringComparer.Ordinal));
+            File.WriteAllLines(_path, hosts.OrderBy(h => h, StringComparer.Ordinal)
+                                           .Select(h => Profiles.ProfileCrypto.Encrypt(Purpose + h)));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -416,18 +429,25 @@ public sealed class LichServerApprovals
         }
     }
 
+    /// <summary>The hosts of the lines that open as sealed approvals.</summary>
     private HashSet<string> Read()
     {
+        var hosts = new HashSet<string>(StringComparer.Ordinal);
         try
         {
-            return File.Exists(_path)
-                ? File.ReadLines(_path).Select(Key).Where(k => k.Length > 0).ToHashSet(StringComparer.Ordinal)
-                : new HashSet<string>(StringComparer.Ordinal);
+            if (!File.Exists(_path)) return hosts;
+            foreach (var line in File.ReadLines(_path))
+            {
+                var plain = Profiles.ProfileCrypto.Decrypt(line.Trim());
+                if (!plain.StartsWith(Purpose, StringComparison.Ordinal)) continue;
+                var key = Key(plain[Purpose.Length..]);
+                if (key.Length > 0) hosts.Add(key);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new HashSet<string>(StringComparer.Ordinal);
         }
+        return hosts;
     }
 
     private static string Key(string host) => host.Trim().TrimEnd('.').ToLowerInvariant();

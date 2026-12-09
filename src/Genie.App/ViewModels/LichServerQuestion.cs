@@ -12,6 +12,6 @@ public sealed record LichServerQuestion(string Host, int Port)
     public string Text =>
         $"Genie is about to log in and hand the game to Lich at {Host}:{Port}.\n\n" +
         "That is another machine. Your login key and the whole session go to it unencrypted.\n\n" +
-        "Connect only if you run Lich there yourself. Genie will remember your answer for " +
+        "Connect only if you run Lich there yourself. Genie will remember a Yes for " +
         $"{Host}. If you didn't set this up, choose No and run #config lichserver 127.0.0.1.";
 }

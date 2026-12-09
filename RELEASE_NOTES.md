@@ -66,6 +66,14 @@ Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for
   Lich uses the word. A shortcut that attached to a headless Lich with `--mode=proxy`
   now stops with a message saying to use `--mode=headless` (or `detachable`, or the
   older `lich`). `--mode=genie4` and the older `relay` still mean the Lich proxy.
+- **A Lich on another machine is confirmed before Genie sends it your login** — with
+  `#config lichserver` set to another machine, the first Lich proxy connect to it asks,
+  since the login and the session go there unencrypted. No is the default. A Yes is
+  remembered for that machine's name; a No, or nobody there to answer (a script running
+  `#lc`), doesn't connect, and an open session stays open. Also: `--host=127.0.0.1` on
+  the command line now wins over `#config lichserver`; a Genie 4 `settings.cfg` says why
+  it skipped a remote `lichserver`; and the endpoint is read once per connect
+  ([#539](https://github.com/GenieClient/Genie5/issues/539)).
 
 - **Direct login through Lich, as Genie 4's `#lc` did** — Genie could only attach
   to a Lich that had logged in on its own, which needs a login saved in Lich; most
