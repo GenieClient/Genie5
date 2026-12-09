@@ -123,6 +123,15 @@ Note: anything that constrains how a player runs the client (e.g. the optional a
 
 PRs that touch parser / scripting / mapper subsystems may want a smoke-test against one or more real recordings; the test harness REPLAY mode is the easiest path.
 
+## AI-assisted contributions
+
+Using AI tools to write code, tests or docs is fine. Genie 5 is built partly that way.
+
+- **You're responsible for the change.** Whatever wrote it, you should understand it, have run its tests, and be able to answer review on it. "The assistant did that" isn't an answer to a review comment.
+- **Disclosure is welcome, and never asked to be removed.** A `Co-Authored-By` trailer in a commit message, or a note in the PR description, is fine. When a maintainer squashes or rewrites a commit message, they keep the existing `Co-Authored-By` trailers.
+- **Keep assistant files out of the tree.** Per-developer assistant instructions and scratch state stay untracked; `.gitignore` already excludes the common ones.
+- **Keep vendor names out of what ships and what users read**: code, comments, UI strings, docs and the wiki stay vendor-neutral. The exception is where the code really uses a vendor, such as a package reference or an API it calls.
+
 ## Issue templates
 
 - **Bug report** — please include the OS, .NET version, what you did, what you expected, what actually happened, and (if relevant) a session XML snippet captured via **File → Record Session**.
