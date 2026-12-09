@@ -9,7 +9,7 @@ line and can be read (`#config {key}`) or set (`#config {key} {value}`) at
 runtime. Grouping below matches the `#config list` categories. Boolean keys
 accept `on` / `true` / `1` for true; anything else is false.
 
-**Typed only (🔒).** The keys marked 🔒 below start a program, decide whether
+**Typed only.** These keys start a program, decide whether
 Genie starts it or where your login goes, or choose which plugin code and
 settings Genie loads: `lichruby` (and its alias `rubypath`), `lichpath`,
 `lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir`
@@ -36,13 +36,13 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `lichautolaunch` 🔒 | `False` | Opt-in: a `#lc` / `#lconnect` / `#lichconnect` connect launches Lich itself if nothing is listening on the proxy port yet. |
-| `lichruby` 🔒 | *(empty)* | Path to the Ruby executable used to run Lich; empty = rely on `ruby` on PATH. |
-| `lichpath` 🔒 | *(empty)* | Path to the Lich script to launch (e.g. `lich.rbw`); required for auto-launch. |
-| `lichargs` 🔒 | *(empty)* | Extra arguments passed to Lich; supports `{character}` and `{port}` placeholders. |
+| `lichautolaunch` | `False` | Opt-in: a `#lc` / `#lconnect` / `#lichconnect` connect launches Lich itself if nothing is listening on the proxy port yet. |
+| `lichruby` | *(empty)* | Path to the Ruby executable used to run Lich; empty = rely on `ruby` on PATH. |
+| `lichpath` | *(empty)* | Path to the Lich script to launch (e.g. `lich.rbw`); required for auto-launch. |
+| `lichargs` | *(empty)* | Extra arguments passed to Lich; supports `{character}` and `{port}` placeholders. |
 | `lichstartpause` | `8` | Max seconds to wait for the Lich proxy port to open after launching (clamped 1–120; returns early once the port is up). |
-| `lichserver` 🔒 | `127.0.0.1` | Genie 4's `lichserver`: where a Lich started the Genie 4 way (`--genie`, no `--login`) waits for the game key, for **Direct login through Lich** and `#lc`. `localhost` works. Not the Lich proxy endpoint (that is the profile's host and port). Another machine works (start Lich there with `--bind-address`); every connect then warns that the login goes to it unencrypted, and a Genie 4 import does not carry such a host. `#config lichserver ""` resets it. |
-| `lichport` 🔒 | `0` | Genie 4's `lichport`, for the same mode. `0` is the instance's game port, where Lich listens: 11024 Prime, 11124 Platinum, 11324 The Fallen, 11624 Test. A Genie 4 `lichport 11024` (its default, written for everyone) is read as `0`. |
+| `lichserver` | `127.0.0.1` | Genie 4's `lichserver`: where a Lich started the Genie 4 way (`--genie`, no `--login`) waits for the game key, for **Direct login through Lich** and `#lc`. `localhost` works. Not the Lich proxy endpoint (that is the profile's host and port). Another machine works (start Lich there with `--bind-address`); every connect then warns that the login goes to it unencrypted, and a Genie 4 import does not carry such a host. `#config lichserver ""` resets it. |
+| `lichport` | `0` | Genie 4's `lichport`, for the same mode. `0` is the instance's game port, where Lich listens: 11024 Prime, 11124 Platinum, 11324 The Fallen, 11624 Test. A Genie 4 `lichport 11024` (its default, written for everyone) is read as `0`. |
 | `lichdebug` | `False` | Mirror an owned (auto-launched) Lich session's `temp/debug-*.log` lines into the game window with a `[lich-debug]` prefix. |
 
 ## Window / Input
@@ -108,7 +108,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 | `abortdupescript` | `True` | Starting a script aborts an already-running copy of the same script. |
 | `ignorescriptwarnings` | `False` | Suppress non-fatal script-engine warnings (hard errors are always shown). |
 | `scriptextension` | `cmd` | Default file extension for scripts. |
-| `editor` 🔒 | `notepad.exe` | External editor used to open scripts/logs. |
+| `editor` | `notepad.exe` | External editor used to open scripts/logs. |
 | `externaleditor` | `False` | Open scripts (`#edit`, Script Manager Edit, Script Bar ✏) in the external editor (Editor Path → `editor` → OS default) instead of the built-in script editor. |
 | `scriptdebugwindow` | *(empty)* | Named window for script `[dbg:N]` trace lines instead of the Game window (created on first use, like `#echo >name`). `none` / `main` clears it. |
 | `gamethread` | `True` | Run the game pipeline (parser, scripts, triggers, plugins) on a dedicated background thread so a busy script can never freeze the app. Takes effect at the next launch. `off` restores the previous single-threaded behavior — an escape hatch if anything misbehaves. |
@@ -184,8 +184,8 @@ across all profiles).
 | `sounddir` | `Sounds` | Sound files folder. |
 | `artdir` | `Art` | Local cache dir for DR room/scene art. |
 | `mapdir` | `Maps` | Map data folder (shared across profiles). |
-| `plugindir` 🔒 | `Plugins` | Plugin DLLs folder (shared across profiles). |
-| `configdir` 🔒 | `Config` | Config folder (settings.cfg + shared `.cfg` files). |
+| `plugindir` | `Plugins` | Plugin DLLs folder (shared across profiles). |
+| `configdir` | `Config` | Config folder (settings.cfg + shared `.cfg` files). |
 | `logdir` | `Logs` | Session log folder. |
 
 ## Other
