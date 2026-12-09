@@ -17,9 +17,12 @@ updates:
       default-days: 7
     commit-message:
       prefix: ci
+    # Minor and patch bumps land in one PR; a new major arrives on its own,
+    # since no PR check runs release.yml (try it on a v0.0.x test tag).
     groups:
       github-actions:
         patterns: ["*"]
+        update-types: [minor, patch]
 
   # No Directory.Packages.props: each project carries its own versions.
   - package-ecosystem: nuget
@@ -39,7 +42,7 @@ updates:
     # a major update arrives on its own.
     groups:
       avalonia:
-        patterns: ["Avalonia*", "Dock.*"]
+        patterns: ["Avalonia*"]
         update-types: [minor, patch]
       reactiveui:
         patterns: ["ReactiveUI*"]
@@ -53,6 +56,21 @@ updates:
     # Velopack must match the vpk tool release.yml installs
     # (dotnet tool install -g vpk --version X). Dependabot can't edit those
     # lines, so build.yml fails a Velopack bump until they match.
+    ignore:
+      # Held on purpose (see the comments in Genie.App.csproj). Dock 11.3.12.x
+      # still builds but fails 5 headless tests (#331 column refill, float
+      # title-bar flyout).
+      - dependency-name: "Dock.*"
+      # Must match the System.Globalization.AppLocalIcu value beside it in
+      # Genie.App.csproj: the runtime loads libicu*.so.<that value>. Only the
+      # linux-x64 publish uses it, and no PR job publishes linux-x64.
+      - dependency-name: "Microsoft.ICU.ICU4C.Runtime.linux-x64"
+      # Avalonia 12 / AvaloniaEdit 12 and ReactiveUI 22+ are a coordinated
+      # manual upgrade, not one PR per package.
+      - dependency-name: "Avalonia*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "ReactiveUI*"
+        update-types: ["version-update:semver-major"]
 
   # global.json. Stays on .NET 10; a new major is a deliberate upgrade.
   - package-ecosystem: dotnet-sdk
