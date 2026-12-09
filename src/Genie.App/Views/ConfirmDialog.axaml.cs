@@ -50,6 +50,14 @@ public partial class ConfirmDialog : Window
         CancelButton.IsVisible  = true;
     }
 
+    /// <summary>Make No the default button (Enter), for a question where an
+    /// accidental Yes would be hard to take back.</summary>
+    public bool NoIsDefault
+    {
+        get => NoButton.IsDefault;
+        set { NoButton.IsDefault = value; YesButton.IsDefault = !value; }
+    }
+
     private void OnYesClick   (object? sender, RoutedEventArgs e) => Close(true);
     private void OnNoClick    (object? sender, RoutedEventArgs e) => Close(false);
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(null);

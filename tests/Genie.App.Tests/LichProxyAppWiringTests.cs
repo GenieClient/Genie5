@@ -311,9 +311,102 @@ public class LichProxyAppWiringTests : IDisposable
         Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("127.0.0.1")));
         Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("localhost")));
         Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("")));
-        Assert.True(await _vm.ApproveLichServerAsync(
-            new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "192.0.2.10" }));
+        // Another mode with a remote lichserver too, so only the mode check passes it.
+        Assert.True(await _vm.ApproveLichServerAsync(new ConnectionConfig
+            { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "192.0.2.10", LichServerHost = "192.0.2.10" }));
+        Assert.True(await _vm.ApproveLichServerAsync(new ConnectionConfig
+            { Mode = ConnectionMode.DirectSGE, LichServerHost = "192.0.2.10" }));
         Assert.Equal(0, asked);
+    }
+
+    [Fact]
+    public async Task Only_one_question_is_open_at_a_time()
+    {
+        Resolve(isLich: true, "Direct");
+        var answer = new TaskCompletionSource<bool>();
+        var asked = 0;
+        using var _ = _vm.ConfirmRemoteLichServer.RegisterHandler(async ctx => { asked++; ctx.SetOutput(await answer.Task); });
+
+        var first = _vm.ApproveLichServerAsync(ProxyTo("192.0.2.10"));
+        // A second connect while the first question is open (#lc in a loop) is refused, not asked.
+        var second = _vm.ApproveLichServerAsync(ProxyTo("192.0.2.11"));
+        Assert.Same(second, await Task.WhenAny(second, Task.Delay(5000)));   // answered at once, not queued
+        Assert.False(await second);
+        Assert.True(LastLineSays("not connecting: lichserver is another machine (192.0.2.11)"));
+        Assert.Equal(1, asked);
+
+        answer.SetResult(true);
+        Assert.True(await first);
+        // Closed again, so the next connect asks.
+        var next = new TaskCompletionSource<bool>(); next.SetResult(false);
+        answer = next;
+        Assert.False(await _vm.ApproveLichServerAsync(ProxyTo("192.0.2.12")));
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public async Task A_yes_that_cannot_be_saved_says_so_and_still_connects()
+    {
+        Resolve(isLich: true, "Direct");
+        // A folder where the approvals file should be: writing it fails.
+        Directory.CreateDirectory(Path.Combine(_vm.Core!.Config.ConfigDir, LichServerApprovals.FileName));
+        using var _ = _vm.ConfirmRemoteLichServer.RegisterHandler(ctx => ctx.SetOutput(true));
+
+        Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("192.0.2.10")));
+        Assert.True(LastLineSays("couldn't save the approval for 192.0.2.10; Genie will ask again next time."));
+    }
+
+    [Fact]
+    public async Task A_refused_connect_request_is_asked_before_the_session_is_replaced()
+    {
+        Resolve(isLich: true, "Direct");
+        _vm.Core!.Config.SetSetting("lichserver", "192.0.2.10");
+        var manualDisconnect = typeof(MainWindowViewModel).GetField("_manualDisconnect", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        manualDisconnect.SetValue(_vm, false);
+
+        // #lc Direct, nobody to answer: refused before ReplaceSessionAsync touches the session.
+        await _vm.HandleConnectRequest(new ConnectRequest(new[] { "Direct" }, IsLich: true));
+
+        Assert.Contains(_vm.GameText.Lines, l => l.Text.Contains("not connecting: lichserver is another machine (192.0.2.10)"));
+        Assert.False((bool)manualDisconnect.GetValue(_vm)!);   // the replace never started
+        Assert.Null(_vm.ConnectedProfile);
+    }
+
+    [Fact]
+    public async Task A_yes_goes_on_to_connect()
+    {
+        var dir = Path.Combine(_dir, "yes");
+        Directory.CreateDirectory(dir);
+        var vm = new MainWindowViewModel(
+            startup: StartupOptions.Parse(new[] { "--profile=Local", "--mode=proxy", "--host=192.0.2.10" }),
+            dataDirectoryOverride: dir);
+        // SGE on a closed local port, so the login fails at once and nothing leaves the machine.
+        vm.Profiles.Add("Local", "127.0.0.1", FreePort(), "acct", "secret", isSimutronics: true,
+                        gameCode: "DR", characterName: "Tester");
+        using var _ = vm.ConfirmRemoteLichServer.RegisterHandler(ctx => ctx.SetOutput(true));
+
+        var run = vm.RunStartupConnectAsync();
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && !vm.GameText.Lines.Any(l => l.Text.Contains("UNENCRYPTED to another machine")))
+            await Task.Delay(20);
+
+        // Past the question: the connect line for that machine, so the connect went ahead.
+        Assert.Contains(vm.GameText.Lines, l => l.Text.Contains("UNENCRYPTED to another machine, 192.0.2.10:11024"));
+        Assert.DoesNotContain(vm.GameText.Lines, l => l.Text.Contains("not connecting"));
+        Assert.True(LichServerApprovals.In(vm.Core!.Config.ConfigDir).IsApproved("192.0.2.10"));
+    }
+
+    [Fact]
+    public void Config_load_prints_what_it_left_out()
+    {
+        Resolve(isLich: true, "Direct");
+        var cfg = _vm.Core!.Config;
+        File.WriteAllLines(Path.Combine(cfg.ConfigDir, "settings.cfg"), new[] { "#config {lichserver} {lichbox.lan}" });
+
+        typeof(MainWindowViewModel).GetMethod("HandleConfigCommand", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(_vm, new object[] { "load" });
+
+        Assert.Contains(_vm.GameText.Lines, l => l.Text.Contains("settings.cfg: 'lichserver' is another machine (lichbox.lan)"));
     }
 
     [Fact]
