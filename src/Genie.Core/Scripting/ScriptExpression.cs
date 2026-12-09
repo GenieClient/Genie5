@@ -113,6 +113,49 @@ internal sealed class ScriptExpression
         return true;
     }
 
+    /// <summary>
+    /// Genie 4 parity: a hyphen that joins two bare words is part of the text,
+    /// so `(multi-strapped carryall != 0)` compares the item's name. Genie 4's
+    /// tokenizer (Eval.cs Parse) stops reading '-' as the start of a number
+    /// once a word has begun. Read as subtraction, both halves count as 0 and
+    /// the condition goes wrong without a warning.
+    ///
+    /// Only where subtraction could not have meant anything: the word before
+    /// the hyphen is not a word operator, and what follows is a word too, not
+    /// a number or a function call. true/false are words here as well
+    /// ("true-blue dye", "a false-bottomed chest"), except between two of
+    /// them at the start of an operand, where two values are subtracted. So
+    /// `10-3`, `true-1`, `true-false`, `x-len(y)`, `not-1` and `a - b` are
+    /// read as before.
+    /// </summary>
+    private bool HyphenJoinsWords(int at, int wordStart, bool firstWord)
+    {
+        if (_src[at] != '-') return false;
+        var left = _src.AsSpan(wordStart, at - wordStart);
+        if (IsWordOperator(left)) return false;
+
+        int r = at + 1;
+        if (r >= _src.Length || !char.IsLetter(_src[r])) return false;
+        int e = r;
+        while (e < _src.Length &&
+               (char.IsLetterOrDigit(_src[e]) || _src[e] == '_' || _src[e] == '.'))
+            e++;
+        if (firstWord && IsTrueFalse(left) && IsTrueFalse(_src.AsSpan(r, e - r))) return false;
+
+        while (e < _src.Length && char.IsWhiteSpace(_src[e])) e++;
+        return e >= _src.Length || _src[e] != '(';
+    }
+
+    private static bool IsTrueFalse(ReadOnlySpan<char> w)
+        => w.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+           w.Equals("false", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWordOperator(ReadOnlySpan<char> w)
+        => w.Equals("and", StringComparison.OrdinalIgnoreCase) ||
+           w.Equals("or",  StringComparison.OrdinalIgnoreCase) ||
+           w.Equals("not", StringComparison.OrdinalIgnoreCase) ||
+           w.Equals("eq",  StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Match a word-boundary keyword (case-insensitive). Used for
     /// Genie4 logical keywords <c>and</c>, <c>or</c>, <c>not</c> so they
     /// aren't parsed as bare identifiers.</summary>
@@ -405,7 +448,8 @@ internal sealed class ScriptExpression
     {
         int s = _pos;
         while (_pos < _src.Length &&
-               (char.IsLetterOrDigit(_src[_pos]) || _src[_pos] == '_' || _src[_pos] == '.'))
+               (char.IsLetterOrDigit(_src[_pos]) || _src[_pos] == '_' || _src[_pos] == '.' ||
+                HyphenJoinsWords(_pos, s, firstWord: true)))
             _pos++;
         var name = _src[s.._pos];
 
@@ -459,7 +503,7 @@ internal sealed class ScriptExpression
             // "'visions'.") and are not an operator anywhere in the grammar.
             while (_pos < _src.Length &&
                    (char.IsLetterOrDigit(_src[_pos]) || _src[_pos] == '_' ||
-                    _src[_pos] == '.' || _src[_pos] == '\''))
+                    _src[_pos] == '.' || _src[_pos] == '\'' || HyphenJoinsWords(_pos, ws, firstWord: false)))
                 _pos++;
             var word = _src[ws.._pos];
             if (word.Equals("and", StringComparison.OrdinalIgnoreCase) ||
