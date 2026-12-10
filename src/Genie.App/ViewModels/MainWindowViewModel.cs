@@ -7725,14 +7725,63 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         return null;
     }
 
+    /// <summary>Genie 4's layout file extension, which its scripts type:
+    /// <c>#layout load default.layout</c>.</summary>
+    private const string Genie4LayoutExtension = ".layout";
+
+    /// <summary>
+    /// The layout <c>#layout load</c> means by <paramref name="typed"/>, with the
+    /// name it is stored under (public #507). A name is tried as typed first, so
+    /// every name that loaded before still loads the same layout. Then, as a
+    /// Genie 4 script writes it:
+    /// <list type="bullet">
+    /// <item>without a trailing <c>.layout</c>: Genie 4 added the extension to
+    /// a bare name, so its scripts use either form;</item>
+    /// <item><c>default</c> is the default layout: the connected profile's own,
+    /// then the global one the user set;</item>
+    /// <item>as <c>G4 &lt;name&gt;</c>, the name the Genie 4 import gives a
+    /// layout it brings over;</item>
+    /// <item>for <c>default</c>, last, the shipped global default.</item>
+    /// </list>
+    /// Each name is looked up in the profile's layouts first, then the shared.
+    /// </summary>
+    private (Settings.LayoutStore Store, LayoutScope Scope, string Name)? ResolveLayoutForLoad(string typed)
+    {
+        (Settings.LayoutStore, LayoutScope, string)? Find(string? name)
+            => !string.IsNullOrWhiteSpace(name) && ResolveLayout(name) is { } hit
+                ? (hit.Store, hit.Scope, name) : null;
+
+        typed = typed.Trim();
+        if (Find(typed) is { } exact) return exact;
+
+        var bare = typed.EndsWith(Genie4LayoutExtension, StringComparison.OrdinalIgnoreCase)
+            ? typed[..^Genie4LayoutExtension.Length].TrimEnd()
+            : typed;
+        if (bare.Length == 0) return null;
+        if (!ReferenceEquals(bare, typed) && Find(bare) is { } stripped) return stripped;
+
+        var isDefault = string.Equals(bare, "default", StringComparison.OrdinalIgnoreCase);
+        if (isDefault)
+        {
+            if (Find(ConnectedProfile?.DefaultLayoutName) is { } own) return own;
+            if (HasUserGlobalDefaultLayout() && Find(Display.GlobalDefaultLayout) is { } global) return global;
+        }
+
+        // The import names a layout from its file, so ask it with the file name.
+        if (Find(Settings.Genie4LayoutConverter.ImportedName(bare + Genie4LayoutExtension)) is { } imported)
+            return imported;
+
+        return isDefault ? Find(Display.GlobalDefaultLayout) : null;
+    }
+
     private void LayoutCmdLoad(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) { GameText.AddSystemLine("[layout] usage: #layout load <name>"); return; }
-        if (ResolveLayout(name) is not { } hit) { GameText.AddSystemLine($"[layout] not found: '{name}'"); return; }
-        var loaded = hit.Store.Load(name);
-        if (loaded is null) { GameText.AddSystemLine($"[layout] could not read '{name}'"); return; }
+        if (ResolveLayoutForLoad(name) is not { } hit) { GameText.AddSystemLine($"[layout] not found: '{name}'"); return; }
+        var loaded = hit.Store.Load(hit.Name);
+        if (loaded is null) { GameText.AddSystemLine($"[layout] could not read '{hit.Name}'"); return; }
         ApplyLayout(loaded, hit.Store);
-        GameText.AddSystemLine($"[layout] loaded '{name}'{(hit.Scope == LayoutScope.Global ? " (global)" : "")}");
+        GameText.AddSystemLine($"[layout] loaded '{hit.Name}'{(hit.Scope == LayoutScope.Global ? " (global)" : "")}");
     }
 
     private void LayoutCmdSave(string rest)

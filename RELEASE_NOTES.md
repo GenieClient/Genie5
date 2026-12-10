@@ -9,6 +9,14 @@
   nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
 
 ## 🐛 Fixes
+- **`#layout load` takes the names a Genie 4 script uses** —
+  `#layout load default.layout` and `#layout load Hunting.layout` answered
+  `not found`, so a Genie 4 script's layout step did nothing. A name is still
+  tried as typed first. Then a trailing `.layout` is dropped; `default` loads
+  the connected character's default layout, or the global default when it has
+  none; and a layout brought over by the Genie 4 import, which is stored as
+  `G4 <name>`, is found by its Genie 4 name
+  ([#507](https://github.com/GenieClient/Genie5/issues/507)).
 - **Configuration ▸ Layout for another profile changes that profile, not the
   open windows** — with one character connected and another profile picked in
   the Profile box, the Layout tab showed the connected character's window
