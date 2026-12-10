@@ -226,7 +226,7 @@ public class LichServerPortSettingsTests : IDisposable
         Assert.Equal("10.0.0.5", core.WithLichSettings(lichProxy).LichServerHost);
 
         // A host chosen for this connect wins over the setting, 127.0.0.1 too
-        // (--mode=proxy --host=127.0.0.1).
+        // (--mode=genie4 --host=127.0.0.1).
         Assert.Equal("127.0.0.1", core.WithLichSettings(lichProxy with { LichServerHost = "127.0.0.1" }).ResolvedLichServerHost);
         Assert.Equal("10.0.0.9", core.WithLichSettings(lichProxy with { LichServerHost = "10.0.0.9" }).ResolvedLichServerHost);
 

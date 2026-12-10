@@ -17,7 +17,7 @@ namespace Genie.App.Tests;
 /// <summary>
 /// The App-side wiring of the Lich proxy mode (Genie 4's <c>#lc</c>): which mode
 /// <c>#lc</c> / <c>#connect</c> pick, what happens to a Lich Genie started, the
-/// startup <c>--mode=proxy</c> flag, and the line a Lich proxy connect prints.
+/// startup <c>--mode=genie4</c> flag, and the line a Lich proxy connect prints.
 /// </summary>
 // A MainWindowViewModel that builds its core (the first command or connect does
 // it) points the shared highlight, preset and name engines (UserHighlights.Engine,
@@ -142,6 +142,77 @@ public class LichProxyAppWiringTests : IDisposable
         return port;
     }
 
+    // ── A plan made while Genie's own Lich listened (second review on #552) ─
+
+    private static bool Listening(string host, int port) => true;
+
+    [Fact]
+    public void Switching_character_plans_the_new_Lich_proxy_with_its_flags()
+    {
+        // Character A's Lich proxy, started by Genie, is still listening (its
+        // login failed). Connecting character B stops it, so the new launch
+        // needs --genie and the instance flag, not the attach plan's bare args.
+        using var lich = StartStandIn();
+        try
+        {
+            Own(lich, MainWindowViewModel.OwnedLichLaunchKey("A", 11024));
+            var cfg = new ConnectionConfig { Mode = ConnectionMode.LichProxy, GameCode = "DR", CharacterName = "B" };
+
+            var action = _vm.PlanLichLaunch(cfg, "", out var plan, out var key, out var error, isListening: Listening);
+
+            Assert.Equal(OwnedLichAction.Use, action);
+            Assert.Equal(new LichLaunchPlan("127.0.0.1", 11024, "--genie --dragonrealms"), plan);
+            Assert.Equal(MainWindowViewModel.OwnedLichLaunchKey("B", 11024), key);
+            Assert.True(lich.WaitForExit(5000));
+            Assert.Null(OwnedPid());
+            Assert.Equal("", error);
+        }
+        finally { if (!lich.HasExited) lich.Kill(); }
+    }
+
+    [Fact]
+    public void Switching_character_to_a_headless_Lich_with_lichargs_that_cannot_launch_it_says_so()
+    {
+        using var lich = StartStandIn();
+        try
+        {
+            var port = FreePort();
+            Own(lich, MainWindowViewModel.OwnedLichLaunchKey("A", port));
+            var cfg = new ConnectionConfig
+            {
+                Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = port, CharacterName = "B",
+            };
+
+            var action = _vm.PlanLichLaunch(cfg, "--genie --dragonrealms", out _, out _, out var error, isListening: Listening);
+
+            Assert.Null(action);
+            Assert.Contains("don't make Lich log in", error);
+        }
+        finally { if (!lich.HasExited) lich.Kill(); }
+    }
+
+    [Fact]
+    public void The_same_character_keeps_the_attach_plan()
+    {
+        using var lich = StartStandIn();
+        try
+        {
+            var port = FreePort();
+            Own(lich, MainWindowViewModel.OwnedLichLaunchKey("B", port));
+            var cfg = new ConnectionConfig
+            {
+                Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = port, CharacterName = "B",
+            };
+
+            var action = _vm.PlanLichLaunch(cfg, "", out var plan, out _, out var error, isListening: Listening);
+
+            Assert.Equal(OwnedLichAction.Reattach, action);
+            Assert.Equal(new LichLaunchPlan("127.0.0.1", port, ""), plan);
+            Assert.False(lich.HasExited);
+        }
+        finally { if (!lich.HasExited) lich.Kill(); }
+    }
+
     [Fact]
     public void An_owned_Lich_proxy_that_stopped_listening_is_replaced()
     {
@@ -213,7 +284,39 @@ public class LichProxyAppWiringTests : IDisposable
         finally { if (!lich.HasExited) lich.Kill(); }
     }
 
-    // ── --mode=proxy at startup ─────────────────────────────────────────────
+    // ── --mode=genie4 at startup ────────────────────────────────────────────
+
+    /// <summary>Before the rename --mode=proxy / lichproxy meant the headless attach. Taken
+    /// either way a saved shortcut would change what it does without a word (a
+    /// Direct profile with a password would log in and send the game key to a
+    /// headless Lich's port), so both are refused and nothing connects.</summary>
+    [Theory]
+    [InlineData("proxy")]
+    [InlineData("lichproxy")]
+    [InlineData("Proxy")]
+    public void Startup_mode_proxy_is_refused_with_what_to_use_instead(string spelling)
+    {
+        var o = StartupOptions.Parse(new[] { "--profile=Direct", $"--mode={spelling}", "--port=8000" });
+
+        Assert.Null(o.Mode);
+        Assert.True(o.ModeChangedMeaning);
+        var (cfg, profile) = _vm.ResolveStartupConfig(o);
+
+        Assert.Null(cfg);
+        Assert.Null(profile);
+        Assert.Contains($"--mode={spelling} is not used any more", _vm.ConnectionStatus);
+        Assert.Contains("--mode=headless", _vm.ConnectionStatus);
+        Assert.Contains("--mode=genie4", _vm.ConnectionStatus);
+    }
+
+    [Fact]
+    public void Startup_mode_proxy_without_a_profile_is_refused_too()
+    {
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--mode=proxy", "--host=127.0.0.1", "--port=8000" }));
+
+        Assert.Null(cfg);
+        Assert.Contains("is not used any more", _vm.ConnectionStatus);
+    }
 
     [Theory]
     [InlineData("relay")]
@@ -225,7 +328,7 @@ public class LichProxyAppWiringTests : IDisposable
     [Fact]
     public void Startup_proxy_uses_a_direct_profile_and_takes_host_and_port_for_Lich()
     {
-        var o = StartupOptions.Parse(new[] { "--profile=Direct", "--mode=proxy", "--host=127.0.0.2", "--port=12000" });
+        var o = StartupOptions.Parse(new[] { "--profile=Direct", "--mode=genie4", "--host=127.0.0.2", "--port=12000" });
 
         var (cfg, profile) = _vm.ResolveStartupConfig(o);
 
@@ -240,10 +343,10 @@ public class LichProxyAppWiringTests : IDisposable
     [Fact]
     public void Startup_proxy_without_a_profile_does_not_connect()
     {
-        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--mode=proxy", "--host=127.0.0.1" }));
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--mode=genie4", "--host=127.0.0.1" }));
 
         Assert.Null(cfg);
-        Assert.Contains("--mode=proxy", _vm.ConnectionStatus);
+        Assert.Contains("--mode=genie4", _vm.ConnectionStatus);
     }
 
     [Fact]
@@ -257,13 +360,13 @@ public class LichProxyAppWiringTests : IDisposable
         Assert.Null(cfg);
         Assert.Contains("profile 'LichProxyNoPassword'", _vm.ConnectionStatus);
         Assert.Contains("saved password", _vm.ConnectionStatus);
-        Assert.DoesNotContain("--mode=proxy", _vm.ConnectionStatus);
+        Assert.DoesNotContain("--mode=genie4", _vm.ConnectionStatus);
     }
 
     [Fact]
     public void Startup_proxy_with_an_unknown_profile_says_so()
     {
-        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Nobody", "--mode=proxy", "--host=127.0.0.1" }));
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Nobody", "--mode=genie4", "--host=127.0.0.1" }));
 
         Assert.Null(cfg);
         Assert.Equal("Startup: no profile named 'Nobody'", _vm.ConnectionStatus);
@@ -276,13 +379,13 @@ public class LichProxyAppWiringTests : IDisposable
         _vm.Core!.Config.SetSetting("lichserver", "192.0.2.10");
 
         var (cfg, _) = _vm.ResolveStartupConfig(
-            StartupOptions.Parse(new[] { "--profile=Direct", "--mode=proxy", "--host=127.0.0.1" }));
+            StartupOptions.Parse(new[] { "--profile=Direct", "--mode=genie4", "--host=127.0.0.1" }));
         var filled = _vm.Core.WithLichSettings(cfg!);
 
         Assert.Equal("127.0.0.1", filled.ResolvedLichServerHost);
 
         // Without --host the setting applies.
-        (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Direct", "--mode=proxy" }));
+        (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Direct", "--mode=genie4" }));
         Assert.Equal("192.0.2.10", _vm.Core.WithLichSettings(cfg!).ResolvedLichServerHost);
     }
 
@@ -350,10 +453,16 @@ public class LichProxyAppWiringTests : IDisposable
         Resolve(isLich: true, "Direct");
         // A folder where the approvals file should be: writing it fails.
         Directory.CreateDirectory(Path.Combine(_vm.Core!.Config.ConfigDir, LichServerApprovals.FileName));
-        using var _ = _vm.ConfirmRemoteLichServer.RegisterHandler(ctx => ctx.SetOutput(true));
+        var asked = 0;
+        using var _ = _vm.ConfirmRemoteLichServer.RegisterHandler(ctx => { asked++; ctx.SetOutput(true); });
 
         Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("192.0.2.10")));
-        Assert.True(LastLineSays("couldn't save the approval for 192.0.2.10; Genie will ask again next time."));
+        Assert.True(LastLineSays("couldn't save the approval for 192.0.2.10; Genie will ask again after it restarts."));
+
+        // The connect it was given for checks again (ReplaceSessionAsync, then
+        // ConnectAsync): remembered for this run, so not asked twice.
+        Assert.True(await _vm.ApproveLichServerAsync(ProxyTo("192.0.2.10")));
+        Assert.Equal(1, asked);
     }
 
     [Fact]
@@ -378,7 +487,7 @@ public class LichProxyAppWiringTests : IDisposable
         var dir = Path.Combine(_dir, "yes");
         Directory.CreateDirectory(dir);
         var vm = new MainWindowViewModel(
-            startup: StartupOptions.Parse(new[] { "--profile=Local", "--mode=proxy", "--host=192.0.2.10" }),
+            startup: StartupOptions.Parse(new[] { "--profile=Local", "--mode=genie4", "--host=192.0.2.10" }),
             dataDirectoryOverride: dir);
         // SGE on a closed local port, so the login fails at once and nothing leaves the machine.
         vm.Profiles.Add("Local", "127.0.0.1", FreePort(), "acct", "secret", isSimutronics: true,
@@ -467,7 +576,7 @@ public class LichProxyAppWiringTests : IDisposable
         var dir = Path.Combine(_dir, "startup");
         Directory.CreateDirectory(dir);
         var vm = new MainWindowViewModel(
-            startup: StartupOptions.Parse(new[] { "--profile=Direct", "--mode=proxy", "--host=192.0.2.10" }),
+            startup: StartupOptions.Parse(new[] { "--profile=Direct", "--mode=genie4", "--host=192.0.2.10" }),
             dataDirectoryOverride: dir);
         vm.Profiles.Add("Direct", "eaccess.play.net", 7900, "acct", "secret", isSimutronics: true,
                         gameCode: "DR", characterName: "Tester");

@@ -182,6 +182,25 @@ public class LichProxyTests
 
     private static bool NotListening(string host, int port) => false;
 
+    [Theory]
+    [InlineData(@"C:\Lich5\lich.rbw", false)]
+    [InlineData("/home/me/lich5/lich.rb", false)]
+    [InlineData("LICH.RBW", false)]
+    [InlineData("", false)]
+    [InlineData(@"C:\Lich5\my-headless.rb", true)]   // a wrapper of the player's own
+    [InlineData("/home/me/bin/start-lich.rb", true)]
+    public void The_headless_lichargs_check_is_for_Lich_itself_not_a_wrapper(string lichPath, bool planned)
+    {
+        // A wrapper in lichpath may add --login and --headless itself; Genie can't see it.
+        var cfg = new ConnectionConfig { Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = 8000, CharacterName = "Tester" };
+
+        var ok = LichLaunchPlan.TryCreate(cfg, "--dragonrealms", out var plan, out var error, isListening: NotListening, lichPath: lichPath);
+
+        Assert.Equal(planned, ok);
+        if (planned) Assert.Equal(new LichLaunchPlan("127.0.0.1", 8000, "--dragonrealms"), plan);
+        else Assert.Contains("don't make Lich log in", error);
+    }
+
     // ── A Lich that is already up is attached to, whatever lichargs say ──────
 
     [Theory]

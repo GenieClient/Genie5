@@ -1,3 +1,25 @@
+# Genie 5 — next release
+
+## ✨ New
+- **The Lich modes use Lich's own names** — the Connect dialog's **Lich proxy (local)**
+  is now **Headless Lich (detachable client)**, which is what Lich calls
+  `--login … --headless PORT`. **Direct login through Lich** is now **Lich proxy
+  (Genie 4 style)**: Genie 4's `#lc`, where Lich proxies the game for a login Genie
+  makes. Saved profiles keep their mode.
+  ⚠️ **Startup shortcuts:** `--mode=proxy` and `--mode=lichproxy` used to mean the
+  headless attach. Lich calls the other mode its proxy, so they now stop with a message
+  instead of connecting either way. Use `--mode=headless` (or `detachable`, or the older
+  `lich`) to attach to a headless Lich, and `--mode=genie4` (or the older `relay`) for
+  the Lich proxy.
+- **A Lich on another machine is confirmed before Genie sends it your login** — with
+  `#config lichserver` set to another machine, the first Lich proxy connect to it asks,
+  since the login and the session go there unencrypted. No is the default. A Yes is
+  remembered for that machine's name; a No, or nobody there to answer (a script running
+  `#lc`), doesn't connect, and an open session stays open. Also: `--host=127.0.0.1` on
+  the command line now wins over `#config lichserver`; a Genie 4 `settings.cfg` says why
+  it skipped a remote `lichserver`; and the endpoint is read once per connect
+  ([#539](https://github.com/GenieClient/Genie5/issues/539)).
+
 # Genie 5 — v5.1.0-beta.3
 
 The third test build of 5.1.0. It is v5.1.0-beta.2 plus two fixes: a script condition
@@ -57,28 +79,6 @@ Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for
   included. The file is applied, not added to the list; **Save Layout As…** keeps
   it. A file that is not a layout, or that names no window Genie has, is refused and
   nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
-- **The Lich modes use Lich's own names** — the Connect dialog's **Lich proxy (local)**
-  is now **Headless Lich (detachable client)**, which is what Lich calls
-  `--login … --headless PORT`. **Direct login through Lich** is now **Lich proxy
-  (Genie 4 style)**: Genie 4's `#lc`, where Lich proxies the game for a login Genie
-  makes. Saved profiles keep their mode.
-  ⚠️ **Startup shortcuts:** `--mode=proxy` (and `lichproxy`) now means the Lich proxy, as
-  Lich uses the word. A shortcut that attached to a headless Lich with `--mode=proxy`
-  should use `--mode=headless` (or `detachable`, or the older `lich`). Without a
-  `--profile`, or with one that has no saved password, the old shortcut stops with a
-  message saying so. With `--profile=` naming a Direct profile that has a saved
-  password, it no longer attaches: it logs in with Genie and hands the game to a Lich
-  proxy at `#config lichserver` / `lichport`, or at `--host` / `--port` if given. Change
-  it to `--mode=headless` to keep attaching. `--mode=genie4` and the older `relay`
-  still mean the Lich proxy.
-- **A Lich on another machine is confirmed before Genie sends it your login** — with
-  `#config lichserver` set to another machine, the first Lich proxy connect to it asks,
-  since the login and the session go there unencrypted. No is the default. A Yes is
-  remembered for that machine's name; a No, or nobody there to answer (a script running
-  `#lc`), doesn't connect, and an open session stays open. Also: `--host=127.0.0.1` on
-  the command line now wins over `#config lichserver`; a Genie 4 `settings.cfg` says why
-  it skipped a remote `lichserver`; and the endpoint is read once per connect
-  ([#539](https://github.com/GenieClient/Genie5/issues/539)).
 
 - **Direct login through Lich, as Genie 4's `#lc` did** — Genie could only attach
   to a Lich that had logged in on its own, which needs a login saved in Lich; most

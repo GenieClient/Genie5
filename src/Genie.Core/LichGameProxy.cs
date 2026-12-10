@@ -237,10 +237,18 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
     /// whatever <c>lichargs</c> say: a Lich you started yourself is used even
     /// when <c>lichargs</c> are set up for the other mode.
     /// </para>
+    /// <para>
+    /// The headless check (<c>lichargs</c> must make Lich log in and listen) is
+    /// only made when <paramref name="lichPath"/> is Lich itself
+    /// (<c>lich.rbw</c> / <c>lich.rb</c>, or not given). A script of your own in
+    /// <c>lichpath</c> may add <c>--login</c> and <c>--headless</c> itself, and
+    /// Genie can't see that.
+    /// </para>
     /// </summary>
     public static bool TryCreate(ConnectionConfig cfg, string? lichArguments,
                                  out LichLaunchPlan plan, out string error,
-                                 Func<string, int, bool>? isListening = null)
+                                 Func<string, int, bool>? isListening = null,
+                                 string? lichPath = null)
     {
         plan = new LichLaunchPlan(string.Empty, 0, string.Empty);
         var proxy = cfg.Mode == ConnectionMode.LichProxy;
@@ -279,7 +287,7 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
                 return false;
             }
         }
-        else if (!LichGameProxy.MakesLichLogIn(args))
+        else if (IsLichItself(lichPath) && !LichGameProxy.MakesLichLogIn(args))
         {
             // A headless Lich listens on HOST:PORT only when it logs in itself
             // (--login ... --headless PORT). Without that, these arguments start a
@@ -296,6 +304,18 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
 
         plan = new LichLaunchPlan(host, port, args);
         return true;
+    }
+
+    /// <summary>True when <paramref name="lichPath"/> is Lich's own script, or
+    /// isn't given; false for a wrapper of the player's own.</summary>
+    internal static bool IsLichItself(string? lichPath)
+    {
+        if (string.IsNullOrWhiteSpace(lichPath)) return true;
+        // Either separator, so a Windows path reads the same on every OS.
+        var name = lichPath.Trim().TrimEnd('/', '\\');
+        name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
+        return name.Equals("lich.rbw", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("lich.rb", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

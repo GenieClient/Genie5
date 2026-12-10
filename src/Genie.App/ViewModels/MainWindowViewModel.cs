@@ -5030,8 +5030,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // Port and arguments: the headless port with lichargs as given, or for
             // the Lich proxy the instance's game port with --genie and the instance
             // flags added.
-            if (!Genie.Core.Connection.LichLaunchPlan.TryCreate(
-                    coreCfg, _core.Config.LichArguments, out var plan, out var planError))
+            var ownedAction = PlanLichLaunch(coreCfg, _core.Config.LichArguments,
+                                             out var plan, out var launchKey, out var planError,
+                                             lichPath: _core.Config.LichPath);
+            if (ownedAction is null)
             {
                 GameText.AddSystemLine(planError);
                 return false;
@@ -5039,8 +5041,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             var lichHost = plan.Host;
             var lichPort = plan.Port;
             var lichArgs = plan.Arguments;
-
-            var ownedAction = PrepareOwnedLich(coreCfg.Mode, coreCfg.CharacterName, plan, out var launchKey);
 
             if (ownedAction == Genie.Core.Connection.OwnedLichAction.Reattach
                 && _ownedLichProcessId is int reattachPid)
@@ -5137,7 +5137,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         var host = cfg.ResolvedLichServerHost;
 
         var approvals = Genie.Core.Connection.LichServerApprovals.In(_core.Config.ConfigDir);
-        if (approvals.IsApproved(host)) return true;
+        if (approvals.IsApproved(host) || _lichServersApprovedThisRun.Contains(host.Trim())) return true;
 
         bool yes = false;
         if (!_lichServerQuestionOpen)
@@ -5164,18 +5164,55 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 "wasn't confirmed. To play through a Lich on this machine, run #config lichserver 127.0.0.1.");
             return false;
         }
+        // Remembered for this run too, so a Yes that can't be saved isn't asked
+        // again by the connect it was given for (ReplaceSessionAsync asks before
+        // the old session closes, then ConnectAsync checks again).
+        _lichServersApprovedThisRun.Add(host.Trim());
         if (!approvals.Approve(host))
             GameText.AddSystemLine(
-                $"[lich] couldn't save the approval for {host}; Genie will ask again next time.");
+                $"[lich] couldn't save the approval for {host}; Genie will ask again after it restarts.");
         return true;
     }
 
     /// <summary>True while <see cref="ConfirmRemoteLichServer"/> is waiting for an answer.</summary>
     private bool _lichServerQuestionOpen;
 
+    /// <summary>Remote <c>lichserver</c> hosts the player said Yes to since Genie
+    /// started, whether or not the approval could be saved.</summary>
+    private readonly HashSet<string> _lichServersApprovedThisRun = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Stable key for the owned auto-launched Lich (character + port).</summary>
     internal static string OwnedLichLaunchKey(string? characterName, int port) =>
         $"{characterName ?? ""}\0{port}";
+
+    /// <summary>
+    /// The launch plan for an auto-launch connect, with the Lich Genie started
+    /// earlier settled (<see cref="PrepareOwnedLich"/>). A plan made while a Lich
+    /// was listening only attaches, so its arguments are not checked and have no
+    /// front-end or instance flags. If settling stopped that Lich (it was started
+    /// for another character, or it was a Lich proxy that had had its session),
+    /// the launcher will start a new one, so the plan is made again as for a port
+    /// nothing listens on, with the checks and flags a launch needs.
+    /// </summary>
+    /// <returns>What the caller does next, or null when there is no plan
+    /// (<paramref name="error"/> says why).</returns>
+    internal Genie.Core.Connection.OwnedLichAction? PlanLichLaunch(
+        ConnectionConfig cfg, string? lichArguments,
+        out Genie.Core.Connection.LichLaunchPlan plan, out string launchKey, out string error,
+        Func<string, int, bool>? isListening = null, string? lichPath = null)
+    {
+        launchKey = string.Empty;
+        if (!Genie.Core.Connection.LichLaunchPlan.TryCreate(cfg, lichArguments, out plan, out error, isListening, lichPath))
+            return null;
+
+        var ownedBefore = _ownedLichProcessId;
+        var action = PrepareOwnedLich(cfg.Mode, cfg.CharacterName, plan, out launchKey);
+        if (ownedBefore is not null && _ownedLichProcessId is null
+            && !Genie.Core.Connection.LichLaunchPlan.TryCreate(
+                   cfg, lichArguments, out plan, out error, isListening: static (_, _) => false, lichPath))
+            return null;
+        return action;
+    }
 
     /// <summary>
     /// Before an auto-launch: settle the Lich Genie started earlier, if any.
@@ -6544,6 +6581,16 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         ConnectionProfile? profile = null;
         ConnectionConfig?  cfg     = null;
 
+        // --mode=proxy / lichproxy meant the headless attach before the modes took
+        // Lich's names. Either
+        // reading would change a saved shortcut without a word, so say which to use.
+        if (o.ModeChangedMeaning)
+        {
+            ConnectionStatus = StartupModeChangedMessage(o.ModeText!);
+            ErrorLog.Log("ResolveStartupConfig", new InvalidOperationException(ConnectionStatus));
+            return (null, null);
+        }
+
         if (!string.IsNullOrWhiteSpace(o.Profile))
         {
             profile = Profiles.Profiles.FirstOrDefault(p =>
@@ -6586,7 +6633,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ConnectionStatus = o.Mode is null && profile is not null
                     ? $"Startup: profile '{profile.Name}' logs in with Genie and plays through Lich, " +
                       "so it needs a saved password"
-                    : $"Startup: --mode={o.ModeText ?? "proxy"} is the Lich proxy, which logs in with Genie, so it " +
+                    : $"Startup: --mode={o.ModeText ?? "genie4"} is the Lich proxy, which logs in with Genie, so it " +
                       "needs --profile=NAME for a direct profile with a saved password. " +
                       "To attach to a headless Lich, use --mode=headless.";
                 return (null, null);
@@ -6624,6 +6671,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         return (cfg, profile);
     }
+
+    /// <summary>What a startup <c>--mode=proxy</c> / <c>--mode=lichproxy</c> says
+    /// instead of connecting.</summary>
+    internal static string StartupModeChangedMessage(string modeText) =>
+        $"Startup: --mode={modeText} is not used any more: Genie used it for attaching to a headless " +
+        "Lich, but Lich itself calls the other mode its proxy. Use --mode=headless to attach " +
+        "to a Lich started with --login … --headless PORT, or --mode=genie4 to log in with Genie and " +
+        "play through a Lich proxy (Genie 4's #lc).";
 
     /// <summary>Builds a ready-to-connect <see cref="ConnectionConfig"/> from a
     /// saved profile, decrypting the stored password for the SGE path.</summary>
