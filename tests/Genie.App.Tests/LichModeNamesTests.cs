@@ -11,8 +11,9 @@ namespace Genie.App.Tests;
 /// is a headless Lich with a detachable client, and Genie 4's <c>#lc</c> setup
 /// (Lich started with <c>--genie</c> and no <c>--login</c>, "pretending to be"
 /// the game host) is the Lich proxy. The stored enum numbers are unchanged, so
-/// saved profiles keep their connection. <c>--mode=proxy</c> now means the Lich
-/// proxy; <c>--mode=headless</c> is the headless attach.
+/// saved profiles keep their connection. <c>--mode=headless</c> is the headless
+/// attach and <c>--mode=genie4</c> the Lich proxy; <c>--mode=proxy</c>, which
+/// meant the headless attach before the rename, is refused.
 /// </summary>
 public class LichModeNamesTests
 {
@@ -31,13 +32,23 @@ public class LichModeNamesTests
     [InlineData("headless",   ConnectionMode.LichHeadless)]
     [InlineData("detachable", ConnectionMode.LichHeadless)]
     [InlineData("lich",       ConnectionMode.LichHeadless)]   // older spelling
-    [InlineData("proxy",      ConnectionMode.LichProxy)]
-    [InlineData("lichproxy",  ConnectionMode.LichProxy)]
     [InlineData("genie4",     ConnectionMode.LichProxy)]
     [InlineData("relay",      ConnectionMode.LichProxy)]      // older spelling
     [InlineData("lichrelay",  ConnectionMode.LichProxy)]
     public void Startup_mode_spellings(string spelling, ConnectionMode expected) =>
         Assert.Equal(expected, StartupOptions.Parse(new[] { $"--mode={spelling}" }).Mode);
+
+    /// <summary>They meant the headless attach before the rename; now refused (see
+    /// LichProxyAppWiringTests) rather than read either way.</summary>
+    [Theory]
+    [InlineData("proxy")]
+    [InlineData("lichproxy")]
+    public void Startup_proxy_spellings_name_no_mode(string spelling)
+    {
+        var o = StartupOptions.Parse(new[] { $"--mode={spelling}" });
+        Assert.Null(o.Mode);
+        Assert.True(o.ModeChangedMeaning);
+    }
 
     /// <summary>Saved profiles store the number. Before the rename 1 was
     /// LichProxy (the headless attach) and 3 was LichRelay (Genie 4's #lc);

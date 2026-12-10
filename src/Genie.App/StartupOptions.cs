@@ -21,12 +21,15 @@ namespace Genie.App;
 ///   the command line.</item>
 ///   <item><c>--mode=headless</c> (also <c>detachable</c>, and the older
 ///   <c>lich</c>): attach to a headless Lich's detachable client.</item>
-///   <item><c>--mode=proxy</c> (also <c>lichproxy</c>, <c>genie4</c>, and the older
-///   <c>relay</c> / <c>lichrelay</c>): the Lich proxy, Genie 4's <c>#lc</c>.
-///   Before the modes took Lich's names, <c>proxy</c> and <c>lichproxy</c> meant
-///   the headless attach. Genie logs in and Lich carries the game. It
-///   needs a <c>--profile</c> with a saved password; <c>--host</c>/<c>--port</c>
-///   are then where that Lich listens (<c>lichserver</c> / <c>lichport</c>).</item>
+///   <item><c>--mode=genie4</c> (also the older <c>relay</c> / <c>lichrelay</c>):
+///   the Lich proxy, Genie 4's <c>#lc</c>. Genie logs in and Lich carries the
+///   game. It needs a <c>--profile</c> with a saved password;
+///   <c>--host</c>/<c>--port</c> are then where that Lich listens
+///   (<c>lichserver</c> / <c>lichport</c>).</item>
+///   <item><c>--mode=proxy</c> and <c>--mode=lichproxy</c> are refused with a
+///   message (<see cref="ModeChangedMeaning"/>): before the modes took Lich's
+///   names they meant the headless attach, and Lich's own word "proxy" names the other mode, so a
+///   saved shortcut would change what it does without a word.</item>
 /// </list>
 /// </summary>
 public sealed class StartupOptions
@@ -37,6 +40,17 @@ public sealed class StartupOptions
     public ConnectionMode? Mode    { get; init; }
     /// <summary>The <c>--mode</c> value as typed, for messages that name it.</summary>
     public string?         ModeText { get; init; }
+
+    /// <summary>
+    /// True for <c>--mode=proxy</c> / <c>--mode=lichproxy</c>. Before the modes
+    /// took Lich's names they meant the headless attach; the modes now take Lich's names, where the
+    /// Lich proxy is the other mode. Taking them either way would make a saved
+    /// shortcut do something else without a word (attach, or log in and send the
+    /// game key to whatever listens there), so they are refused with a message
+    /// naming <c>--mode=headless</c> and <c>--mode=genie4</c>.
+    /// </summary>
+    public bool ModeChangedMeaning =>
+        ModeText?.ToLowerInvariant() is "proxy" or "lichproxy";
 
     /// <summary>True when the user supplied anything that should drive an
     /// automatic connection at launch.</summary>
@@ -115,14 +129,14 @@ public sealed class StartupOptions
         return raw.Trim().ToLowerInvariant() switch
         {
             // A headless Lich's detachable client. "lich" is the older spelling.
-            // ("proxy" / "lichproxy" meant this before the modes took Lich's
-            // names; they now name the Lich proxy below.)
+            // "proxy" / "lichproxy" meant this before the rename and are now refused
+            // (ModeChangedMeaning), so they map to nothing here.
             "headless" or "detachable" or "lich" => ConnectionMode.LichHeadless,
             "sge"  or "direct" or "directsge" => ConnectionMode.DirectSGE,
             // The Lich proxy, Genie 4's #lc: Genie logs in and Lich carries the
             // game. Needs a --profile with a saved password; --host/--port are
             // the Lich end. "relay" / "lichrelay" are the older spellings.
-            "proxy" or "lichproxy" or "genie4" or "relay" or "lichrelay" => ConnectionMode.LichProxy,
+            "genie4" or "relay" or "lichrelay" => ConnectionMode.LichProxy,
             _ => null,
         };
     }
