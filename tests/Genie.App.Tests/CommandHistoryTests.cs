@@ -239,4 +239,102 @@ public class CommandHistoryTests
         Assert.DoesNotContain("hunter2", vm.CommandText);
         Assert.Contains("hunter2", sent[0]);
     }
+
+    // ── #509: short commands are sent but not kept ─────────────────────────────
+
+    private static (CommandViewModel Vm, List<string> Sent) NewVm(Func<int> minLength)
+    {
+        var sent = new List<string>();
+        var vm = new CommandViewModel(line => { sent.Add(line); return Task.CompletedTask; }, minLength);
+        return (vm, sent);
+    }
+
+    [Fact]
+    public void Commands_under_three_characters_are_sent_but_not_kept()
+    {
+        // The issue's steps: look, then a walk by hand. Genie 4's first Up is "look".
+        var (vm, sent) = NewVm();
+        foreach (var line in new[] { "look", "n", "s", "e", "w", "ne", "go" }) Submit(vm, line);
+
+        Assert.Equal(new[] { "look", "n", "s", "e", "w", "ne", "go" }, sent);
+        vm.HistoryUp();
+        Assert.Equal("look", vm.CommandText);
+        vm.HistoryUp();                                         // nothing older
+        Assert.Equal("look", vm.CommandText);
+    }
+
+    [Fact]
+    public void A_three_character_command_is_kept()
+    {
+        var (vm, _) = NewVm();
+        Submit(vm, "look");
+        Submit(vm, "out");
+
+        vm.HistoryUp();
+        Assert.Equal("out", vm.CommandText);
+    }
+
+    [Fact]
+    public void The_length_is_counted_after_trimming()
+    {
+        var (vm, sent) = NewVm();
+        Submit(vm, "look");
+        Submit(vm, "  n  ");
+
+        Assert.Equal("n", sent[^1]);
+        vm.HistoryUp();
+        Assert.Equal("look", vm.CommandText);
+    }
+
+    [Fact]
+    public void A_short_command_ends_a_recall_and_leaves_the_history_as_it_was()
+    {
+        var (vm, _) = NewVm();
+        Submit(vm, "one");
+        Submit(vm, "two");
+        vm.HistoryUp();                                         // two
+        vm.HistoryUp();                                         // one
+
+        Submit(vm, "n");
+
+        Assert.Equal("", vm.CommandText);
+        vm.HistoryUp();                                         // from the newest again
+        Assert.Equal("two", vm.CommandText);
+    }
+
+    [Fact]
+    public void A_repeat_either_side_of_a_short_command_is_still_kept_once()
+    {
+        var (vm, _) = NewVm();
+        Submit(vm, "look");
+        Submit(vm, "n");
+        Submit(vm, "look");
+
+        vm.HistoryUp();
+        Assert.Equal("look", vm.CommandText);
+        vm.HistoryUp();                                         // no second "look" behind it
+        Assert.Equal("look", vm.CommandText);
+    }
+
+    [Fact]
+    public void The_minimum_is_read_at_each_submit()
+    {
+        var min = 3;
+        var (vm, _) = NewVm(() => min);
+        Submit(vm, "look");
+        Submit(vm, "n");                                        // under 3: not kept
+
+        min = 1;                                                // #config historyminlength 1
+        Submit(vm, "s");
+
+        vm.HistoryUp();
+        Assert.Equal("s", vm.CommandText);
+        vm.HistoryUp();
+        Assert.Equal("look", vm.CommandText);
+
+        min = 5;
+        Submit(vm, "look");                                     // now too short as well
+        vm.HistoryUp();
+        Assert.Equal("s", vm.CommandText);
+    }
 }

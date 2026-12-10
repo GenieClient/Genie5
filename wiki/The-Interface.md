@@ -235,7 +235,7 @@ Two slim, dismissible strips appear just above the vitals bar — but only when 
 
 Type a game command and press **Enter**. Beyond plain commands:
 
-- **Command history** — **↑ / ↓** recall previous input.
+- **Command history** — **↑ / ↓** recall previous input. Commands under 3 characters (`n`, `ne`, `go`) are sent but not kept, as in Genie 4; `#config historyminlength 1` keeps them all.
 - **Meta-commands** start with `#` (for example `#alias`, `#trigger`, `#var`, `#scripts`). These configure Genie rather than going to the game — see [Configuration & Rules](Configuration).
 - **Scripts** start with `.` — `.hunt` runs `Scripts/hunt.cmd`. See [Scripting](Scripting).
 - **Tab-completion** — start typing a `.scriptname` and press **Tab** to complete it.

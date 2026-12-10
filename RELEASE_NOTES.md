@@ -9,6 +9,12 @@
   nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
 
 ## 🐛 Fixes
+- **Short commands stay out of the Up-arrow history, as in Genie 4** — every
+  command typed went into the history, so after walking a few rooms by hand
+  Up-arrow had to step back through `n`, `ne`, `sw` and `go` to reach the
+  command typed before them. A command under 3 characters is now sent but not
+  kept. `#config historyminlength 1` keeps every command again; any length can
+  be set ([#509](https://github.com/GenieClient/Genie5/issues/509)).
 - **`#layout load` takes the names a Genie 4 script uses** —
   `#layout load default.layout` and `#layout load Hunting.layout` answered
   `not found`, so a Genie 4 script's layout step did nothing. A name is still

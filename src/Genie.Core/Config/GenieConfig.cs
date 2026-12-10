@@ -360,6 +360,16 @@ public sealed class GenieConfig
     /// menu's Copy. Read at each mouse release, so
     /// <c>#config copyonselect on|off</c> applies to the next drag.</summary>
     public bool CopyOnSelect { get; set; } = true;
+
+    /// <summary>Genie 4's fixed value, and the default here.</summary>
+    public const int DefaultHistoryMinLength = 3;
+
+    /// <summary>The shortest command the command bar keeps for Up-arrow recall
+    /// (public #509). Genie 4 left out anything under 3 characters, so walking
+    /// by hand (<c>n</c>, <c>ne</c>, <c>go</c>) did not bury the commands worth
+    /// repeating; a shorter one is still sent. <c>#config historyminlength 1</c>
+    /// keeps every command. Read at each submit.</summary>
+    public int HistoryMinLength { get; set; } = DefaultHistoryMinLength;
     public bool UpdateMapperScripts { get; set; }
     /// <summary>Keep the main window above all other applications (Genie 4's
     /// <c>alwaysontop</c> key). The App binds <c>Window.Topmost</c> to its
@@ -866,6 +876,7 @@ public sealed class GenieConfig
         ("keepinputtext", KeepInput.ToString()),
         ("sizeinputtogame", SizeInputToGame.ToString()),
         ("copyonselect", CopyOnSelect.ToString()),
+        ("historyminlength", HistoryMinLength.ToString()),
         ("muted", (!PlaySounds).ToString()),
         ("abortdupescript", AbortDupeScript.ToString()),
         ("ignorescriptwarnings", IgnoreScriptWarnings.ToString()),
@@ -1000,7 +1011,7 @@ public sealed class GenieConfig
     {
         ("Connection",       new[] { "activitytimeout", "classicconnect", "conndebug", "connectscript", "flagscheck", "frontend", "reconnect" }),
         ("Lich",             new[] { "lichautolaunch", "lichruby", "lichpath", "lichargs", "lichstartpause", "lichserver", "lichport", "lichdebug" }),
-        ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "copyonselect", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
+        ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "copyonselect", "historyminlength", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
         ("Display / Parser", new[] { "spelltimer", "showexperience", "experiencedensity", "experiencetrackgain", "experienceg4layout", "experienceconfigbar", "experiencesort", "experiencesortorder", "experienceecho", "experienceechoparse", "experiencerested", "showtimetracker", "prompt", "promptbreak", "promptforce", "condensed", "monstercountignorelist", "monsterbold", "parsegameonly", "roundtimeoffset", "showlinks", "showimages", "weblinksafety", "injurieslayout", "objectscreatures", "objectsconfigbar" }),
         ("Master Toggles",   new[] { "highlights", "triggers", "substitutes", "gags", "aliases", "serverdialogs" }),
         ("Scripting",        new[] { "scriptchar", "separatorchar", "commandchar", "mycommandchar", "triggeroninput", "warnrawvars", "tracesends", "scripttimeout", "maxgosubdepth", "abortdupescript", "ignorescriptwarnings", "scriptextension", "editor", "externaleditor", "scriptdebugwindow", "gamethread" }),
@@ -1194,6 +1205,7 @@ public sealed class GenieConfig
                 case "showimages": ShowImages = ToBool(value); Notify(ConfigFieldUpdated.ImagesEnabled); break;
                 case "sizeinputtogame": SizeInputToGame = ToBool(value); Notify(ConfigFieldUpdated.SizeInputToGame); break;
                 case "copyonselect": CopyOnSelect = ToBool(value); break;
+                case "historyminlength": HistoryMinLength = int.TryParse(value, out var hml) && hml >= 1 ? hml : HistoryMinLength; break;
                 case "updatemapperscripts": UpdateMapperScripts = ToBool(value); Notify(ConfigFieldUpdated.UpdateMapperScripts); break;
                 case "alwaysontop": AlwaysOnTop = ToBool(value); Notify(ConfigFieldUpdated.AlwaysOnTop); break;
                 case "alwaysshowscrollbars": AlwaysShowScrollbars = ToBool(value); Notify(ConfigFieldUpdated.AlwaysShowScrollbars); break;

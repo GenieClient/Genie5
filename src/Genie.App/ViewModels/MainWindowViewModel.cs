@@ -1593,7 +1593,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                     s.NotifyChanged();
             });
 
-        Command = new CommandViewModel(SendCommand);
+        Command = new CommandViewModel(SendCommand,
+            () => _core?.Config?.HistoryMinLength ?? Genie.Core.Config.GenieConfig.DefaultHistoryMinLength);
 
         var factory = new GenieDockFactory(this);
 

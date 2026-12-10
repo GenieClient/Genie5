@@ -9,6 +9,7 @@ namespace Genie.App.ViewModels;
 public class CommandViewModel : ReactiveObject
 {
     private readonly Func<string, Task> _send;
+    private readonly Func<int>? _historyMinLength;
     private readonly List<string> _history = [];
     private int _historyIndex = -1;
 
@@ -16,9 +17,13 @@ public class CommandViewModel : ReactiveObject
 
     public ReactiveCommand<Unit, Unit> SubmitCommand { get; }
 
-    public CommandViewModel(Func<string, Task> send)
+    /// <param name="historyMinLength">The shortest command kept for recall,
+    /// asked at each submit so <c>#config historyminlength</c> applies to the
+    /// next command. Null keeps Genie 4's 3.</param>
+    public CommandViewModel(Func<string, Task> send, Func<int>? historyMinLength = null)
     {
         _send = send;
+        _historyMinLength = historyMinLength;
         SubmitCommand = ReactiveCommand.CreateFromTask(Submit,
             this.WhenAnyValue(x => x.CommandText, t => !string.IsNullOrWhiteSpace(t)));
     }
@@ -32,7 +37,12 @@ public class CommandViewModel : ReactiveObject
         // `#connect account password character game` can't be retrieved in
         // plaintext via Up-arrow. The real (unmasked) line is still sent.
         var masked = ConnectCommandMask.Mask(cmd);
-        if (_history.Count == 0 || _history[^1] != masked) _history.Add(masked);
+        // Short commands are sent but not kept, as in Genie 4 (public #509:
+        // ComponentTextBox.InsertHistory, "Don't save short commands"), so the
+        // single steps of a walk don't bury the command typed before them.
+        var minLength = _historyMinLength?.Invoke() ?? Genie.Core.Config.GenieConfig.DefaultHistoryMinLength;
+        if (cmd.Length >= minLength && (_history.Count == 0 || _history[^1] != masked))
+            _history.Add(masked);
         _historyIndex = -1;
         CommandText = "";
 
