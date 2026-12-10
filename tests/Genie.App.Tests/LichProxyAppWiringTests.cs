@@ -192,6 +192,41 @@ public class LichProxyAppWiringTests : IDisposable
     }
 
     [Fact]
+    public void Stopping_Genies_Lich_on_another_port_keeps_the_attach_plan()
+    {
+        // Mahtra's case on #552: Genie's Lich proxy for A is still up on 11024;
+        // the player starts --login B --headless 8000 by hand and connects B's
+        // headless profile, with lichargs set for the Lich proxy. Stopping A's
+        // Lich changes nothing on B's port, so B's Lich is attached to.
+        using var lich = StartStandIn();
+        try
+        {
+            var port = FreePort();
+            Own(lich, MainWindowViewModel.OwnedLichLaunchKey("A", 11024));
+            var cfg = new ConnectionConfig
+            {
+                Mode = ConnectionMode.LichHeadless, LichHeadlessHost = "127.0.0.1", LichHeadlessPort = port, CharacterName = "B",
+            };
+
+            var action = _vm.PlanLichLaunch(cfg, "--genie --dragonrealms", out var plan, out _, out var error, isListening: Listening);
+
+            Assert.Equal(OwnedLichAction.Use, action);
+            Assert.Equal(new LichLaunchPlan("127.0.0.1", port, "--genie --dragonrealms"), plan);
+            Assert.Equal("", error);
+            Assert.True(lich.WaitForExit(5000));   // A's Lich is still stopped: another character
+        }
+        finally { if (!lich.HasExited) lich.Kill(); }
+    }
+
+    [Fact]
+    public void OwnedLichLaunchPort_reads_the_key()
+    {
+        Assert.Equal(11024, MainWindowViewModel.OwnedLichLaunchPort(MainWindowViewModel.OwnedLichLaunchKey("A", 11024)));
+        Assert.Null(MainWindowViewModel.OwnedLichLaunchPort(null));
+        Assert.Null(MainWindowViewModel.OwnedLichLaunchPort("no port"));
+    }
+
+    [Fact]
     public void The_same_character_keeps_the_attach_plan()
     {
         using var lich = StartStandIn();
@@ -284,29 +319,67 @@ public class LichProxyAppWiringTests : IDisposable
         finally { if (!lich.HasExited) lich.Kill(); }
     }
 
-    // ── --mode=genie4 at startup ────────────────────────────────────────────
+    // ── --mode=proxy / genie4 at startup ────────────────────────────────────
 
-    /// <summary>Before the rename --mode=proxy / lichproxy meant the headless attach. Taken
-    /// either way a saved shortcut would change what it does without a word (a
-    /// Direct profile with a password would log in and send the game key to a
-    /// headless Lich's port), so both are refused and nothing connects.</summary>
+    /// <summary>--mode=proxy / lichproxy now mean the Lich proxy, as Lich uses the
+    /// word. Before the rename they attached to a headless Lich, so a shortcut
+    /// that still names a port a Lich proxy doesn't listen on is refused: Monil's
+    /// case, a Direct profile with a password and --port=8000, would otherwise
+    /// log in and send the game key into a headless Lich's client.</summary>
     [Theory]
     [InlineData("proxy")]
     [InlineData("lichproxy")]
     [InlineData("Proxy")]
-    public void Startup_mode_proxy_is_refused_with_what_to_use_instead(string spelling)
+    public void Startup_mode_proxy_with_a_headless_port_is_refused(string spelling)
     {
         var o = StartupOptions.Parse(new[] { "--profile=Direct", $"--mode={spelling}", "--port=8000" });
 
-        Assert.Null(o.Mode);
+        Assert.Equal(ConnectionMode.LichProxy, o.Mode);
         Assert.True(o.ModeChangedMeaning);
-        var (cfg, profile) = _vm.ResolveStartupConfig(o);
+        var (cfg, _) = _vm.ResolveStartupConfig(o);
 
         Assert.Null(cfg);
-        Assert.Null(profile);
-        Assert.Contains($"--mode={spelling} is not used any more", _vm.ConnectionStatus);
+        Assert.Contains($"not connecting. --mode={spelling} is the Lich proxy", _vm.ConnectionStatus);
+        Assert.Contains("--port is 8000", _vm.ConnectionStatus);
         Assert.Contains("--mode=headless", _vm.ConnectionStatus);
         Assert.Contains("--mode=genie4", _vm.ConnectionStatus);
+    }
+
+    [Theory]
+    [InlineData("--mode=proxy")]
+    [InlineData("--mode=proxy", "--port=11024")]    // the instance's game port
+    [InlineData("--mode=lichproxy", "--host=127.0.0.1")]
+    [InlineData("--mode=genie4", "--port=8000")]    // the unambiguous spelling takes any port
+    public void Startup_mode_proxy_is_the_Lich_proxy(params string[] flags)
+    {
+        var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--profile=Direct" }.Concat(flags).ToArray()));
+
+        Assert.Equal(ConnectionMode.LichProxy, cfg!.Mode);
+        Assert.Equal("secret", cfg.AccountPassword);
+    }
+
+    /// <summary>Hand test on #552: the message only reached the title bar. A
+    /// shortcut that didn't connect says why in the game window too, for every
+    /// startup refusal.</summary>
+    [Theory]
+    [InlineData(new[] { "--profile=Direct", "--mode=proxy", "--port=8000" }, "not connecting. --mode=proxy is the Lich proxy")]
+    [InlineData(new[] { "--mode=lichproxy", "--host=127.0.0.1" }, "--mode=lichproxy is the Lich proxy, which logs in with Genie")]
+    [InlineData(new[] { "--profile=Nobody" }, "Startup: no profile named 'Nobody'")]
+    [InlineData(new[] { "--mode=genie4", "--host=127.0.0.1" }, "--mode=genie4 is the Lich proxy")]
+    public async Task A_startup_refusal_shows_in_the_game_window(string[] args, string text)
+    {
+        var dir = Path.Combine(_dir, "startup-refusal");
+        Directory.CreateDirectory(dir);
+        var vm = new MainWindowViewModel(startup: StartupOptions.Parse(args), dataDirectoryOverride: dir);
+        vm.Profiles.Add("Direct", "eaccess.play.net", 7900, "acct", "secret", isSimutronics: true,
+                        gameCode: "DR", characterName: "Tester");
+
+        await vm.RunStartupConnectAsync();
+
+        Assert.Contains(vm.GameText.Lines, l => l.Text.Contains(text));
+        Assert.Contains(text, vm.ConnectionStatus);
+        Assert.Null(vm.ConnectedProfile);
+        if (vm.Core is { } core) await core.DisposeAsync();
     }
 
     [Fact]
@@ -315,7 +388,8 @@ public class LichProxyAppWiringTests : IDisposable
         var (cfg, _) = _vm.ResolveStartupConfig(StartupOptions.Parse(new[] { "--mode=proxy", "--host=127.0.0.1", "--port=8000" }));
 
         Assert.Null(cfg);
-        Assert.Contains("is not used any more", _vm.ConnectionStatus);
+        Assert.Contains("--mode=proxy is the Lich proxy, which logs in with Genie", _vm.ConnectionStatus);
+        Assert.Contains("--mode=headless", _vm.ConnectionStatus);
     }
 
     [Theory]

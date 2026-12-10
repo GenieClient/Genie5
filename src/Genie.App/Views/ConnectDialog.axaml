@@ -5,7 +5,7 @@
         x:Class="Genie.App.Views.ConnectDialog"
         x:DataType="vm:ConnectDialogViewModel"
         Title="Connect to DragonRealms"
-        Width="460" Height="540"
+        Width="460" SizeToContent="Height"
         CanResize="False"
         WindowStartupLocation="CenterOwner">
 
@@ -133,7 +133,7 @@
         <!-- Lich proxy: how Lich has to be running for the key to reach it. -->
         <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2"
                    IsVisible="{Binding IsLichProxyMode}"
-                   Text="Genie logs in and hands the game to Lich at #config lichserver (127.0.0.1) on the instance's game port (11024 for Prime; #config lichport changes it). Start Lich with --genie and the instance flag, without --login, or turn on #config lichautolaunch and Genie starts it."
+                   Text="Genie logs in and hands the game to Lich at #config lichserver, on the instance's game port (11024 for Prime). Start Lich with --genie and the instance flag and no --login, or turn on #config lichautolaunch."
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource Theme.TextMuted}" FontSize="11" Margin="0,6,0,0"/>
 

@@ -5185,14 +5185,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     internal static string OwnedLichLaunchKey(string? characterName, int port) =>
         $"{characterName ?? ""}\0{port}";
 
+    /// <summary>The port in an <see cref="OwnedLichLaunchKey"/>, or null.</summary>
+    internal static int? OwnedLichLaunchPort(string? key)
+    {
+        var at = key?.LastIndexOf('\0') ?? -1;
+        return at >= 0 && int.TryParse(key![(at + 1)..], out var port) ? port : null;
+    }
+
     /// <summary>
     /// The launch plan for an auto-launch connect, with the Lich Genie started
     /// earlier settled (<see cref="PrepareOwnedLich"/>). A plan made while a Lich
     /// was listening only attaches, so its arguments are not checked and have no
     /// front-end or instance flags. If settling stopped that Lich (it was started
-    /// for another character, or it was a Lich proxy that had had its session),
-    /// the launcher will start a new one, so the plan is made again as for a port
-    /// nothing listens on, with the checks and flags a launch needs.
+    /// for another character, or it was a Lich proxy that had had its session)
+    /// and it held this connect's port, the launcher will start a new one there,
+    /// so the plan is made again as for a port nothing listens on, with the checks
+    /// and flags a launch needs. A Lich stopped on another port leaves this
+    /// port's listener, and so the attach plan, as they were.
     /// </summary>
     /// <returns>What the caller does next, or null when there is no plan
     /// (<paramref name="error"/> says why).</returns>
@@ -5205,9 +5214,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (!Genie.Core.Connection.LichLaunchPlan.TryCreate(cfg, lichArguments, out plan, out error, isListening, lichPath))
             return null;
 
+        // Only a stopped Lich that held this connect's port changes what's
+        // listening there. One on another port (a Lich proxy on 11024 while this
+        // attaches to a headless Lich on 8000) leaves the attach plan as it is.
         var ownedBefore = _ownedLichProcessId;
+        var ownedPortBefore = OwnedLichLaunchPort(_ownedLichLaunchKey);
         var action = PrepareOwnedLich(cfg.Mode, cfg.CharacterName, plan, out launchKey);
-        if (ownedBefore is not null && _ownedLichProcessId is null
+        if (ownedBefore is not null && _ownedLichProcessId is null && ownedPortBefore == plan.Port
             && !Genie.Core.Connection.LichLaunchPlan.TryCreate(
                    cfg, lichArguments, out plan, out error, isListening: static (_, _) => false, lichPath))
             return null;
@@ -6581,23 +6594,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         ConnectionProfile? profile = null;
         ConnectionConfig?  cfg     = null;
 
-        // --mode=proxy / lichproxy meant the headless attach before the modes took
-        // Lich's names. Either
-        // reading would change a saved shortcut without a word, so say which to use.
-        if (o.ModeChangedMeaning)
-        {
-            ConnectionStatus = StartupModeChangedMessage(o.ModeText!);
-            ErrorLog.Log("ResolveStartupConfig", new InvalidOperationException(ConnectionStatus));
-            return (null, null);
-        }
-
         if (!string.IsNullOrWhiteSpace(o.Profile))
         {
             profile = Profiles.Profiles.FirstOrDefault(p =>
                 string.Equals(p.Name, o.Profile, StringComparison.OrdinalIgnoreCase));
             if (profile is null)
             {
-                ConnectionStatus = $"Startup: no profile named '{o.Profile}'";
+                ReportStartupProblem($"Startup: no profile named '{o.Profile}'");
                 ErrorLog.Log("ResolveStartupConfig",
                     new InvalidOperationException($"No profile named '{o.Profile}'"));
                 // Fall through: an explicit --host can still drive the connect.
@@ -6619,7 +6622,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             cfg = new ConnectionConfig { Mode = mode };
         }
 
-        // Lich proxy (--mode=proxy, or a Lich proxy profile): Genie logs in, so it
+        // Lich proxy (--mode=proxy / genie4, or a Lich proxy profile): Genie logs in, so it
         // needs a profile with a saved password; host/port are the Lich end.
         if (mode == ConnectionMode.LichProxy)
         {
@@ -6630,12 +6633,22 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             {
                 // Name what was actually asked for: the flag, or a profile
                 // saved as a Lich proxy that has no password.
-                ConnectionStatus = o.Mode is null && profile is not null
+                ReportStartupProblem(o.Mode is null && profile is not null
                     ? $"Startup: profile '{profile.Name}' logs in with Genie and plays through Lich, " +
                       "so it needs a saved password"
-                    : $"Startup: --mode={o.ModeText ?? "genie4"} is the Lich proxy, which logs in with Genie, so it " +
+                    : $"Startup: --mode={o.ModeText ?? "proxy"} is the Lich proxy, which logs in with Genie, so it " +
                       "needs --profile=NAME for a direct profile with a saved password. " +
-                      "To attach to a headless Lich, use --mode=headless.";
+                      "To attach to a headless Lich, use --mode=headless.");
+                return (null, null);
+            }
+            // --mode=proxy / lichproxy used to attach to a headless Lich. A
+            // shortcut that still names a port a Lich proxy doesn't listen on
+            // (8000, not the instance's game port) is most likely one of those:
+            // refuse it rather than send the login and game key there.
+            var proxyPort = Genie.Core.Connection.LichGameProxy.ListenPort(cfg.GameCode);
+            if (o.ModeChangedMeaning && o.Port is int givenPort && proxyPort > 0 && givenPort != proxyPort)
+            {
+                ReportStartupProblem(StartupModeChangedMessage(o.ModeText!, givenPort, proxyPort));
                 return (null, null);
             }
             return (cfg with
@@ -6672,13 +6685,24 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         return (cfg, profile);
     }
 
-    /// <summary>What a startup <c>--mode=proxy</c> / <c>--mode=lichproxy</c> says
-    /// instead of connecting.</summary>
-    internal static string StartupModeChangedMessage(string modeText) =>
-        $"Startup: --mode={modeText} is not used any more: Genie used it for attaching to a headless " +
-        "Lich, but Lich itself calls the other mode its proxy. Use --mode=headless to attach " +
-        "to a Lich started with --login … --headless PORT, or --mode=genie4 to log in with Genie and " +
-        "play through a Lich proxy (Genie 4's #lc).";
+    /// <summary>
+    /// A launch flag that stops the startup connect: shown in the title bar
+    /// (<see cref="ConnectionStatus"/>) and in the game window, where the player
+    /// looks when a shortcut didn't connect.
+    /// </summary>
+    private void ReportStartupProblem(string message)
+    {
+        ConnectionStatus = message;
+        GameText.AddSystemLine(message);
+    }
+
+    /// <summary>What a startup <c>--mode=proxy</c> / <c>--mode=lichproxy</c> with a
+    /// headless-looking <c>--port</c> says instead of connecting.</summary>
+    internal static string StartupModeChangedMessage(string modeText, int port, int proxyPort) =>
+        $"Startup: not connecting. --mode={modeText} is the Lich proxy (Genie 4 style), which listens on the " +
+        $"instance's game port ({proxyPort}), but --port is {port}. Before the modes took Lich's names, " +
+        $"--mode={modeText} attached to a headless Lich: to do that, use --mode=headless. For a Lich proxy " +
+        "on another port, use --mode=genie4.";
 
     /// <summary>Builds a ready-to-connect <see cref="ConnectionConfig"/> from a
     /// saved profile, decrypting the stored password for the SGE path.</summary>
