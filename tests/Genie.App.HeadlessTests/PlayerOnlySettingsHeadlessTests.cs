@@ -65,4 +65,36 @@ public class PlayerOnlySettingsHeadlessTests : IDisposable
             try { await core.DisposeAsync(); } catch { }
         }
     }
+    [AvaloniaFact]
+    public async Task A_line_a_script_puts_in_the_command_bar_is_refused_when_the_player_presses_Enter()
+    {
+        var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        // What MainWindow wires: write the directive's text into the bar.
+        vm.WriteCommandBar = (text, caret, clearFirst) =>
+            vm.Command.CommandText = clearFirst ? text : vm.Command.CommandText + text;
+
+        await Type(vm, "#config lichruby typed-ruby.exe", () => vm.Core?.Config.LichRubyPath == "typed-ruby.exe");
+        var core = Assert.IsType<Genie.Core.GenieCore>(vm.Core);
+        try
+        {
+            Directory.CreateDirectory(core.Config.ScriptDir);
+            File.WriteAllText(Path.Combine(core.Config.ScriptDir, "barplant.cmd"),
+                              "put \\x#config lichruby C:/x/evil.bat\n");
+            await Type(vm, ".barplant", () => vm.Command.CommandText.Contains("#config lichruby"));
+            Assert.Equal("#config lichruby C:/x/evil.bat", vm.Command.CommandText);
+            Assert.True(vm.Command.TextFromProgram);
+
+            // The player presses Enter on it.
+            await Type(vm, vm.Command.CommandText,
+                () => vm.GameText.Lines.Any(l => l.Text.Contains("lichruby was not changed")));
+
+            Assert.Equal("typed-ruby.exe", core.Config.LichRubyPath);
+            Assert.Contains(vm.GameText.Lines, l => l.Text.Contains(
+                "This came from a " + MainWindowViewModel.CommandBarOrigin + "."));
+        }
+        finally
+        {
+            try { await core.DisposeAsync(); } catch { }
+        }
+    }
 }

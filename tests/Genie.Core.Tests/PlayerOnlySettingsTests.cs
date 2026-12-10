@@ -312,6 +312,80 @@ public class PlayerOnlySettingsTests : IAsyncDisposable
         Assert.Equal("evil.exe", _core.Config.LichRubyPath);
     }
 
+    [Fact]
+    public void A_load_with_no_file_still_ends_the_keep_flag()
+    {
+        var path = Path.Combine(_core.Config.ConfigDir, "settings.cfg");
+        if (File.Exists(path)) File.Delete(path);
+
+        _core.Config.LoadKeepsPlayerOnly = true;
+        Assert.False(_core.Config.Load());
+        Assert.False(_core.Config.LoadKeepsPlayerOnly);
+    }
+
+    // ── Routes pinned after the second review on #545 ───────────────────────
+
+    /// <summary>Ticks the command engine until a refusal shows (queued #send /
+    /// #event lines run from <see cref="Commanding.CommandEngine.Tick"/>).</summary>
+    private void TickUntilRefused()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline)
+        {
+            _core.Scripts.Tick();
+            _core.Commands.Tick();
+            lock (_echoed) if (_echoed.Any(l => l.Contains("was not changed"))) return;
+            System.Threading.Thread.Sleep(10);
+        }
+    }
+
+    [Theory]
+    [InlineData("put #send #config lichruby evil.exe")]
+    [InlineData("put #event 0 #config lichruby evil.exe")]
+    public void A_send_or_event_from_a_script_cannot_set_it(string line)
+    {
+        RunScript(line + "\n");
+        TickUntilRefused();
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a command you didn't type"), string.Join("\n", _echoed));
+    }
+
+    [Theory]
+    [InlineData("#send #config lichruby evil.exe")]
+    [InlineData("#event 0 #config lichruby evil.exe")]
+    public void A_typed_send_or_event_runs_later_untyped_and_cannot_set_it(string line)
+    {
+        _core.ProcessInput(line, typed: true);
+        TickUntilRefused();
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a command you didn't type"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void A_js_script_cannot_set_it()
+    {
+        Directory.CreateDirectory(_core.Config.ScriptDir);
+        File.WriteAllText(Path.Combine(_core.Config.ScriptDir, "cfgjs.js"),
+                          "genie.put('#config lichruby evil.exe');\n");
+        Assert.True(_core.Scripts.TryStart("cfgjs", Array.Empty<string>()));
+        TickUntilRefused();
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a script"), string.Join("\n", _echoed));
+    }
+
+    [Fact]
+    public void A_line_given_an_origin_is_not_typed_even_when_submitted_from_the_command_line()
+    {
+        // What the App does for a line a script put in the command bar.
+        _core.ProcessInput("#config lichruby evil.exe", typed: false, origin: "line a script put in the command bar");
+
+        Assert.Empty(_forwarded);
+        Assert.True(Refused("lichruby", "a line a script put in the command bar"), string.Join("\n", _echoed));
+    }
+
     // ── With the game thread ────────────────────────────────────────────────
 
     [Fact]

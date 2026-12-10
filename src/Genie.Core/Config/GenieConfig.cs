@@ -1086,6 +1086,9 @@ public sealed class GenieConfig
 
     public bool Load(string fileName = "settings.cfg")
     {
+        // The flag is for this load only, whether or not there is a file to read.
+        var keepPlayerOnly = LoadKeepsPlayerOnly;
+        LoadKeepsPlayerOnly = false;
         var path = Path.IsPathRooted(fileName) ? fileName : Path.Combine(ConfigDir, fileName);
         if (!File.Exists(path)) return false;
         var rows = File.ReadLines(path)
@@ -1098,8 +1101,6 @@ public sealed class GenieConfig
         // and its `automapper` value is not a choice the user made, so it is
         // ignored and the mapper stays on (the default).
         bool savedSince401 = rows.Any(p => p[1].Equals(SessionOnlyKey, StringComparison.OrdinalIgnoreCase));
-        var keepPlayerOnly = LoadKeepsPlayerOnly;
-        LoadKeepsPlayerOnly = false;
         foreach (var parts in rows)
         {
             if (keepPlayerOnly && IsPlayerOnly(parts[1])) continue;

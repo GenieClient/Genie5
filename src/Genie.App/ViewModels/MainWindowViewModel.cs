@@ -1593,7 +1593,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                     s.NotifyChanged();
             });
 
-        Command = new CommandViewModel(SendCommand,
+        Command = new CommandViewModel((cmd, typed) => SendCommand(cmd, typed),
             () => _core?.Config?.HistoryMinLength ?? Genie.Core.Config.GenieConfig.DefaultHistoryMinLength);
 
         var factory = new GenieDockFactory(this);
@@ -6072,7 +6072,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // and the caret, so the write hops through the hook MainWindow sets.
         _core.CommandBarRequested += d =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                WriteCommandBar?.Invoke(d.Text, d.CaretIndex, d.ClearFirst));
+            {
+                WriteCommandBar?.Invoke(d.Text, d.CaretIndex, d.ClearFirst);
+                // A line a program wrote isn't typed, even after the player
+                // presses Enter on it: it can't set a player-only #config key.
+                Command.MarkWrittenByProgram();
+            });
 
         // DR's disconnect verbs (the login banner says "Type QUIT or EXIT!"): a
         // server close that follows a deliberate quit/exit ends the session on
@@ -8017,7 +8022,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         GameText.AddSystemLine($"[layout] deleted '{name}'");
     }
 
-    private Task SendCommand(string cmd)
+    /// <param name="typed">False when a script, trigger, alias or macro wrote
+    /// the line into the command bar (<see cref="CommandViewModel.TextFromProgram"/>).</param>
+    private Task SendCommand(string cmd, bool typed = true)
     {
         if (string.IsNullOrWhiteSpace(cmd)) return Task.CompletedTask;
 
@@ -8054,9 +8061,15 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         // The command line is the one place input is typed: only it may set a
         // setting that starts a program or sends the login elsewhere (#config).
-        _core!.ProcessInput(cmd, typed: true);
+        // A line a program put in the bar is not typed, Enter or not.
+        if (typed) _core!.ProcessInput(cmd, typed: true);
+        else _core!.ProcessInput(cmd, typed: false, origin: CommandBarOrigin);
         return Task.CompletedTask;
     }
+
+    /// <summary>Names a submitted line a program wrote into the command bar, in a
+    /// refusal ("This came from a line ...") and in <c>#config tracesends</c>.</summary>
+    public const string CommandBarOrigin = "line a script, trigger, alias or macro put in the command bar";
 
     /// <summary>
     /// Recognize a <c>#connect</c> / <c>#reconnect</c> / <c>#lichconnect</c> typed

@@ -2578,7 +2578,10 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// </summary>
     /// <param name="typed">True only for a line the player typed on the command
     /// line; it may set <see cref="Config.GenieConfig.IsPlayerOnly"/> keys.</param>
-    public void ProcessInput(string input, string? echoOverride = null, bool typed = false)
+    /// <param name="origin">What wrote the line, when it was not the player
+    /// (for example a line a script put in the command bar): named in a
+    /// refusal and by <c>#config tracesends</c>. Empty for typed input.</param>
+    public void ProcessInput(string input, string? echoOverride = null, bool typed = false, string origin = "")
     {
         // #251: typed input runs on the game thread, interleaving with game
         // traffic at line boundaries (the loop item is the serialization unit,
@@ -2587,13 +2590,13 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // input echo itself at submit time, so typing feels instant under load.
         if (_loop is { IsOnLoop: false } loop)
         {
-            loop.Post(() => ProcessInputCore(input, echoOverride, typed));
+            loop.Post(() => ProcessInputCore(input, echoOverride, typed, origin));
             return;
         }
-        ProcessInputCore(input, echoOverride, typed);
+        ProcessInputCore(input, echoOverride, typed, origin);
     }
 
-    private void ProcessInputCore(string input, string? echoOverride, bool typed)
+    private void ProcessInputCore(string input, string? echoOverride, bool typed, string origin = "")
     {
         // Console /commands owned by a built-in tracker (e.g. /spelltimer, /exp,
         // /tt) are handled client-side and never reach the game or the triggers.
@@ -2626,6 +2629,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // ClassCommand_SendText). A second pass here made every typed line fire
         // its triggers twice, and fed typed # commands to triggers, which
         // Genie 4 never does.
+        using var _ = origin.Length > 0 ? Commands.PushOrigin(origin) : null;
         Commands.ProcessInput(input, echoOverride, typed: typed);
     }
 

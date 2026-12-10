@@ -1,3 +1,22 @@
+# Genie 5 — next release
+
+## ✨ New
+- **Scripts can't change the settings that start a program** — `lichruby` /
+  `rubypath`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`,
+  `editor`, `plugindir` and `configdir` are set only from a line you type. From a script,
+  trigger, alias, macro, link or button the change is refused with a line saying why,
+  and the script carries on. A script's `#config load` keeps them as they are, and a
+  line a script or trigger puts in the command bar (`\x` / `@`) is refused even when
+  you press Enter on it. Genie 4 allowed it; no script in DR-Genie-Scripts sets any of
+  them ([#538](https://github.com/GenieClient/Genie5/issues/538)).
+  - **Your own aliases and macros are refused too.** An alias or macro that sets one of
+    these keys now says it was not changed; type the `#config` line instead.
+  - **A Genie 4 script that swaps `lichargs` per character** (or sets any of these keys)
+    gets the refusal line and carries on with the setting as it was. Set the value once
+    by typing it; with `{character}` in `lichargs`, one value serves every character.
+  - **A `$variable` in a typed `#config` line** doesn't count as typed:
+    `#config lichargs --login $mychar` is refused. Type the value itself.
+
 # Genie 5 — v5.1.0-beta.3
 
 The third test build of 5.1.0. It is v5.1.0-beta.2 plus two fixes: a script condition
@@ -51,13 +70,6 @@ Up-arrow history, and two Genie windows no longer undo each other's saved profil
 Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for it.
 
 ## ✨ New
-- **Scripts can't change the settings that start a program** — `lichruby` /
-  `rubypath`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`,
-  `editor`, `plugindir` and `configdir` are set only from a line you type. From a script,
-  trigger, alias, macro, link or button the change is refused with a line saying why,
-  and the script carries on. A script's `#config load` keeps them as they are. Genie 4
-  allowed it; no script in DR-Genie-Scripts sets any of them
-  ([#538](https://github.com/GenieClient/Genie5/issues/538)).
 - **Load Layout ▸ Browse for Layout…, as in Genie 4** — Load Layout listed the saved
   layouts and could not reach a file anywhere else. The list now ends with **Browse
   for Layout…**, which loads a layout file from any folder, a Genie 4 `.layout` file
