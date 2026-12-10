@@ -12,8 +12,9 @@ namespace Genie.App.Tests;
 /// (Lich started with <c>--genie</c> and no <c>--login</c>, "pretending to be"
 /// the game host) is the Lich proxy. The stored enum numbers are unchanged, so
 /// saved profiles keep their connection. <c>--mode=headless</c> is the headless
-/// attach and <c>--mode=genie4</c> the Lich proxy; <c>--mode=proxy</c>, which
-/// meant the headless attach before the rename, is refused.
+/// attach and <c>--mode=proxy</c> (or <c>genie4</c>) the Lich proxy.
+/// <c>--mode=proxy</c> meant the headless attach before the rename, so it is
+/// refused with a headless-looking <c>--port</c>.
 /// </summary>
 public class LichModeNamesTests
 {
@@ -32,23 +33,22 @@ public class LichModeNamesTests
     [InlineData("headless",   ConnectionMode.LichHeadless)]
     [InlineData("detachable", ConnectionMode.LichHeadless)]
     [InlineData("lich",       ConnectionMode.LichHeadless)]   // older spelling
+    [InlineData("proxy",      ConnectionMode.LichProxy)]
+    [InlineData("lichproxy",  ConnectionMode.LichProxy)]
     [InlineData("genie4",     ConnectionMode.LichProxy)]
     [InlineData("relay",      ConnectionMode.LichProxy)]      // older spelling
     [InlineData("lichrelay",  ConnectionMode.LichProxy)]
     public void Startup_mode_spellings(string spelling, ConnectionMode expected) =>
         Assert.Equal(expected, StartupOptions.Parse(new[] { $"--mode={spelling}" }).Mode);
 
-    /// <summary>They meant the headless attach before the rename; now refused (see
-    /// LichProxyAppWiringTests) rather than read either way.</summary>
+    /// <summary>They meant the headless attach before the rename; a shortcut
+    /// that still names a headless port with them is refused (see
+    /// LichProxyAppWiringTests).</summary>
     [Theory]
     [InlineData("proxy")]
     [InlineData("lichproxy")]
-    public void Startup_proxy_spellings_name_no_mode(string spelling)
-    {
-        var o = StartupOptions.Parse(new[] { $"--mode={spelling}" });
-        Assert.Null(o.Mode);
-        Assert.True(o.ModeChangedMeaning);
-    }
+    public void Startup_proxy_spellings_are_marked_as_changed(string spelling) =>
+        Assert.True(StartupOptions.Parse(new[] { $"--mode={spelling}" }).ModeChangedMeaning);
 
     /// <summary>Saved profiles store the number. Before the rename 1 was
     /// LichProxy (the headless attach) and 3 was LichRelay (Genie 4's #lc);
