@@ -4,13 +4,18 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 > Genie 5 is **stable** as of v5.0.0. Stable releases are tagged like `v5.0.1` or `v5.1.0`; test builds of the next stable release are published as pre-releases, tagged like `v5.1.0-beta.1` (builds before 5.0.0 were `v5.0.0-alpha.N` and `v5.0.0-beta.N`). **Windows** release binaries are **EV code-signed** under **Shadow Realms LLC**, the project's support partner; **macOS and Linux** builds are unsigned for now and show a first-launch warning — see [Installation](Installation#platform-first-launch-notes).
 
-## Test build: v5.1.0-beta.2
+## Test build: v5.1.0-beta.3
 
-**The second pre-release of 5.1.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.1.0 is due on Saturday 19 December. The quickest way to help is the [Live Walk](Live-Walk), about 30 minutes in one sitting.
+**The third pre-release of 5.1.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.1.0 is due on Saturday 19 December. The quickest way to help is the [Live Walk](Live-Walk), about 30 minutes in one sitting.
 
 > **⚠ Some things behave differently, most of them to match Genie 4.** A script holds one action per trigger, so two different commands on the same trigger no longer both run. Loading a map turns Record off. A typed `#` command no longer sets off a trigger. Dragging over text in the game window now copies it, replacing what was on the clipboard (`#config copyonselect off` turns that off). A vitals preset's background colours the bar's label, and the track has a preset of its own (`health.track` and the like); saved colours move over by themselves.
 
-**New since beta.1:**
+**New since beta.2:**
+
+- **Hyphenated words in script conditions** — with `%bag` holding `multi-strapped carryall`, `if (%bag != 0)` is now true, as in Genie 4; subtraction such as `%count-1` is unchanged ([#556](https://github.com/GenieClient/Genie5/issues/556)).
+- **Updating a loaded plugin works on Windows** — the update no longer fails with "Access to the path is denied", and a new DLL that does not load is taken out again ([#523](https://github.com/GenieClient/Genie5/issues/523)).
+
+**From beta.2:**
 
 - **Direct login through Lich** — Genie logs in and plays through Lich, as Genie 4's `#lc` did, so Lich needs no saved login; see [Lich 5 Integration](Lich-5-Integration) ([#447](https://github.com/GenieClient/Genie5/issues/447)).
 - **Load Layout ▸ Browse for Layout…** — loads a layout file from any folder, a Genie 4 `.layout` included ([#481](https://github.com/GenieClient/Genie5/issues/481)).
@@ -43,7 +48,7 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 Thanks @syntaki, @dylb0t, @mrhoribu and @Azothy for the reports and fixes in these builds.
 
-[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.1.0-beta.2)
+[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.1.0-beta.3)
 
 ## Latest: v5.0.1 — Safe Keeping
 

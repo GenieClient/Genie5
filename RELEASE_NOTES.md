@@ -1,4 +1,13 @@
-# Genie 5 — next release
+# Genie 5 — v5.1.0-beta.3
+
+The third test build of 5.1.0. It is v5.1.0-beta.2 plus two fixes: a script condition
+reads a hyphenated word as text, and updating a loaded plugin works on Windows.
+Installs on the **beta** channel are offered it (**Help ▸ Check for Updates**,
+**Channel** set to **beta**); installs on the stable channel are not. 5.1.0 is due on
+Saturday 19 December.
+
+Everything in v5.1.0-beta.2 and v5.1.0-beta.1 is in this build as well; see those
+builds' notes for it.
 
 ## 🐛 Fixes
 - **A hyphenated name in a script condition is text, not a subtraction** — an unquoted
