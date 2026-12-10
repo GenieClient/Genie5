@@ -53,6 +53,11 @@ updates:
       test:
         patterns: ["xunit*", "Microsoft.NET.Test.Sdk"]
         update-types: [minor, patch]
+      # Read-aloud (TTS). CI plays no audio, so these pass CI untested: one PR
+      # for the lot, to try #speak and a voice install by hand before merging.
+      tts-audio:
+        patterns: ["org.k2fsa.sherpa.onnx", "PortAudioSharp2"]
+        update-types: [minor, patch]
     # Velopack must match the vpk tool release.yml installs
     # (dotnet tool install -g vpk --version X). Dependabot can't edit those
     # lines, so build.yml fails a Velopack bump until they match.
@@ -70,6 +75,11 @@ updates:
       - dependency-name: "Avalonia*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "ReactiveUI*"
+        update-types: ["version-update:semver-major"]
+      # TTS native audio: a major is a by-hand upgrade (see the tts-audio group).
+      - dependency-name: "org.k2fsa.sherpa.onnx"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "PortAudioSharp2"
         update-types: ["version-update:semver-major"]
 
   # global.json. Stays on .NET 10; a new major is a deliberate upgrade.
