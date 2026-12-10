@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Genie.Plugins.Abstractions/Genie.Plugins.Abstractions.csproj" />
+    <EmbeddedResource Include="message.txt" LogicalName="message.txt" />
   </ItemGroup>
 </Project>

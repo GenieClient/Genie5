@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <Version>5.0.0</Version>
+    <DefineConstants>$(DefineConstants);NEEDS_NEWER_HOST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Genie.Plugins.Abstractions/Genie.Plugins.Abstractions.csproj" />
+    <Compile Include="../Genie.TestPlugin/PalettePlugin.cs" Link="PalettePlugin.cs" />
+  </ItemGroup>
+</Project>

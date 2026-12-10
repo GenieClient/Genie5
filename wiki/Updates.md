@@ -43,7 +43,7 @@ The Maps tab (equivalently **Maps ▸ Update from Official Repo…**) pulls the 
 
 ## Plugins
 
-The Plugins tab checks each installed plugin against its configured release feed and offers updates. It uses the version declared by the plugin loaded from that feed’s DLL, or the file version if the DLL is installed and unloaded. See [Plugins](Plugins) for installing and managing them.
+The Plugins tab checks each installed plugin against its configured release feed and offers updates. It uses the version declared by the plugin loaded from that feed’s DLL, or the file version if the DLL is installed and unloaded. **Update** on a loaded plugin replaces its DLL and reloads it. If the new DLL does not load, the previous one is put back and reloaded, and the update says it failed. Until Genie next starts, the reloaded plugin runs from a copy named `<random>.plugin-image` in the Plugins folder, so a plugin that builds a file name from its own DLL's name sees that name until the restart. On Windows the old DLL stays there under such a name too. Genie deletes `.plugin-image` files when it loads the Plugins folder and no running Genie still uses them. See [Plugins](Plugins) for installing and managing them.
 
 ![The Plugins tab with no plugin sources yet — the description, Add Source and the trust tip](images/updates-dialog-plugins.png)
 

@@ -12,5 +12,7 @@
     <Project Path="tests/Genie.App.Tests/Genie.App.Tests.csproj" />
     <Project Path="tests/Genie.Core.Tests/Genie.Core.Tests.csproj" />
     <Project Path="tests/Genie.TestPlugin/Genie.TestPlugin.csproj" />
+    <Project Path="tests/Genie.TestPlugin.NewerHost/Genie.TestPlugin.NewerHost.csproj" />
+    <Project Path="tests/Genie.TestPlugin.Update/Genie.TestPlugin.Update.csproj" />
   </Folder>
 </Solution>
