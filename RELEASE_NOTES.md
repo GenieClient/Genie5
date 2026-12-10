@@ -1,4 +1,19 @@
-# Genie 5 — next release
+# Genie 5 — v5.1.0-beta.2
+
+The second test build of 5.1.0. Like the first, it is a pre-release: installs on the
+**beta** channel are offered it (**Help ▸ Check for Updates**, **Channel** set to
+**beta**); installs on the stable channel are not. 5.1.0 is due on Saturday 19
+December.
+
+What is new since v5.1.0-beta.1: Genie can log in itself and play through Lich, as
+Genie 4's `#lc` did, so Lich needs no saved login. Load Layout can open a layout file
+from any folder. Genie starts in your global default layout, `#layout load` takes the
+names a Genie 4 script uses, and Configuration ▸ Layout for another profile changes
+that profile and not the open windows. The Room window uses its own font and colours.
+Switching character no longer looks like a disconnect. Short commands stay out of the
+Up-arrow history, and two Genie windows no longer undo each other's saved profiles.
+
+Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for it.
 
 ## ✨ New
 - **Load Layout ▸ Browse for Layout…, as in Genie 4** — Load Layout listed the saved
@@ -7,6 +22,20 @@
   included. The file is applied, not added to the list; **Save Layout As…** keeps
   it. A file that is not a layout, or that names no window Genie has, is refused and
   nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
+
+- **Direct login through Lich, as Genie 4's `#lc` did** — Genie could only attach
+  to a Lich that had logged in on its own, which needs a login saved in Lich; most
+  Genie 4 setups never had one. A new connection mode, **Direct login through Lich
+  (Genie 4 style)**, has Genie log in with your account and password and send the
+  game key to Lich, which opens the game connection. Start Lich with `--genie` and
+  the instance flag and without `--login`, or let Genie start it with
+  `#config lichautolaunch on`. `#lc <profile>` and
+  `#lc <account> <password> <character> <game>` connect this way, and
+  `#config lichserver` / `#config lichport` say where Lich listens, as in Genie 4
+  (port `0`, the default, is the instance's own game port). Genie checks that Lich
+  is listening before it logs in. See
+  [Lich 5 Integration](https://github.com/GenieClient/Genie5/wiki/Lich-5-Integration).
+  Thanks @mrhoribu ([#447](https://github.com/GenieClient/Genie5/issues/447)).
 
 ## 🐛 Fixes
 - **Short commands stay out of the Up-arrow history, as in Genie 4** — every
@@ -62,6 +91,23 @@
   and change as soon as you set them. The description takes `roomdesc`, and exits,
   players and objects take the window's text colour. Thanks @dylb0t
   ([#424](https://github.com/GenieClient/Genie5/issues/424)).
+- **Configuration opens another profile's Names and Presets with what is saved for
+  it** — with a profile picked that is not the connected one, or with nothing
+  connected, the Names and Presets tabs opened empty or with the connected
+  character's entries, and a save could drop what the picked profile already had.
+  They now load the saved names and preset colours for that profile, a character's
+  entries over the shared ones, and each entry is saved back where it came from.
+  Thanks @syntaki ([#517](https://github.com/GenieClient/Genie5/issues/517)).
+- **Manage Layouts refuses a rename onto another layout** — renaming a layout to a
+  name already taken, a shipped layout's or another spelling of an existing one
+  included, replaced that layout. The rename is now refused and both are kept. A
+  rename that changes only the case of a layout's own name (`two` to `Two`) works
+  on every system, and a default layout follows its new name. Thanks @syntaki
+  ([#521](https://github.com/GenieClient/Genie5/issues/521)).
+- **A disconnect no longer fails when the game closes the connection at the same
+  moment** — on Windows, a connection the server reset just as Genie was
+  disconnecting or closing made the disconnect itself fail with an error. It now
+  ends quietly. Thanks @mrhoribu ([#540](https://github.com/GenieClient/Genie5/pull/540)).
 - **Two Genie windows no longer undo each other's saved profiles** — each window used
   to write its whole profile list at every save. A profile added in one window, saved
   password included, was dropped by the next save in another, and a startup layout set
