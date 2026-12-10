@@ -484,6 +484,8 @@ Every rule editor has a **Scope** field ("This character" / "All characters" —
 
 A Configuration draft loads the saved name highlights and preset colours for the profile in the picker. When there is no saved profile, it opens the shared names and colours.
 
+The **Layout** tab works the same way: for a profile that is not the connected one it shows that profile's saved window settings, and Apply saves them for its next connect without changing the windows on screen.
+
 Shared rules get per-character safeguards: deleting a shared rule while connected asks whether to **disable it just for this character** (a reversible local opt-out) or remove it for everyone, and the Toggle button on a shared rule quietly writes the same local opt-out. Going the other way, **deleting a this-character rule that was overriding a shared one brings the shared one back straight away**, with no reconnect needed. The status line says so. On the Presets and Layout tabs, **Reset** on a this-character override does the same: it goes back to the shared setting when there is one, and to the built-in default otherwise.
 
 When you connect a different character in the same window, their name highlights and preset colours load over the shared settings. A built-in preset with no saved colour uses its stock colour.

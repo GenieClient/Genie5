@@ -54,6 +54,21 @@ public sealed class ConfigurationScopeSplitTests : IDisposable
             profileDirResolver: p => p is null ? _configDir : _profileDir);
     }
 
+    /// <summary>The dialog on the connected profile, whose window settings
+    /// are the live store (a profile that is not connected gets a draft of
+    /// its own, public #528).</summary>
+    private ConfigurationViewModel BuildConnected(WindowSettingsStore windows)
+    {
+        var profile = _store.Add("Renucci", "host", 11024, "ACCT", "", characterName: "Renucci");
+        return new ConfigurationViewModel(
+            core:               null,
+            configRoot:         _configDir,
+            profiles:           _store,
+            connectedProfile:   profile,
+            windowSettings:     windows,
+            profileDirResolver: p => p is null ? _configDir : _profileDir);
+    }
+
     private string G(string f) => Path.Combine(_configDir, f);
     private string P(string f) => Path.Combine(_profileDir, f);
 
@@ -228,7 +243,7 @@ public sealed class ConfigurationScopeSplitTests : IDisposable
         var talk    = windows.Register("talk", "Talk");
         talk.FontSize = 22;                                                  // this character's override
         talk.Scope    = RuleScope.Character;
-        var vm = Build(windows);
+        var vm = BuildConnected(windows);
 
         var changed = 0;
         talk.Changed += () => changed++;
@@ -258,7 +273,7 @@ public sealed class ConfigurationScopeSplitTests : IDisposable
         var windows = new WindowSettingsStore();
         windows.Register("talk", "Talk").Scope = RuleScope.Global;
         windows.Register("combat", "Combat");                                // Character by default
-        var vm = Build(windows);
+        var vm = BuildConnected(windows);
 
         vm.OnWindowSettingsChanged();
 

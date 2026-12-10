@@ -194,12 +194,49 @@ public class ConfigurationViewModel : ReactiveObject
         EditingConnected ? _core?.DialogMappings : GetDraftDialogMappings();
 
     /// <summary>
-    /// Per-window display settings. Currently always the live app-wide store
-    /// — per-profile draft layouts could be added later but in practice users
-    /// expect consistent window appearance regardless of which character is
-    /// active.
+    /// Per-window display settings of the selected profile: the live store
+    /// when that profile's folder is the one the live store was loaded from and
+    /// saves to, else a draft read from the selected profile's files (public
+    /// #528). The live store used to be handed out whichever profile was
+    /// picked, so an edit for another profile changed the open windows and
+    /// saved their settings over that profile's own.
     /// </summary>
-    public WindowSettingsStore WindowSettings => _windowSettings;
+    public WindowSettingsStore WindowSettings =>
+        EditingLiveWindowSettings ? _windowSettings : GetDraftWindowSettings();
+
+    /// <summary>True when the selected profile's folder is the live store's
+    /// own: the connected profile's, or the shared Config folder in a window
+    /// with no profile. Asked of the folder, not the profile, because that is
+    /// what <c>MainWindowViewModel.SaveWindowSettings</c> writes to.</summary>
+    private bool EditingLiveWindowSettings =>
+        ScopedRuleLoader.SameDirectory(_profileDirResolver(SelectedProfile),
+                                       _profileDirResolver(_connectedProfile));
+
+    private WindowSettingsStore? _draftWindowSettings;
+
+    /// <summary>The selected profile's window settings as its next connect
+    /// would load them: every window the session knows, at its registered
+    /// defaults, then the shared <c>windows.json</c>, then the profile's own.
+    /// Rows for windows this session has not opened are held by the store and
+    /// written back.</summary>
+    private WindowSettingsStore GetDraftWindowSettings()
+    {
+        if (_draftWindowSettings is not null) return _draftWindowSettings;
+        var draft = new WindowSettingsStore();
+        foreach (var live in _windowSettings.All.Values)
+            draft.Register(live.Id, live.DefaultTitle, live.RegisteredFontFamily, live.RegisteredFontSize);
+        try
+        {
+            foreach (var m in _persistence.LoadWindowSettings(Path.Combine(_configRoot, "windows.json")))
+                draft.Apply(m, RuleScope.Global);
+            if (!SingleLayer)
+                foreach (var m in _persistence.LoadWindowSettings(
+                             Path.Combine(_profileDirResolver(SelectedProfile), "windows.json")))
+                    draft.Apply(m, RuleScope.Character);
+        }
+        catch { /* an unreadable file leaves the defaults */ }
+        return _draftWindowSettings = draft;
+    }
 
     /// <summary>
     /// App-wide display / window-behaviour settings (Always on Top, …) — the
@@ -419,7 +456,7 @@ public class ConfigurationViewModel : ReactiveObject
         TrySave(() =>
         {
             Directory.CreateDirectory(profileDir);
-            _persistence.SaveWindowSettingsSplit(_windowSettings, profileDir, _configRoot);
+            _persistence.SaveWindowSettingsSplit(WindowSettings, profileDir, _configRoot);
         });
     }
 
@@ -542,11 +579,12 @@ public class ConfigurationViewModel : ReactiveObject
                 }
                 case "windows.json":
                 {
-                    if (!_windowSettings.All.TryGetValue(key, out var window)) return false;
+                    var windows = WindowSettings;
+                    if (!windows.All.TryGetValue(key, out var window)) return false;
                     var twin = _persistence.LoadWindowSettings(Path.Combine(_configRoot, "windows.json"))
                         .FirstOrDefault(m => m.Id.Equals(key, StringComparison.OrdinalIgnoreCase));
                     if (twin is null) return false;
-                    _windowSettings.Apply(twin, RuleScope.Global);
+                    windows.Apply(twin, RuleScope.Global);
                     window.NotifyChanged();
                     return true;
                 }
@@ -729,6 +767,7 @@ public class ConfigurationViewModel : ReactiveObject
         _draftClasses     = null;
         _draftVariables   = null;
         _draftDialogMappings = null;
+        _draftWindowSettings = null;
         _draftGlobalScope  = null;
         _draftProfileScope = null;
         _draftScopesBuilt  = false;

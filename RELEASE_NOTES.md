@@ -9,6 +9,16 @@
   nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
 
 ## 🐛 Fixes
+- **Configuration ▸ Layout for another profile changes that profile, not the
+  open windows** — with one character connected and another profile picked in
+  the Profile box, the Layout tab showed the connected character's window
+  settings, Apply changed the connected character's windows at once, and the
+  save wrote those settings over the picked profile's own. The tab now shows
+  the picked profile's saved window settings and saves the edit to that
+  profile only; it takes effect the next time that profile connects, as the
+  notice in the dialog says. The same holds with no character connected and a
+  saved profile picked
+  ([#528](https://github.com/GenieClient/Genie5/issues/528)).
 - **Genie starts in the global default layout, as in Genie 4** — Genie always
   opened in its built-in tabbed layout and applied a default layout only when a
   character connected, so a windowed default came up tabbed until then. With a
