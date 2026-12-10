@@ -147,6 +147,17 @@ Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for
   none). The list starts empty with this version, so each spell has to show once
   before it reads `0` at login
   ([#531](https://github.com/GenieClient/Genie5/issues/531)).
+- **A hyphenated name in a script condition is text, not a subtraction** — an unquoted
+  word with a hyphen in it, such as an item's name that a variable puts into a condition
+  (`multi-strapped carryall`), was read as one word minus another. Each half counted as
+  0, so `if (%bag != 0)` was false, two different hyphenated names compared as equal, and
+  nothing warned. A hyphen directly between two words is now part of the text, so the
+  name is not `0` and not `wolf-hide pouch`, as in Genie 4. Subtraction is unchanged
+  wherever a number, a function call or a space stands next to the minus sign, and
+  between `true` and `false`: `10-3`, `%count-1`, `len(x)-1`, `a - b`. Two words with
+  only a minus sign between them (`%a-%b` when both hold words) gave `0`, or 1 or -1 when
+  one of them was `true` or `false`, and now give the joined text; write `%a - %b` to
+  subtract ([#556](https://github.com/GenieClient/Genie5/issues/556)).
 - **A second character in the same window starts with its own names and preset colours** —
   connecting a different character in one window kept the first character's name
   highlights and preset colours, and the next save wrote them into the second

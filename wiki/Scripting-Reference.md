@@ -296,7 +296,7 @@ prints `BROADSWORD is a sword`.
 ### Values
 
 - **Numbers** — `12`, `3.5`. **Strings** — `"in quotes"`, with `\n`, `\t`, `\r`, `\\` and `\"` escapes; any other backslash is kept as-is, so regex escapes like `\d` pass through. `true` / `false`.
-- **Bare words** are text, and may run to several words: `$guild = Moon Mage` compares against `Moon Mage`. A bare phrase ends at an operator or at the words `and`, `or`, `not`, `eq`.
+- **Bare words** are text, and may run to several words: `$guild = Moon Mage` compares against `Moon Mage`. A bare phrase ends at an operator or at the words `and`, `or`, `not`, `eq`. A hyphen directly between two words is part of the text, so `%bag != 0` works when `%bag` holds `multi-strapped carryall`; see `-` under Operators for where it subtracts.
 - **An empty operand is the empty string**, not an error: with `%kcast` unset, `(%kcast = 1)` becomes `( = 1)`, which is simply false.
 - **True or false.** A value is false when it's empty, `0`, `false` (any case), or an undefined variable left literal (`if (%unsetvar)` is false); everything else is true.
 - **Results.** `eval` stores whole numbers without a decimal point (`4`), other numbers as-is (`2.5`), and comparisons as `true` / `false`. `evalmath` turns the result into a number (`true` → `1`).
@@ -311,7 +311,7 @@ From lowest to highest precedence:
 | 2 | `&&`, `and` | Both sides true. |
 | 3 | `!`, `not` | Negation. It binds more loosely than a comparison, so `!$hidden = 1` means `!($hidden = 1)`. |
 | 4 | `=`, `==`, `eq`, `!=`, `<>`, `<`, `<=`, `>`, `>=` | One comparison at a time — `1 < 2 < 3` is a parse error, so write `(1 < 2) and (2 < 3)`. Numeric when **both** sides are numbers, otherwise a case-sensitive text comparison. |
-| 5 | `+`, `-` | `+` adds two numbers but joins text when either side isn't a number (`"HP: " + 5` → `HP: 5`). `-` is always numeric. |
+| 5 | `+`, `-` | `+` adds two numbers but joins text when either side isn't a number (`"HP: " + 5` → `HP: 5`). `-` is numeric, and a side that isn't a number counts as `0`. The one exception is a `-` directly between two bare words (`wolf-hide`), which is a hyphen and part of the text. It still subtracts next to a number, a function call or a space, and between `true` and `false` at the start of a value: `10-3`, `%count-1`, `len(x)-1`, `true-false`, `a - b`. So a name such as `mark-3` still needs quotes, and `true-blue dye` is a name. Put spaces around a subtraction of two variables that can both hold words: `%a - %b`. |
 | 6 | `*`, `/`, `%` | Numeric; a non-number counts as `0`. Dividing (or `%`) by `0` gives `0`. Put spaces around `%` (`7 % 2`): written `7%2`, the `%2` is read as script argument 2 before the expression is evaluated. |
 | 7 (highest) | unary `-`, `( … )`, function calls | |
 
