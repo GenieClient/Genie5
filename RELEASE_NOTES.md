@@ -1,3 +1,19 @@
+# Genie 5 — next release
+
+## 🐛 Fixes
+- **The flags check at login no longer names flags that Genie itself does not read** —
+  the check named each of eleven game flags that was in another state than on the
+  character it was recorded from, and said that room, combat and prompt parsing may
+  misbehave. Five of them change text that nothing built in matches: BattleBrief and
+  CombatBrief (the wording of combat lines), StatusPrompt (the prompt text, which goes
+  to `$prompt` as it comes), ConciseThoughts (the length of thoughts) and HidePreStrings
+  (other players' titles in the room). They are off the list, so a character that
+  differs only in those gets no line. A trigger or script of your own that matches such
+  text still needs the flag the way it was written for. The other six are checked as
+  before (RoomNames, Description, RoomBrief, MonsterBold, HidePostStrings, ShowRoomID),
+  and the line now speaks of room parsing only
+  ([#562](https://github.com/GenieClient/Genie5/issues/562)).
+
 # Genie 5 — v5.1.0-beta.3
 
 The third test build of 5.1.0. It is v5.1.0-beta.2 plus two fixes: a script condition
