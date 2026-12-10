@@ -26,6 +26,12 @@ namespace Genie.App.Tests;
 /// temp directory via its Task 10 <c>dataDirectoryOverride</c> seam instead of
 /// letting it discover the real per-user Genie5 AppData folder.</para>
 /// </summary>
+// A MainWindowViewModel that builds its core (the first command or connect does
+// it) points the shared highlight, preset and name engines (UserHighlights.Engine,
+// DefaultHighlights.PresetEngine / NameEngine) at that core and does not put them
+// back. Outside this collection that swapped an engine under a test that was
+// using one, which failed now and then.
+[Collection("highlight-statics")]
 public class DockFactoryEditorWindowTests
 {
     private static readonly string[] StreamIds =

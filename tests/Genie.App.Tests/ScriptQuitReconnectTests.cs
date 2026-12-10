@@ -12,6 +12,12 @@ namespace Genie.App.Tests;
 /// (<c>m_bManualDisconnect</c>), a quit holds until the next connect: another
 /// script still sending after it must not re-arm reconnect.
 /// </summary>
+// A MainWindowViewModel that builds its core (the first command or connect does
+// it) points the shared highlight, preset and name engines (UserHighlights.Engine,
+// DefaultHighlights.PresetEngine / NameEngine) at that core and does not put them
+// back. Outside this collection that swapped an engine under a test that was
+// using one, which failed now and then.
+[Collection("highlight-statics")]
 public class ScriptQuitReconnectTests : IDisposable
 {
     private readonly string _dir =

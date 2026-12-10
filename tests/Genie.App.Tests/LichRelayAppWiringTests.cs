@@ -17,6 +17,12 @@ namespace Genie.App.Tests;
 /// <c>#lc</c> / <c>#connect</c> pick, what happens to a Lich Genie started, the
 /// startup <c>--mode=relay</c> flag, and the line a relay connect prints.
 /// </summary>
+// A MainWindowViewModel that builds its core (the first command or connect does
+// it) points the shared highlight, preset and name engines (UserHighlights.Engine,
+// DefaultHighlights.PresetEngine / NameEngine) at that core and does not put them
+// back. Outside this collection that swapped an engine under a test that was
+// using one, which failed now and then.
+[Collection("highlight-statics")]
 public class LichRelayAppWiringTests : IDisposable
 {
     private readonly string _dir;

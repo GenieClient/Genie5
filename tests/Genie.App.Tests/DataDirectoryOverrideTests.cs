@@ -14,6 +14,12 @@ namespace Genie.App.Tests;
 /// constructor. This confirms the override actually confines that I/O to an
 /// isolated directory instead.
 /// </summary>
+// A MainWindowViewModel that builds its core (the first command or connect does
+// it) points the shared highlight, preset and name engines (UserHighlights.Engine,
+// DefaultHighlights.PresetEngine / NameEngine) at that core and does not put them
+// back. Outside this collection that swapped an engine under a test that was
+// using one, which failed now and then.
+[Collection("highlight-statics")]
 public class DataDirectoryOverrideTests
 {
     [Fact]
