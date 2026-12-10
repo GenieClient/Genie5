@@ -253,11 +253,6 @@ Burn down what players report against the current release. The `#config
 automapper` and Linux memory items are aimed at 5.0.1, the rest at 5.1. The
 current set:
 
-- The mapper compares a room only with its first stored description, so rooms
-  with day and night descriptions can resolve to the wrong room
-  ([#407](https://github.com/GenieClient/Genie5/issues/407)).
-- `#config automapper true` turns on Record mode, where Genie 4 only enabled the
-  mapper ([#401](https://github.com/GenieClient/Genie5/issues/401)).
 - Linux: memory grows when a configured font is not installed
   ([#393](https://github.com/GenieClient/Genie5/issues/393)).
 
