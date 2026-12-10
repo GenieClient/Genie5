@@ -311,6 +311,43 @@ public class MapperMultiDescriptionMatchTests
         Assert.DoesNotContain(engine.CurrentNode!.Id, new[] { 10, 22, 30 });
     }
 
+    // ── no guess without the text; stronger evidence between twins ──────────
+
+    [Fact]
+    public void WithoutATextMatch_TheRoomWithEveryLiveExit_IsNotTaken()
+    {
+        // Neither room stores the live text, so the room may be on another map
+        // (a road that runs on): a miss, which starts the zone hunt, not room 1
+        // because it happens to have every live exit.
+        var zone = Zone(
+            Room(1, new[] { Night22 }, Direction.North, Direction.East, Direction.South),
+            Room(2, new[] { Day22 },   Direction.North, Direction.West));
+
+        var (engine, ambiguous, misses) = Resolve(zone, "Text the map has never seen.", "north", "east");
+
+        Assert.Null(engine.CurrentNode);
+        Assert.Empty(ambiguous);
+        Assert.Equal(1, misses);
+    }
+
+    [Fact]
+    public void TheArrivalStub_PicksBetweenDescriptionTwins()
+    {
+        // Description twins the compass exits cannot split. The boundary stub
+        // we came through has a "go gate" exit, and only 50 has one too.
+        var r50 = Room(50, new[] { Night47, Day47 }, Direction.East, Direction.South);
+        r50.Exits.Add(new MapExit { Direction = Direction.None, MoveCommand = "go gate" });
+        var r51 = Room(51, new[] { Night47, Day47 }, Direction.East, Direction.West, Direction.Up);
+        var stub = new MapNode { Id = 900, Title = Road };
+        stub.Exits.Add(new MapExit { Direction = Direction.None, MoveCommand = "go gate" });
+
+        var engine = new AutoMapperEngine(new MapZone { Name = "placeholder" });
+        engine.Attach(new FakeGameState { RoomTitle = Road, RoomDescription = Day47, Exits = new[] { "east", "west" } });
+        engine.LoadZone(Zone(r50, r51), arrivalHint: stub);
+
+        Assert.Equal(50, engine.CurrentNode?.Id);
+    }
+
     // ── a re-read of the same room keeps the placement ──────────────────────
 
     /// <summary>Walk 49 → 50 by the arc, so 50 (a twin of 51) is placed by the graph.</summary>
@@ -367,6 +404,32 @@ public class MapperMultiDescriptionMatchTests
         state.Fire();
 
         Assert.Null(engine.CurrentNode);
+    }
+
+    [Fact]
+    public void StayingPut_KeepsATwinWhoseLiveExitsDifferFromTheMap()
+    {
+        // Placed on 50 by walking; a re-read now shows a west exit 50's map
+        // entry lacks and its twin 51 has. The character has not moved, so it
+        // stays on 50 rather than becoming unknown or moving to 51.
+        var r49 = Room(49, new[] { Day22 }, Direction.East);
+        var r50 = Room(50, new[] { Night47, Day47 }, Direction.East, Direction.South);
+        var r51 = Room(51, new[] { Night47, Day47 }, Direction.East, Direction.West, Direction.Up);
+        r49.GetExit(Direction.East)!.DestinationId = 50;
+        var state = new FakeGameState { RoomTitle = Road, RoomDescription = Day22, Exits = new[] { "east" } };
+        var engine = new AutoMapperEngine(new MapZone { Name = "placeholder" });
+        engine.Attach(state);
+        engine.LoadZone(Zone(r49, r50, r51));
+        engine.OnCommandSent("east");
+        state.RoomDescription = Day47;
+        state.Exits = new[] { "east", "south" };
+        state.Fire();
+        Assert.Equal(50, engine.CurrentNode?.Id);
+
+        state.Exits = new[] { "east", "west" };
+        state.Fire();
+
+        Assert.Equal(50, engine.CurrentNode?.Id);
     }
 
     [Fact]

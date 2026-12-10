@@ -2,6 +2,7 @@ using Genie.Plugins;
 
 namespace Genie.TestPlugin;
 
+// Two registrations in the same assembly exercise file-level unload and reload.
 public class PalettePlugin : IGeniePlugin
 {
     public PalettePlugin() : this("test.palette") { }
@@ -12,7 +13,11 @@ public class PalettePlugin : IGeniePlugin
     public string Version { get; }
     public string Author => "Test";
     public string Description => "";
+#if NEEDS_NEWER_HOST
+    public string MinHostVersion => "999.0.0";   // the build the host turns down
+#else
     public string MinHostVersion => "";
+#endif
     public bool Enabled { get; set; } = true;
     public void Initialize(IPluginHost host) { }
     public void Shutdown() { }
@@ -23,3 +28,5 @@ public class PalettePlugin : IGeniePlugin
     public void OnPrompt() { }
     public void OnVariableChanged(string name, string value) { }
 }
+
+public sealed class SecondPalettePlugin() : PalettePlugin("test.palette.second");

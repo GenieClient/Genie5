@@ -14,10 +14,10 @@ namespace Genie.Core.Update.Updaters;
 /// <para><b>Update flow.</b> Check is cheap — just hits the source's latest-release
 /// endpoint. Apply downloads the asset matching the feed's <see cref="FeedEntry.AssetPattern"/>,
 /// SHA256-fingerprints it for the audit log, and (if the plugin is currently
-/// loaded) unloads via <see cref="PluginManager.Unload"/> before writing the
-/// new DLL to the Plugins folder. Reloading is the caller's choice — Apply
-/// returns success once the file is on disk, and the GUI can offer
-/// "Reload now" or leave it for the next session.</para>
+/// loaded) unloads via <see cref="PluginManager.Unload"/> before putting the
+/// new DLL in place. Apply reloads a previously loaded DLL once after the
+/// write, even if it supplied multiple plugin registrations. When the new DLL
+/// does not load, the previous one is put back and reloaded, and Apply fails.</para>
 ///
 /// <para><b>Trust model in v1.</b> HTTPS-only and GitHub-hosts-only: the
 /// source's <c>GithubHttp</c> refuses the asset URL, or any redirect hop, that
@@ -142,62 +142,96 @@ public sealed class PluginUpdater : IUpdater
         }
 
         var sha256   = ComputeSha256(bytes);
-        Directory.CreateDirectory(_pluginsDir);
 
         // The asset name comes from the remote release. This routine writes the file
         // and then LOADS it, so a name that escapes the Plugins folder is arbitrary
         // code at an attacker-chosen path, not just a stray write.
-        if (!FeedPath.TryResolveUnder(_pluginsDir, asset.Name, allowSubdirectories: false, out var localPath))
+        if (!FeedPath.TryResolveUnder(_pluginsDir, asset.Name, allowSubdirectories: false, out var releasePath))
         {
             var refusal = $"Refused '{asset.Name}': a plugin asset must be a plain filename in the Plugins folder.";
             return new UpdateApplyResult(false, refusal, new[] { refusal });
         }
 
-        // Unload first if the plugin is currently loaded — releases the file
-        // lock so the write succeeds on Windows. Best-effort: if Unload fails
-        // we still try to write, since the file may just not be locked.
-        var wasLoaded = false;
-        var pluginId  = (string?)null;
-        if (_manager is not null && File.Exists(localPath) && _manager.IsFileLoaded(localPath))
+        var localPath = InstalledPath(assetName, releasePath);
+        if (localPath is null)
         {
-            // The test ignores p on purpose: Update unloads only when the feed names
-            // this file literally, so a feed with {os} or {arch} unloads nothing.
-            pluginId  = _manager.PluginsFromFile(localPath).FirstOrDefault(p => string.Equals(
-                Path.GetFileName(localPath),
-                Path.GetFileName(_feed.AssetPattern),
-                StringComparison.OrdinalIgnoreCase))?.Id;
+            var refusal = $"Cannot select a unique file in the Plugins folder for '{asset.Name}'.";
+            return new UpdateApplyResult(false, refusal, new[] { refusal });
+        }
 
-            if (pluginId is not null)
-            {
-                progress?.Report(new UpdateProgress(0, 1, _feed.Name, "unloading", Indeterminate: true));
-                wasLoaded = _manager.Unload(pluginId);
-            }
+        // Named for the sweep, so a staged file a kill left behind goes at the next start.
+        var staged = Path.Combine(_pluginsDir, Path.GetRandomFileName() + PluginLoadContext.ImageSuffix);
+        var backup = Path.Combine(_pluginsDir, Path.GetRandomFileName() + PluginLoadContext.ImageSuffix);
+        var loaded = _manager?.PluginsFromFile(localPath).ToDictionary(p => p.Id, p => p.Enabled,
+            StringComparer.OrdinalIgnoreCase) ?? new();
+        var wasLoaded = false;
+        bool Reload()
+        {
+            if (!_manager!.LoadFile(localPath)) return false;   // only called once something was unloaded
+            foreach (var plugin in _manager.PluginsFromFile(localPath))
+                if (loaded.TryGetValue(plugin.Id, out var enabled)) plugin.Enabled = enabled;
+            return true;
         }
 
         try
         {
+            Directory.CreateDirectory(_pluginsDir);
+            if (File.Exists(localPath) && File.GetAttributes(localPath).HasFlag(FileAttributes.ReadOnly))
+                throw new IOException("The installed file is read-only.");
+
             progress?.Report(new UpdateProgress(0, 1, asset.Name, "writing", Indeterminate: true));
-            File.WriteAllBytes(localPath, bytes);
+            File.WriteAllBytes(staged, bytes);
+            if (!OperatingSystem.IsWindows() && File.Exists(localPath))
+                File.SetUnixFileMode(staged, File.GetUnixFileMode(localPath));
+
+            if (loaded.Count > 0)
+            {
+                progress?.Report(new UpdateProgress(0, 1, _feed.Name, "unloading", Indeterminate: true));
+                foreach (var id in loaded.Keys)
+                    wasLoaded |= _manager!.Unload(id);
+            }
+            // Windows will not overwrite a DLL that is still mapped, here or in another
+            // Genie, but lets it be renamed: File.Replace moves it to the backup name.
+            if (File.Exists(localPath)) File.Replace(staged, localPath, backup, ignoreMetadataErrors: true);
+            else File.Move(staged, localPath);
         }
         catch (Exception ex)
         {
-            return new UpdateApplyResult(false, $"Write to '{localPath}' failed: {ex.Message}", new[] { ex.Message });
+            var message = $"Write to '{localPath}' failed: {ex.Message}";
+            // A replace that stopped halfway leaves the old DLL under the backup name only.
+            if (!File.Exists(localPath) && File.Exists(backup)) TryMove(backup, localPath);
+            if (wasLoaded && !Reload()) message += " Could not reload the original plugin.";
+            return new UpdateApplyResult(false, message, new[] { message });
         }
+        finally { TryDelete(staged); }
 
-        // Reload if it was loaded before — keep the running session functional
-        // without forcing a restart.
-        var reloaded = false;
-        if (wasLoaded && _manager is not null)
+        if (wasLoaded)
         {
             progress?.Report(new UpdateProgress(1, 1, _feed.Name, "reloading", Indeterminate: true));
-            reloaded = _manager.LoadFile(localPath);
+            if (!Reload())
+            {
+                var failure = $"{asset.Name} {latest.Version} did not load";
+                // Two renames: right after the unload Windows still has the old DLL
+                // mapped, and a mapped file can be renamed.
+                var rejected = Path.Combine(_pluginsDir, Path.GetRandomFileName() + PluginLoadContext.ImageSuffix);
+                if (!File.Exists(backup)) failure += ".";
+                else if (TryMove(localPath, rejected) && TryMove(backup, localPath))
+                {
+                    TryDelete(rejected);
+                    failure += Reload()
+                        ? "; the previous version was put back and reloaded."
+                        : "; the previous version was put back but did not load either.";
+                }
+                else failure += $"; the previous version could not be put back: it is '{Path.GetFileName(backup)}' in the Plugins folder until Genie next starts.";
+                return new UpdateApplyResult(false, failure, new[] { failure });
+            }
         }
+        // Windows refuses while the old image is mapped; the next start sweeps it.
+        TryDelete(backup);
 
-        var summary = reloaded
+        var summary = wasLoaded
             ? $"Updated {asset.Name} to {latest.Version} (reloaded). SHA256 {sha256[..16]}…"
-            : wasLoaded
-                ? $"Updated {asset.Name} to {latest.Version} (reload failed; restart to apply). SHA256 {sha256[..16]}…"
-                : $"Installed {asset.Name} {latest.Version}. SHA256 {sha256[..16]}…";
+            : $"Installed {asset.Name} {latest.Version}. SHA256 {sha256[..16]}…";
 
         return new UpdateApplyResult(
             Succeeded: errors.Count == 0,
@@ -206,6 +240,18 @@ public sealed class PluginUpdater : IUpdater
     }
 
     // ── helpers ───────────────────────────────────────────────────────────
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private static bool TryMove(string from, string to)
+    {
+        try { File.Move(from, to); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
 
     /// <summary>
     /// Resolve the asset filename to match in the release. Today the only
@@ -233,20 +279,23 @@ public sealed class PluginUpdater : IUpdater
     }
 
     // Apply saves the release asset's spelling, which can differ in case from
-    // the feed's. Prefer an exact file; never guess between two spellings.
-    private string? InstalledPath(string configuredName)
+    // the feed's. Prefer an exact file; never guess between two spellings. With
+    // none installed, Apply writes the release's spelling (newPath).
+    private string? InstalledPath(string configuredName, string? newPath = null)
     {
         if (!FeedPath.TryResolveUnder(_pluginsDir, configuredName, allowSubdirectories: false, out var configured))
             return null;
         if (File.Exists(configured)) return configured;
-        if (!Directory.Exists(_pluginsDir)) return configured;
+
+        var destination = newPath ?? configured;
+        if (!Directory.Exists(_pluginsDir)) return destination;
 
         try
         {
             var matches = Directory.EnumerateFiles(_pluginsDir)
                 .Where(path => string.Equals(Path.GetFileName(path), configuredName, StringComparison.OrdinalIgnoreCase))
                 .Take(2).ToArray();
-            return matches.Length switch { 0 => configured, 1 => matches[0], _ => null };
+            return matches.Length switch { 0 => destination, 1 => matches[0], _ => null };
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }

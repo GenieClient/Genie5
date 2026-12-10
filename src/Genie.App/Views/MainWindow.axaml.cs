@@ -467,6 +467,9 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
     protected override void OnOpened(System.EventArgs e)
     {
         base.OnOpened(e);
+        // The startup layout's window size and floating windows (public #505):
+        // the dock tree was built with the view-model, these need the window.
+        ViewModel?.FinishStartupLayout();
         Avalonia.Threading.Dispatcher.UIThread.Post(
             () => ViewModel?.TryFloatPendingMapper(),
             Avalonia.Threading.DispatcherPriority.Background);

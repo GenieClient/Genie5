@@ -1,4 +1,54 @@
-# Genie 5 — next release
+# Genie 5 — v5.1.0-beta.3
+
+The third test build of 5.1.0. It is v5.1.0-beta.2 plus two fixes: a script condition
+reads a hyphenated word as text, and updating a loaded plugin works on Windows.
+Installs on the **beta** channel are offered it (**Help ▸ Check for Updates**,
+**Channel** set to **beta**); installs on the stable channel are not. 5.1.0 is due on
+Saturday 19 December.
+
+Everything in v5.1.0-beta.2 and v5.1.0-beta.1 is in this build as well; see those
+builds' notes for it.
+
+## 🐛 Fixes
+- **A hyphenated name in a script condition is text, not a subtraction** — an unquoted
+  word with a hyphen in it, such as an item's name that a variable puts into a condition
+  (`multi-strapped carryall`), was read as one word minus another. Each half counted as
+  0, so `if (%bag != 0)` was false, two different hyphenated names compared as equal, and
+  nothing warned. A hyphen directly between two words is now part of the text, so the
+  name is not `0` and not `wolf-hide pouch`, as in Genie 4. Subtraction is unchanged
+  wherever a number, a function call or a space stands next to the minus sign, and
+  between `true` and `false`: `10-3`, `%count-1`, `len(x)-1`, `a - b`. Two words with
+  only a minus sign between them (`%a-%b` when both hold words) gave `0`, or 1 or -1 when
+  one of them was `true` or `false`, and now give the joined text; write `%a - %b` to
+  subtract. A hyphen next to a digit (`tier-2 pouch`) is still read as subtraction and
+  still needs quotes ([#560](https://github.com/GenieClient/Genie5/issues/560)). Thanks @syntaki
+  ([#556](https://github.com/GenieClient/Genie5/issues/556)).
+- **Updating a loaded plugin works on Windows** — **Update** wrote the new DLL over the
+  installed one, which Windows refuses while the plugin's DLL is still mapped, so the
+  update failed and the plugin stayed unloaded until a restart. The new DLL is now put
+  in the old one's place and the plugins from it are reloaded, each with its Enabled
+  state. A new DLL that does not load is taken out again, the previous one is reloaded,
+  and the update says it failed. Until Genie next starts, the Plugins folder can hold
+  `.plugin-image` files; Genie deletes them when it loads the folder and no running
+  Genie still uses them. Thanks @syntaki
+  ([#523](https://github.com/GenieClient/Genie5/issues/523)).
+
+# Genie 5 — v5.1.0-beta.2
+
+The second test build of 5.1.0. Like the first, it is a pre-release: installs on the
+**beta** channel are offered it (**Help ▸ Check for Updates**, **Channel** set to
+**beta**); installs on the stable channel are not. 5.1.0 is due on Saturday 19
+December.
+
+What is new since v5.1.0-beta.1: Genie can log in itself and play through Lich, as
+Genie 4's `#lc` did, so Lich needs no saved login. Load Layout can open a layout file
+from any folder. Genie starts in your global default layout, `#layout load` takes the
+names a Genie 4 script uses, and Configuration ▸ Layout for another profile changes
+that profile and not the open windows. The Room window uses its own font and colours.
+Switching character no longer looks like a disconnect. Short commands stay out of the
+Up-arrow history, and two Genie windows no longer undo each other's saved profiles.
+
+Everything in v5.1.0-beta.1 is in this build as well; see that build's notes for it.
 
 ## ✨ New
 - **Load Layout ▸ Browse for Layout…, as in Genie 4** — Load Layout listed the saved
@@ -8,7 +58,56 @@
   it. A file that is not a layout, or that names no window Genie has, is refused and
   nothing changes ([#481](https://github.com/GenieClient/Genie5/issues/481)).
 
+- **Direct login through Lich, as Genie 4's `#lc` did** — Genie could only attach
+  to a Lich that had logged in on its own, which needs a login saved in Lich; most
+  Genie 4 setups never had one. A new connection mode, **Direct login through Lich
+  (Genie 4 style)**, has Genie log in with your account and password and send the
+  game key to Lich, which opens the game connection. Start Lich with `--genie` and
+  the instance flag and without `--login`, or let Genie start it with
+  `#config lichautolaunch on`. `#lc <profile>` and
+  `#lc <account> <password> <character> <game>` connect this way, and
+  `#config lichserver` / `#config lichport` say where Lich listens, as in Genie 4
+  (port `0`, the default, is the instance's own game port). Genie checks that Lich
+  is listening before it logs in. See
+  [Lich 5 Integration](https://github.com/GenieClient/Genie5/wiki/Lich-5-Integration).
+  Thanks @mrhoribu ([#447](https://github.com/GenieClient/Genie5/issues/447)).
+
 ## 🐛 Fixes
+- **Short commands stay out of the Up-arrow history, as in Genie 4** — every
+  command typed went into the history, so after walking a few rooms by hand
+  Up-arrow had to step back through `n`, `ne`, `sw` and `go` to reach the
+  command typed before them. A command under 3 characters is now sent but not
+  kept. `#config historyminlength 1` keeps every command again; any length can
+  be set ([#509](https://github.com/GenieClient/Genie5/issues/509)).
+- **`#layout load` takes the names a Genie 4 script uses** —
+  `#layout load default.layout` and `#layout load Hunting.layout` answered
+  `not found`, so a Genie 4 script's layout step did nothing. A name is still
+  tried as typed first. Then a trailing `.layout` is dropped; `default` loads
+  the connected character's default layout, or the global default when it has
+  none; and a layout brought over by the Genie 4 import, which is stored as
+  `G4 <name>`, is found by its Genie 4 name
+  ([#507](https://github.com/GenieClient/Genie5/issues/507)).
+- **Configuration ▸ Layout for another profile changes that profile, not the
+  open windows** — with one character connected and another profile picked in
+  the Profile box, the Layout tab showed the connected character's window
+  settings, Apply changed the connected character's windows at once, and the
+  save wrote those settings over the picked profile's own. The tab now shows
+  the picked profile's saved window settings and saves the edit to that
+  profile only; it takes effect the next time that profile connects, as the
+  notice in the dialog says. The same holds with no character connected and a
+  saved profile picked
+  ([#528](https://github.com/GenieClient/Genie5/issues/528)).
+- **Genie starts in the global default layout, as in Genie 4** — Genie always
+  opened in its built-in tabbed layout and applied a default layout only when a
+  character connected, so a windowed default came up tabbed until then. With a
+  global default layout set, Genie now opens in it before any connection:
+  windowed if it was saved windowed, at the saved window size, with its floating
+  windows. A character whose profile has a layout of its own still switches to
+  it on connect; one without keeps the layout Genie started in. With no global
+  default set, Genie opens in the built-in layout as before. **Layout ▸ Save
+  Default Layout** and **Manage Layouts… ▸ Set as Default** set the global
+  default in a window with no saved profile
+  ([#505](https://github.com/GenieClient/Genie5/issues/505)).
 - **Connecting while a session is open no longer looks like a disconnect, as in
   Genie 4** — switching character in the Connect dialog, or a `#connect` typed or
   sent by a script, printed a `disconnected` line and opened the "You have been
@@ -27,6 +126,23 @@
   and change as soon as you set them. The description takes `roomdesc`, and exits,
   players and objects take the window's text colour. Thanks @dylb0t
   ([#424](https://github.com/GenieClient/Genie5/issues/424)).
+- **Configuration opens another profile's Names and Presets with what is saved for
+  it** — with a profile picked that is not the connected one, or with nothing
+  connected, the Names and Presets tabs opened empty or with the connected
+  character's entries, and a save could drop what the picked profile already had.
+  They now load the saved names and preset colours for that profile, a character's
+  entries over the shared ones, and each entry is saved back where it came from.
+  Thanks @syntaki ([#517](https://github.com/GenieClient/Genie5/issues/517)).
+- **Manage Layouts refuses a rename onto another layout** — renaming a layout to a
+  name already taken, a shipped layout's or another spelling of an existing one
+  included, replaced that layout. The rename is now refused and both are kept. A
+  rename that changes only the case of a layout's own name (`two` to `Two`) works
+  on every system, and a default layout follows its new name. Thanks @syntaki
+  ([#521](https://github.com/GenieClient/Genie5/issues/521)).
+- **A disconnect no longer fails when the game closes the connection at the same
+  moment** — on Windows, a connection the server reset just as Genie was
+  disconnecting or closing made the disconnect itself fail with an error. It now
+  ends quietly. Thanks @mrhoribu ([#540](https://github.com/GenieClient/Genie5/pull/540)).
 - **Two Genie windows no longer undo each other's saved profiles** — each window used
   to write its whole profile list at every save. A profile added in one window, saved
   password included, was dropped by the next save in another, and a startup layout set

@@ -154,9 +154,10 @@ public partial class ConfigurationDialog : ReactiveWindow<ConfigurationViewModel
     /// </summary>
     private List<ConfigPanelSlot> CreateSlots() => new()
     {
-        // WindowSettingsStore is always present — it's app-level state, not
-        // per-profile, so no nullability check. Its rows still save back to
-        // the layer they came from (public #315).
+        // A WindowSettingsStore is always present, so no nullability check:
+        // the live one on the connected profile, a draft read from the picked
+        // profile's files otherwise (public #528). Its rows save back to the
+        // layer they came from (public #315).
         new ConfigPanelSlot<LayoutPanel>(LayoutPanelHost, (p, vm) =>
             p.Initialize(vm.WindowSettings, vm.OnWindowSettingsChanged, vm.ScopeContextFor("windows.json"))),
 

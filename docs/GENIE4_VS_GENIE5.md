@@ -219,7 +219,6 @@ A dedicated top-level **Scripts** menu (`MainWindow.axaml:658-715`) mirrors Geni
 
 **Menu rollup:**
 - Every Genie 4 menu has a Genie 5 counterpart. The only menu items without one are **Update Images**, **Load Test Client** and the "Save Default / Sized Default" layout verbs, and each has a working substitute.
-- One behavioural divergence is open: `#config automapper true` also starts Record mode (#401, aimed at 5.0.1).
 - Auto Reconnect ships in an attended-session form (reconnects only sessions the user was actively driving; a script's `put quit` now counts as quitting on purpose, #419).
 
 ---
@@ -524,7 +523,7 @@ The 21 Genie 4 plugins are audited one by one in [#271](https://github.com/Genie
 | Map editing: add room, link rooms, labels, tags, notes | ✅ | ✅ Add Room Here, Link to…, editable labels and tags | ✅ |
 | Map legend, spoiler settings, faint other-floor rooms, zone browsing | ❌ | 🆕 (#254) | 🆕 |
 | Repair Maps; opt-in Festivals / Quests folders | ❌ | 🆕 (#352) | 🆕 |
-| Rooms with day and night descriptions | ✅ | ⚠️ only the first stored description is compared, so such rooms can resolve to the wrong room (#407, aimed at 5.1) | ⚠️ |
+| Rooms with day and night descriptions | ✅ | ✅ every stored description is compared, as G4's `Node.Compare` did; when several rooms fit equally the position is left unknown until the next room, as in G4 (#407) | ✅ |
 | Map visual: zoom, pan | ✅ basic | ✅ mouse-wheel zoom; rooms and labels at their Genie 4 pixels | ✅ |
 | Map visual: room color by exit type | ❌ | 🆕 cyan vertical / green special / grey compass | 🆕 |
 | Map visual: room labels from Notes | ❌ | 🆕 | 🆕 |
@@ -534,7 +533,7 @@ The 21 Genie 4 plugins are audited one by one in [#271](https://github.com/Genie
 - Data + rendering: Genie 5 ahead.
 - **Two walkers:** the community automapper.cmd when it is installed — which carries the specialized routines exactly as in Genie 4 — and a built-in engine walker with a cancel-on-input / off-plan / disconnect guard when it is not.
 - **Cross-zone pathing ships** (`MultiZonePathfinder` + `ZoneConnections.xml`, with an editor).
-- Open: day/night room descriptions (#407), `#config automapper` also starting Record (#401). The map file format is unchanged; UTF-8 output is an undecided roadmap question.
+- The map file format is unchanged; UTF-8 output is an undecided roadmap question.
 
 ---
 
@@ -701,8 +700,6 @@ Every row above that is not ✅ or 🆕, in one place.
 - **`servertimeout` / `usertimeout`** — deliberately not carried over; `activitytimeout` is a dead-link watchdog, not a keep-alive.
 
 ### Known bugs against Genie 4 behaviour (tracked, with a release)
-- `#config automapper true` also starts Record mode (#401) — 5.0.1.
-- Rooms with day and night descriptions can match the wrong room (#407) — 5.1.
 - The aim timer from the server dialogs is not drawn (#436).
 
 ### Security hardening (Horizon 1 Track A)
