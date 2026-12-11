@@ -44,12 +44,16 @@ public sealed class ScriptGlobalsSync : IDisposable
     private readonly string                      _accountName;
     private readonly string                      _clientName;
     private readonly string                      _clientVersion;
+    private readonly Func<bool>                  _promptForce;
 
     /// <param name="gameCode">e.g. "DR" for DragonRealms. Surfaced as <c>$game</c> and <c>$gamename</c>.</param>
     /// <param name="characterName">Seeds <c>$charactername</c> until the server's component event arrives.</param>
     /// <param name="accountName">SGE account, surfaced as <c>$account</c>.</param>
     /// <param name="clientName">Product name, surfaced as <c>$client</c> (Genie 4 used "Genie Client 4").</param>
     /// <param name="clientVersion">App version string, surfaced as <c>$version</c>.</param>
+    /// <param name="promptForce">Reads <c>#config promptforce</c>: when on, a bare
+    /// <c>&gt;</c> prompt gets the status letters in <c>$prompt</c> (public #564).
+    /// Null = on, the default.</param>
     public ScriptGlobalsSync(
         Models.GameState            state,
         IDictionary<string, string> globals,
@@ -58,7 +62,8 @@ public sealed class ScriptGlobalsSync : IDisposable
         string                      characterName = "",
         string                      accountName   = "",
         string                      clientName    = "Genie Client 5",
-        string                      clientVersion = "")
+        string                      clientVersion = "",
+        Func<bool>?                 promptForce   = null)
     {
         _state         = state;
         _globals       = globals;
@@ -67,6 +72,7 @@ public sealed class ScriptGlobalsSync : IDisposable
         _accountName   = accountName;
         _clientName    = clientName;
         _clientVersion = clientVersion;
+        _promptForce   = promptForce ?? (() => true);
 
         SeedInitial();
         _subscription  = events.Subscribe(OnEvent);
@@ -206,7 +212,13 @@ public sealed class ScriptGlobalsSync : IDisposable
 
     private void OnPrompt(PromptEvent p)
     {
-        Set("prompt", p.Indicator);
+        // #564: with the game's StatusPrompt flag off the prompt tag is a bare
+        // ">" whatever the character's state. Genie 4 put the status letters
+        // in front itself (promptforce) and stored that in $prompt, so
+        // `contains("$prompt", "H")` worked either way; the window's prompt
+        // line does the same (PromptStatus).
+        Set("prompt", PromptStatus.ScriptPrompt(
+            p.Indicator, _promptForce(), _state.ActiveStatuses.Contains, _state.Combat.InRoundTime));
 
         // $roundtime / $roundtimeremaining — re-mirror from live state on every
         // prompt, which is the only thing that ever walks them back DOWN to 0.

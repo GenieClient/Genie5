@@ -80,7 +80,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 | `showtimetracker` | `True` | Enable the built-in Time Tracker (Elanthian time / sky dock panel). |
 | `prompt` | `> ` | Prompt text shown in the game window; `on`/`off` toggle between `> ` and empty. |
 | `promptbreak` | `True` | Break the line at a prompt. |
-| `promptforce` | `True` | Force a prompt display. |
+| `promptforce` | `True` | When the game sends a bare `>` (its StatusPrompt flag off), put the status letters (K s P S H I W ! J, R in roundtime, or DEAD) in front of the prompt, both in the window and in `$prompt`. |
 | `condensed` | `False` | Condensed output mode. |
 | `monstercountignorelist` | `appears dead\|(dead)` | Pipe-joined regex of creature text excluded from `$monstercount` (dead creatures don't count). |
 | `parsegameonly` | `False` | Only parse game output (skip processing of non-game text). |

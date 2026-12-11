@@ -240,7 +240,7 @@ These are the globals Genie itself publishes. Type `#var` at the command bar to 
 | `$righthand` / `$righthandnoun` / `$righthandid` (and `left*`) | held items |
 | `$preparedspell`, `$stance` | prepared spell, stance |
 | `$standing`, `$kneeling`, `$prone`, `$sitting`, `$stunned`, `$hidden`, `$invisible`, `$dead`, `$webbed`, `$joined`, `$bleeding`, `$poisoned`, `$diseased` | status indicators (`1`/`0`) |
-| `$prompt` | the game prompt's indicator text: `>` normally, with letters for your state such as `R>` (roundtime), `H>` (hidden), `S>` (stunned), `D>` (dead) |
+| `$prompt` | the prompt with the letters for your state in front: `>` normally, `R>` in roundtime, `H>` hidden, `S>` stunned, `K>` kneeling, `DEAD>` dead, several together such as `KH>`. The letters are there whether or not the game's StatusPrompt flag is on, as in Genie 4; with `#config promptforce off` and the flag off it stays `>` |
 | `$lastcommand` | the last command sent to the game |
 | `$charname`, `$guild`, `$race`, `$gender`, `$age`, `$circle` | read from the output of the game's `info` command, so they're set once you've typed `info` this session |
 | `$Skill.Ranks`, `$Skill.LearningRate`, `$Skill.LearningRateName` | per skill from the experience window or `exp` output, with spaces in the skill name turned into underscores (`$Inner_Magic.Ranks`). `.Ranks` is the whole-number rank; `.LearningRate` is the mindstate as a number `0`–`34`; `.LearningRateName` is its word (`clear`, `dabbling`, … ). Until the skill has been seen, the name stays literal. |

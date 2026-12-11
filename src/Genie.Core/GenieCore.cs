@@ -1076,7 +1076,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             gameCode:      cfg.GameCode,
             characterName: cfg.CharacterName,
             accountName:   cfg.AccountName,
-            clientVersion: HostVersionString);
+            clientVersion: HostVersionString,
+            promptForce:   () => Config.PromptForce);
 
         // Skill-history recorder (Analytics). Needs a character identity to
         // key its folder; skipped for LIST/anonymous sessions and for replay

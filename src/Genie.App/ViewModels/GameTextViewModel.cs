@@ -350,21 +350,22 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
     /// the configured prompt string ("> ").
     /// </summary>
     private string ComposeStatusLetters(GenieCore core)
-    {
-        if (_stDead) return "DEAD";
-        var sb = new StringBuilder(10);
-        if (_stKneeling)  sb.Append('K');
-        if (_stSitting)   sb.Append('s');
-        if (_stProne)     sb.Append('P');
-        if (_stStunned)   sb.Append('S');
-        if (_stHidden)    sb.Append('H');
-        if (_stInvisible) sb.Append('I');
-        if (_stWebbed)    sb.Append('W');
-        if (_stBleeding)  sb.Append('!');
-        if (_stJoined)    sb.Append('J');
-        if (core.State?.Combat.InRoundTime == true) sb.Append('R');
-        return sb.ToString();
-    }
+        // Same letters and order as $prompt (PromptStatus, public #564), from
+        // this view's own indicator mirror (read on the UI thread).
+        => PromptStatus.Letters(s => s switch
+           {
+               Genie.Core.Models.CharacterStatus.Dead      => _stDead,
+               Genie.Core.Models.CharacterStatus.Kneeling  => _stKneeling,
+               Genie.Core.Models.CharacterStatus.Sitting   => _stSitting,
+               Genie.Core.Models.CharacterStatus.Prone     => _stProne,
+               Genie.Core.Models.CharacterStatus.Stunned   => _stStunned,
+               Genie.Core.Models.CharacterStatus.Hidden    => _stHidden,
+               Genie.Core.Models.CharacterStatus.Invisible => _stInvisible,
+               Genie.Core.Models.CharacterStatus.Webbed    => _stWebbed,
+               Genie.Core.Models.CharacterStatus.Bleeding  => _stBleeding,
+               Genie.Core.Models.CharacterStatus.Joined    => _stJoined,
+               _                         => false,
+           }, core.State?.Combat.InRoundTime == true);
 
     private void AddLine(string text, StreamColor color,
                          IReadOnlyList<LinkSpan>? links = null,
