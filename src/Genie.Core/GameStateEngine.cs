@@ -378,7 +378,7 @@ public sealed partial class GameStateEngine : IDisposable
             case "room objs":
                 _state.Room.Objects = comp.Content;
                 // Monster count: filter the bold creature phrases through the
-                // ignore list (Genie 4 default "appears dead|(dead)"). Recomputes
+                // ignore list (by default, the two death markers). Recomputes
                 // every room update — empty when nothing is bold.
                 _lastRoomBoldNames       = comp.BoldNames;
                 _state.Room.Creatures    = FilterCreatures(comp.BoldNames, Config?.IgnoreMonsterList);
@@ -641,16 +641,21 @@ public sealed partial class GameStateEngine : IDisposable
     }
 
     /// <summary>
-    /// Filter the room's bold creature phrases through the monster-count ignore
-    /// list (a Genie 4 pipe-delimited regex, default "appears dead|(dead)"). A
-    /// phrase is excluded when it matches. An empty list filters nothing; a
-    /// malformed pattern is ignored (no exclusion) rather than throwing.
+    /// Exclude bold creature phrases that match the monster-count ignore list.
+    /// An empty or malformed regular expression keeps all creatures.
     /// </summary>
     private static IReadOnlyList<string> FilterCreatures(
         IReadOnlyList<string>? boldNames, string? ignoreList)
     {
         if (boldNames is null || boldNames.Count == 0) return System.Array.Empty<string>();
         if (string.IsNullOrWhiteSpace(ignoreList)) return boldNames;
+
+        // Genie 4 matched "(dead)" literally. Older settings and scripts still
+        // supply its default pair, sometimes followed by custom alternatives.
+        // Keep capture 1 so backreferences in those alternatives don't shift.
+        const string legacy = "appears dead|(dead)";
+        if (ignoreList == legacy || ignoreList.StartsWith(legacy + "|", StringComparison.Ordinal))
+            ignoreList = @"appears dead|\((dead)\)" + ignoreList[legacy.Length..];
 
         System.Text.RegularExpressions.Regex? rx = null;
         try { rx = new System.Text.RegularExpressions.Regex(ignoreList,

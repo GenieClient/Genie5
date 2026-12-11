@@ -18,6 +18,12 @@
     `#config lichargs --login $mychar` is refused. Type the value itself.
 
 ## 🐛 Fixes
+- **Living creatures with “dead” in their names count again** — an Elpalzi
+  deadeye or an undead gerbil now shows up in the Mobs panel, `$monstercount`
+  and `$monsterlist`. The default ignore list still leaves out creatures marked
+  `(dead)` or described as appearing dead. This also works with saved lists and
+  scripts that start with the old two entries
+  ([#568](https://github.com/GenieClient/Genie5/issues/568)).
 - **A word with a period in it is text in a script condition** — with
   `%magicloop` holding `.cax`, `if (%magicloop != 0)` printed `bad condition …
   The input string '.' was not in a correct format` and was treated as false: a
