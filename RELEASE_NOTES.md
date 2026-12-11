@@ -34,11 +34,26 @@
   character that differs only in those gets no line. A trigger or script of your own
   that matches such text still needs the flag the way it was written for. The other
   seven are checked as before (RoomNames, Description, RoomBrief, MonsterBold,
-  StatusPrompt, HidePostStrings, ShowRoomID), and the line now speaks of room and
-  prompt parsing. StatusPrompt stays for now: with it OFF `$prompt` is a bare `>`, and
-  a script that looks there for a status letter finds none
+  StatusPrompt, HidePostStrings, ShowRoomID). StatusPrompt stays for now: with it OFF
+  `$prompt` is a bare `>`, and a script that looks there for a status letter finds none
   ([#564](https://github.com/GenieClient/Genie5/issues/564))
   ([#562](https://github.com/GenieClient/Genie5/issues/562)).
+- **The flags check at login is a short table now** — it was one long line that named
+  each flag with its state and the recorded one. Now each flag that differs has a row
+  of its own, with its state and what that state does, followed by how to change a flag
+  and how to hide the notice. It is printed in the mono font, so the columns line up
+  ([#562](https://github.com/GenieClient/Genie5/issues/562)):
+
+  ```
+  [genie] flags check: these flag settings may not be supported
+
+    StatusPrompt     OFF   Scripts that read $prompt see no status letters.
+    HidePostStrings   ON   Text after a name is shortened, e.g. "(dead)".
+    ShowRoomID       OFF   Room titles in the game window omit the room number.
+
+    To change a flag type: flag StatusPrompt <on|off>
+    (To hide this notice type: #config flagscheck off)
+  ```
 
 # Genie 5 — v5.1.0-beta.3
 
