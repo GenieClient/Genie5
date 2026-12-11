@@ -9,6 +9,21 @@ line and can be read (`#config {key}`) or set (`#config {key} {value}`) at
 runtime. Grouping below matches the `#config list` categories. Boolean keys
 accept `on` / `true` / `1` for true; anything else is false.
 
+**Typed only.** These keys start a program, decide whether
+Genie starts it or where your login goes, or choose which plugin code and
+settings Genie loads: `lichruby` (and its alias `rubypath`), `lichpath`,
+`lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir`
+and `configdir`. `#config` sets them only from a line you type on the command
+line. From a script (`put #config …`), a trigger, an alias, a macro, a link or
+a button, the set is refused with a line that says why, and a `#config load`
+from one of those reloads the other keys and keeps these as they are. A line a
+script, trigger, alias or macro writes into the command bar (Genie 4's `\x` and
+`@`) is not typed either, even when you press Enter on it, until the bar has been
+emptied. A `$variable` in the typed line doesn't count as typed: a set that only
+appears once it is expanded is refused, and so is a typed
+`#config lichargs --login $mychar` (type the value itself, or use the
+`{character}` placeholder). Reading them works from anywhere, as do the other keys.
+
 `fe` is an accepted **set-alias** of `frontend` (both names hit the same
 setting; only `frontend` appears in `settings.cfg` and `#config list`).
 

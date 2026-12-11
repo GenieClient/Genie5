@@ -23,6 +23,30 @@
   that doesn't exist, a Lich proxy profile with no saved password, or an old
   `--mode=proxy` shortcut showed its reason only in the title bar. It now shows in the
   game window too.
+- **Scripts can't change the settings that start a program** — `lichruby` /
+  `rubypath`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`,
+  `editor`, `plugindir` and `configdir` are set only from a line you type. From a script,
+  trigger, alias, macro, link or button the change is refused with a line saying why,
+  and the script carries on. A script's `#config load` keeps them as they are, and a
+  line a script or trigger puts in the command bar (`\x` / `@`) is refused even when
+  you press Enter on it. Genie 4 allowed it; no script in DR-Genie-Scripts sets any of
+  them ([#538](https://github.com/GenieClient/Genie5/issues/538)).
+  - **Your own aliases and macros are refused too.** An alias or macro that sets one of
+    these keys now says it was not changed; type the `#config` line instead.
+  - **A Genie 4 script that swaps `lichargs` per character** (or sets any of these keys)
+    gets the refusal line and carries on with the setting as it was. Set the value once
+    by typing it; with `{character}` in `lichargs`, one value serves every character.
+  - **A `$variable` in a typed `#config` line** doesn't count as typed:
+    `#config lichargs --login $mychar` is refused. Type the value itself.
+
+## 🐛 Fixes
+- **A word with a period in it is text in a script condition** — with
+  `%magicloop` holding `.cax`, `if (%magicloop != 0)` printed `bad condition …
+  The input string '.' was not in a correct format` and was treated as false: a
+  word that starts with a period was read as a number. A word with a period that
+  is not a plain number, such as `.cax` or `5.1.0`, is now text, so the condition
+  is true and nothing is printed. A plain decimal (`1.5`, `.5`, `5.`) is still a
+  number. Thanks @Tirost ([#561](https://github.com/GenieClient/Genie5/issues/561)).
 
 # Genie 5 — v5.1.0-beta.3
 

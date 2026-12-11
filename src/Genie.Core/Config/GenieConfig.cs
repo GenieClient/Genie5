@@ -998,6 +998,46 @@ public sealed class GenieConfig
     public static bool IsReserved(string key) => ReservedKeys.Contains(key);
 
     /// <summary>
+    /// Settings only the player may change: they name a program Genie starts
+    /// (<c>lichruby</c>, <c>lichpath</c>, <c>editor</c>) or its arguments
+    /// (<c>lichargs</c>), decide whether Genie starts it (<c>lichautolaunch</c>),
+    /// say where the Lich relay sends the login (<c>lichserver</c>,
+    /// <c>lichport</c>), or which code and settings Genie loads
+    /// (<c>plugindir</c>: plugin DLLs; <c>configdir</c>: where settings are read).
+    /// <c>#config</c> sets them only from a line typed on the command line, not
+    /// from a script, trigger, alias, macro, link or button (see
+    /// <c>CommandEngine</c>). Reading them is unchanged. Not here:
+    /// <c>externaleditor</c>, which only chooses between the built-in editor
+    /// and the one configured, and the other folders, which hold data.
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlayerOnlyKeys =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "lichruby", "lichpath", "lichargs", "lichautolaunch", "lichserver", "lichport",
+            "editor", "plugindir", "configdir",
+        };
+
+    /// <summary>True for a <see cref="PlayerOnlyKeys"/> key, or an alias of one
+    /// (<see cref="SettingAliases"/>: <c>rubypath</c> is <c>lichruby</c>).</summary>
+    public static bool IsPlayerOnly(string key) => PlayerOnlyKeysContain(key.Trim());
+
+    /// <summary>The line that says why a player-only key was not set from
+    /// <paramref name="from"/> ("a script", "a trigger", …).</summary>
+    public static string PlayerOnlyRefusal(string key, string from) =>
+        $"[config] {key.Trim().ToLowerInvariant()} was not changed: it starts a program, decides whether Genie starts " +
+        "one or where your login goes, or chooses which plugins and settings Genie loads, so only you can set it, by " +
+        $"typing #config {key.Trim().ToLowerInvariant()} on the command line. This came from {from}.";
+
+    /// <summary>When set, the next <see cref="Load"/> leaves the
+    /// <see cref="PlayerOnlyKeys"/> as they are (and clears this): a
+    /// <c>#config load</c> a script ran, or a file a script wrote, can't set
+    /// them. The host sets it for an untyped <c>#config load</c>.</summary>
+    public bool LoadKeepsPlayerOnly { get; set; }
+
+    private static bool PlayerOnlyKeysContain(string key) =>
+        PlayerOnlyKeys.Contains(SettingAliases.TryGetValue(key, out var canonical) ? canonical : key);
+
+    /// <summary>
     /// Display grouping for <c>#config list</c> — ordered category headers, each
     /// naming the settings.cfg keys that print under it (keys are alphabetised
     /// within a section by the listing). Keys are matched against
@@ -1094,6 +1134,9 @@ public sealed class GenieConfig
 
     public bool Load(string fileName = "settings.cfg")
     {
+        // The flag is for this load only, whether or not there is a file to read.
+        var keepPlayerOnly = LoadKeepsPlayerOnly;
+        LoadKeepsPlayerOnly = false;
         var path = Path.IsPathRooted(fileName) ? fileName : Path.Combine(ConfigDir, fileName);
         _loadNotices.Clear();
         if (!File.Exists(path)) return false;
@@ -1109,6 +1152,7 @@ public sealed class GenieConfig
         bool savedSince401 = rows.Any(p => p[1].Equals(SessionOnlyKey, StringComparison.OrdinalIgnoreCase));
         foreach (var parts in rows)
         {
+            if (keepPlayerOnly && IsPlayerOnly(parts[1])) continue;
             // Record (auto-create rooms) is session-only: never restored from disk.
             if (parts[1].Equals(SessionOnlyKey, StringComparison.OrdinalIgnoreCase)) continue;
             if (!savedSince401 && parts[1].Equals(MapperEnabledKey, StringComparison.OrdinalIgnoreCase)) continue;

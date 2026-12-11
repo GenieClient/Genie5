@@ -26,6 +26,8 @@ When a script loads, it's transformed in a few passes: `include foo` is expanded
 
 **Includes.** `include name` looks for `name`, then `name.inc`, then `name.cmd`, relative to the folder of the script you started (`include name.js` loads a [JavaScript library](JavaScript-Scripting) instead). Each file is pulled in once per run, and a cycle stops itself. The resolved file must sit inside your Scripts folder or the repo-scripts folder (`#config reposcriptdir`); anything else — `..\..\secret.txt`, an absolute path elsewhere — is refused with `[script] include refused — outside the scripts folder: …` instead of being read.
 
+**Settings.** A script can read any setting and set most of them with `put #config key value`. The exceptions are the settings that start a program, decide whether Genie starts one or where your login goes, or choose which plugins and settings Genie loads: `lichruby`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir` and `configdir`. Only you can set those, by typing `#config` on the command line. From a script, trigger, alias or macro the set is refused with `[config] KEY was not changed: …`, and the script carries on; a `put #config load` reloads the rest of `settings.cfg` and keeps those as they are. A `$variable` that holds such a set doesn't count as typed either, and neither does a line a script writes into the command bar with `\x` or `@`, even when you press Enter on it. See the [settings reference](https://github.com/GenieClient/Genie5/blob/main/docs/SETTINGS_REFERENCE.md).
+
 ## Statement reference
 
 ### Flow control
@@ -296,7 +298,7 @@ prints `BROADSWORD is a sword`.
 ### Values
 
 - **Numbers** — `12`, `3.5`. **Strings** — `"in quotes"`, with `\n`, `\t`, `\r`, `\\` and `\"` escapes; any other backslash is kept as-is, so regex escapes like `\d` pass through. `true` / `false`.
-- **Bare words** are text, and may run to several words: `$guild = Moon Mage` compares against `Moon Mage`. A bare phrase ends at an operator or at the words `and`, `or`, `not`, `eq`. A hyphen directly between two words is part of the text, so `%bag != 0` works when `%bag` holds `multi-strapped carryall`; see `-` under Operators for where it subtracts.
+- **Bare words** are text, and may run to several words: `$guild = Moon Mage` compares against `Moon Mage`. A bare phrase ends at an operator or at the words `and`, `or`, `not`, `eq`. A hyphen directly between two words is part of the text, so `%bag != 0` works when `%bag` holds `multi-strapped carryall`; see `-` under Operators for where it subtracts. A word with a period that is not a plain number (`.cax`, `5.1.0`) is text too; `1.5` and `.5` are numbers.
 - **An empty operand is the empty string**, not an error: with `%kcast` unset, `(%kcast = 1)` becomes `( = 1)`, which is simply false.
 - **True or false.** A value is false when it's empty, `0`, `false` (any case), or an undefined variable left literal (`if (%unsetvar)` is false); everything else is true.
 - **Results.** `eval` stores whole numbers without a decimal point (`4`), other numbers as-is (`2.5`), and comparisons as `true` / `false`. `evalmath` turns the result into a number (`true` → `1`).

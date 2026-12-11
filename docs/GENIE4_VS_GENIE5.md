@@ -287,6 +287,10 @@ Verified against beta.3 source (2026-08-02); the three open rows were re-checked
 |---|---|---|---|
 | `reconnect` | True | ✅ Wired as an attended-session reconnect | Reconnects only a session the user was actively driving (requires user input since connect); no longer the V1 present-but-unwired key. |
 
+### Settings only the player can set (deliberate difference)
+
+Genie 4 let any `#config` line set any key, from a script or a trigger as from the command line. Genie 5 sets `lichruby` / `rubypath`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir` and `configdir` only from a line the player types. They start a program, decide whether Genie starts one or where the login goes, or choose which plugins and settings it loads. From a script, trigger, alias, macro, link or button the set is refused with a line saying why, and a `#config load` from one of those keeps them as they are. So is a line one of those writes into the command bar with `\x` or `@`, even when the player presses Enter on it. A Genie 4 script that swaps `lichargs` per character gets the refusal and carries on; `{character}` in `lichargs` covers that case with one typed value. No script in DR-Genie-Scripts sets any of them ([#538](https://github.com/GenieClient/Genie5/issues/538)).
+
 ### Genie 5-only additions
 
 - `frontendid` (`GENIE`/`STORM`) — FE handshake selector (CLI/code-controllable)

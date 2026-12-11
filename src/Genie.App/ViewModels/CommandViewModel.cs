@@ -8,12 +8,23 @@ namespace Genie.App.ViewModels;
 
 public class CommandViewModel : ReactiveObject
 {
-    private readonly Func<string, Task> _send;
+    private readonly Func<string, bool, Task> _send;
     private readonly Func<int>? _historyMinLength;
-    private readonly List<string> _history = [];
+    // Each recalled line remembers whether a program wrote it, so Up-arrow and
+    // Enter can't turn a line a script put in the bar into a typed one.
+    private readonly List<(string Text, bool FromProgram)> _history = [];
     private int _historyIndex = -1;
 
     [Reactive] public string CommandText { get; set; } = "";
+
+    /// <summary>
+    /// True while the bar holds text a program wrote (a script, trigger, alias
+    /// or macro using Genie 4's <c>@</c> / <c>\x</c> directives, through
+    /// <see cref="MarkWrittenByProgram"/>), until the bar is emptied. Such a
+    /// line is submitted as not typed, so it can't set a player-only setting
+    /// just because the player pressed Enter on it.
+    /// </summary>
+    public bool TextFromProgram { get; private set; }
 
     public ReactiveCommand<Unit, Unit> SubmitCommand { get; }
 
@@ -21,17 +32,37 @@ public class CommandViewModel : ReactiveObject
     /// asked at each submit so <c>#config historyminlength</c> applies to the
     /// next command. Null keeps Genie 4's 3.</param>
     public CommandViewModel(Func<string, Task> send, Func<int>? historyMinLength = null)
+        : this((cmd, _) => send(cmd), historyMinLength)
+    {
+    }
+
+    /// <param name="send">Sends a submitted line; the flag is true when the
+    /// player typed it, false when a program wrote it into the bar
+    /// (<see cref="TextFromProgram"/>).</param>
+    /// <param name="historyMinLength">The shortest command kept for recall.</param>
+    public CommandViewModel(Func<string, bool, Task> send, Func<int>? historyMinLength = null)
     {
         _send = send;
         _historyMinLength = historyMinLength;
         SubmitCommand = ReactiveCommand.CreateFromTask(Submit,
             this.WhenAnyValue(x => x.CommandText, t => !string.IsNullOrWhiteSpace(t)));
+        // Emptying the bar (by hand, Down-arrow or a submit) ends the program's text.
+        this.WhenAnyValue(x => x.CommandText)
+            .Subscribe(t => { if (string.IsNullOrWhiteSpace(t)) TextFromProgram = false; });
+    }
+
+    /// <summary>Called after a program wrote into the bar: what it holds now is
+    /// not typed until the bar is emptied.</summary>
+    public void MarkWrittenByProgram()
+    {
+        if (!string.IsNullOrWhiteSpace(CommandText)) TextFromProgram = true;
     }
 
     private async Task Submit()
     {
         var cmd = CommandText.Trim();
         if (string.IsNullOrEmpty(cmd)) return;
+        var typed = !TextFromProgram;
 
         // Store a password-masked copy in the recall history so an explicit
         // `#connect account password character game` can't be retrieved in
@@ -41,12 +72,12 @@ public class CommandViewModel : ReactiveObject
         // ComponentTextBox.InsertHistory, "Don't save short commands"), so the
         // single steps of a walk don't bury the command typed before them.
         var minLength = _historyMinLength?.Invoke() ?? Genie.Core.Config.GenieConfig.DefaultHistoryMinLength;
-        if (cmd.Length >= minLength && (_history.Count == 0 || _history[^1] != masked))
-            _history.Add(masked);
+        if (cmd.Length >= minLength && (_history.Count == 0 || _history[^1] != (masked, !typed)))
+            _history.Add((masked, !typed));
         _historyIndex = -1;
         CommandText = "";
 
-        await _send(cmd);
+        await _send(cmd, typed);
     }
 
     public void HistoryUp()
@@ -56,7 +87,7 @@ public class CommandViewModel : ReactiveObject
         if (_historyIndex > 0)
         {
             _historyIndex--;
-            CommandText = _history[_historyIndex];
+            Recall(_history[_historyIndex]);
         }
     }
 
@@ -89,7 +120,14 @@ public class CommandViewModel : ReactiveObject
         if (_historyIndex < 0) { CommandText = ""; return; }
 
         _historyIndex++;
-        CommandText = _historyIndex < _history.Count ? _history[_historyIndex] : "";
+        if (_historyIndex < _history.Count) Recall(_history[_historyIndex]);
+        else CommandText = "";
         if (_historyIndex >= _history.Count) _historyIndex = -1;
+    }
+
+    private void Recall((string Text, bool FromProgram) entry)
+    {
+        CommandText = entry.Text;
+        TextFromProgram = entry.FromProgram && !string.IsNullOrWhiteSpace(entry.Text);
     }
 }
