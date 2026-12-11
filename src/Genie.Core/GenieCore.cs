@@ -2693,6 +2693,15 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // $roomnote — the current room's map note/label (Genie 4 reserved var,
         // the last of the deferred mapper-sourced set from #45). Empty off-map.
         Scripts.Globals["roomnote"] = node?.Notes ?? string.Empty;
+        // #498: the rest of Genie 4's set. $roomcolor is the room's map colour
+        // (the automapper.node preset's background when it has none; that
+        // preset off-map too, where Genie 4 left the last value). $northid …
+        // $downid are where each compass exit leads, -1 for no exit and all
+        // -1 off-map.
+        Scripts.Globals["roomcolor"] = MapperScriptVars.RoomColor(
+            node, Presets.GetBackground("automapper.node"));
+        foreach (var (name, direction) in MapperScriptVars.ExitVariables)
+            Scripts.Globals[name] = MapperScriptVars.ExitId(node, direction);
 
         // #95: refresh the pathfinder's character class + circle from live state
         // so class/level-gated exits (climbs, swims, guild passages) actually

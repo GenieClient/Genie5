@@ -46,6 +46,16 @@ public class AutomapperSignalsTests
     }
 
     [Fact]
+    public void DestinationFound_signal_is_not_read_as_a_failure()
+    {
+        // #498: the answer to a #goto that found its room must not trip the
+        // waiters' bail or retry branches.
+        Assert.Equal("DESTINATION FOUND", AutomapperSignals.DestinationFound);
+        Assert.DoesNotMatch(NotFoundRe, AutomapperSignals.DestinationFound);
+        Assert.DoesNotMatch(FailedRe,   AutomapperSignals.DestinationFound);
+    }
+
+    [Fact]
     public void Signals_are_line_start_anchored_no_leading_prefix()
     {
         // The regexes anchor with ^, so any leading text (a stream tag, a prompt)

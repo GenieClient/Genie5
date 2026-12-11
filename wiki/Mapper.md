@@ -121,6 +121,14 @@ bank` to undo); `#mapper tag list` shows the current room's tags, and
 `#mapper tags` lists every tag in the zone with its count. Tags can also be
 edited in the Details panel (see [Editing maps](#editing-maps)).
 
+### Asking for a path
+
+`#mapper path <room id>` works out the path from your room to a room on the
+loaded map without walking it. It echoes `[<zone>] mapperpath: north|go gate|east`
+and puts the moves in `$mapperpath`, joined with `|`, for a script to read. See
+[Scripting Reference](Scripting-Reference) for the other mapper variables
+(`$northid` … `$downid`, `$roomcolor`, `$destination`).
+
 ## Less Obvious Paths
 
 DragonRealms rooms have "obvious paths," but maps also record the non-obvious connections (a trellis you can climb, an alley with no signposted exit). Genie surfaces these as clickable buttons so you can take them without memorizing the verb.

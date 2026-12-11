@@ -974,7 +974,7 @@ public partial class MapperViewModel : ReactiveObject
         RefreshZonesCommand.ThrownExceptions.Subscribe(ex =>
             LoadStatus = $"Refresh failed: {ex.Message}");
 
-        GotoNodeCommand = ReactiveCommand.Create<MapNode>(GotoNode);
+        GotoNodeCommand = ReactiveCommand.Create<MapNode>(n => GotoNode(n));
         GotoNodeCommand.ThrownExceptions.Subscribe(ex =>
             LoadStatus = $"Goto failed: {ex.Message}");
 
@@ -2672,7 +2672,54 @@ public partial class MapperViewModel : ReactiveObject
     }
 
     // ── Goto ──────────────────────────────────────────────────────────────
-    private void GotoNode(MapNode target)
+    /// <summary><c>$destination</c> (public #498): the room id a <c>#goto</c>
+    /// or a map click is heading for, written before any walk signal so a
+    /// script that wakes on the signal reads it; <c>0</c> when the destination
+    /// wasn't found. Genie 4: AutoMapper.cs 1222-1253 and 1973.</summary>
+    private void SetDestinationVar(int roomId)
+    {
+        if (_core is not null) _core.Scripts.Globals["destination"] = roomId.ToString();
+    }
+
+    /// <summary>
+    /// Genie 4's <c>#mapper path &lt;id&gt;</c> (public #498): the path from
+    /// the current room to room <paramref name="arg"/> on the loaded map goes
+    /// into <c>$mapperpath</c> as <c>|</c>-joined moves, and
+    /// <c>[&lt;zone&gt;] mapperpath: &lt;path&gt;</c> is echoed and fed to
+    /// script matching. When there is no path to report <c>$mapperpath</c>
+    /// keeps its value, as in Genie 4, which said nothing; here the reason is
+    /// echoed. Returns the line to echo.
+    /// </summary>
+    public string PathCommand(string arg)
+    {
+        if (_engine is null || _core is null) return "[mapper] Mapper not ready.";
+        if (!int.TryParse((arg ?? "").Trim(), out var id) || id <= 0)
+            return "[mapper] Usage: #mapper path <room id>";
+
+        var zone = _engine.ActiveZone;
+        if (!zone.Nodes.TryGetValue(id, out var target))
+            return $"[mapper] No room {id} in '{zone.Name}'.";
+        var here = _engine.CurrentNode;
+        if (here is null)
+            return "[mapper] No current room on this map, so there is no path to give.";
+        if (here.Id == target.Id)
+            return $"[mapper] Already in room {id}.";
+
+        var moves = _engine.FindPath(here, target);
+        if (moves is null || moves.Count == 0)
+            return $"[mapper] No path to room {id}.";
+
+        var path = MapperScriptVars.PathVariableText(moves);
+        var line = MapperScriptVars.PathLine(zone.Name, path);
+        _core.Scripts.Globals["mapperpath"] = path;   // before the line a script may be waiting on
+        _core.PostScriptGameLine(line);
+        return line;
+    }
+
+    /// <param name="fromGotoCommand">True for a typed or scripted <c>#goto</c>,
+    /// which answers <c>DESTINATION FOUND</c> before walking (Genie 4); a
+    /// click on the map sets <c>$destination</c> only.</param>
+    private void GotoNode(MapNode target, bool fromGotoCommand = false)
     {
         if (_engine is null || AutoWalk is null) return;
         // Genie 4 parity (#401): with the mapper off, a walk only says so.
@@ -2681,6 +2728,9 @@ public partial class MapperViewModel : ReactiveObject
             LoadStatus = Genie.Core.Mapper.AutoMapperEngine.DisabledMessage;
             return;
         }
+
+        SetDestinationVar(target.Id);
+        if (fromGotoCommand) AutoWalk.EmitAutomapperSignal(AutomapperSignals.DestinationFound);
 
         // In-zone: the mapper has placed the player in the currently displayed
         // zone, so origin + target share a graph — use the well-tested single-zone
@@ -2760,7 +2810,7 @@ public partial class MapperViewModel : ReactiveObject
     {
         if (_engine is null) { LoadStatus = "Mapper not ready — load a zone first."; return; }
         arg = arg?.Trim() ?? "";
-        if (arg.Length == 0) { LoadStatus = "Usage: #goto <room id | label | title | @tag>"; return; }
+        if (arg.Length == 0) { SetDestinationVar(0); LoadStatus = "Usage: #goto <room id | label | title | @tag>"; return; }
 
         // '@tag' → walk to the NEAREST room carrying that tag (Lich
         // find_nearest_by_tag). Needs the current room as the search origin.
@@ -2775,13 +2825,14 @@ public partial class MapperViewModel : ReactiveObject
             var nearest = _engine.FindNearestByTag(_engine.CurrentNode, tag);
             if (nearest is null)
             {
+                SetDestinationVar(0);
                 var known = string.Join(", ", _engine.KnownTags.OrderBy(t => t));
                 LoadStatus = known.Length == 0
                     ? $"#goto: no rooms are tagged in '{_engine.ActiveZone.Name}'."
                     : $"#goto @{tag}: no reachable room tagged '{tag}'. Known tags: {known}.";
                 return;
             }
-            GotoNode(nearest);
+            GotoNode(nearest, fromGotoCommand: true);
             return;
         }
 
@@ -2793,6 +2844,7 @@ public partial class MapperViewModel : ReactiveObject
             // pathfinder. (Common when a travel script fires a room in another zone.)
             if (TryStartCrossZoneGoto(arg)) return;
 
+            SetDestinationVar(0);
             LoadStatus = $"#goto: no room matching '{arg}' in zone '{_engine.ActiveZone.Name}'.";
             // Signal automapper-driven scripts (travel.cmd, …) that this #goto
             // can't be resolved — they matchwait on "DESTINATION NOT FOUND" and
@@ -2800,7 +2852,7 @@ public partial class MapperViewModel : ReactiveObject
             AutoWalk?.EmitAutomapperSignal(AutomapperSignals.DestinationNotFound);
             return;
         }
-        GotoNode(target);
+        GotoNode(target, fromGotoCommand: true);
     }
 
     /// <summary>Load every zone once and build BOTH the cross-zone room index and
@@ -2858,7 +2910,7 @@ public partial class MapperViewModel : ReactiveObject
             if (titleHits.Count == 0) return false;   // not a known cross-zone room
             dest = titleHits[0];
         }
-        return TryStartCrossZoneWalk(dest.Zone, dest.NodeId, arg);
+        return TryStartCrossZoneWalk(dest.Zone, dest.NodeId, arg, fromGotoCommand: true);
     }
 
     /// <summary>
@@ -2875,7 +2927,7 @@ public partial class MapperViewModel : ReactiveObject
         !string.IsNullOrEmpty(n.Notes) &&
         n.Notes.Split('|').Any(x => x.Trim().EndsWith(".xml", StringComparison.OrdinalIgnoreCase));
 
-    private bool TryStartCrossZoneWalk(string destZone, int destNodeId, string destTitle)
+    private bool TryStartCrossZoneWalk(string destZone, int destNodeId, string destTitle, bool fromGotoCommand = false)
     {
         if (_engine is null || _zoneRepo is null || AutoWalk is null ||
             string.IsNullOrWhiteSpace(MapsDirectory))
@@ -2887,6 +2939,9 @@ public partial class MapperViewModel : ReactiveObject
 
         if (string.Equals(origin.Zone, destZone, StringComparison.OrdinalIgnoreCase))
             return false;   // same zone after all — let the in-zone path handle it
+
+        SetDestinationVar(destNodeId);   // a room number on the destination's map
+        if (fromGotoCommand) AutoWalk.EmitAutomapperSignal(AutomapperSignals.DestinationFound);
 
         var pathfinder = new MultiZonePathfinder(
             _zoneRepo, MapsDirectory, Connections(),

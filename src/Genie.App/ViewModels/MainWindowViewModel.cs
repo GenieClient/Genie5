@@ -7559,7 +7559,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     //   #layout default <name>         set <name> as default in its scope
     //   #layout delete <name>          delete <name> from its scope
     //   #layout reset                  built-in default layout
-    /// <summary>#mapper save/load/clear/zone/color/allowdupes/record (#146),
+    /// <summary>#mapper save/load/clear/zone/color/allowdupes/record/path (#146, #498),
     /// dispatched on the UI thread from the command engine (`reset` is handled in
     /// Core). Unknown subcommands echo usage; nothing reaches the game.</summary>
     private void HandleMapperCommand(string args)
@@ -7641,6 +7641,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 Echo(Mapper.NoteCommand(RestAfterFirstToken(args)));
                 break;
 
+            // Genie 4 `#mapper path <id>`: the path to a room, into $mapperpath (#498).
+            case "path":
+                Echo(Mapper.PathCommand(parts.Length > 1 ? parts[1] : ""));
+                break;
+
             // Return portals (a connection marked "returns you to where you came from"):
             // show where each would take you now, or forget the remembered origins.
             case "portal": case "portals":
@@ -7659,7 +7664,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             default:
                 Echo("[mapper] Usage: #mapper reset | save | load | clear | zone [<id|name>] | " +
                      "color <bg|text> <colour> | allowdupes [on|off] | record [on|off] | " +
-                     "tag add|remove <tag> | tag list | tags | note [<text>] | portal [clear]");
+                     "tag add|remove <tag> | tag list | tags | note [<text>] | path <room id> | portal [clear]");
                 break;
         }
     }
