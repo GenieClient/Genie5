@@ -170,10 +170,9 @@ public sealed class GenieConfig
     public bool PromptBreak { get; set; } = true;
     public bool PromptForce { get; set; } = true;
     public bool Condensed { get; set; }
-    /// <summary>Genie 4 ships this ignore list out of the box — dead creatures
-    /// don't count toward <c>$monstercount</c>. The Mobs-panel editor's
-    /// "Restore defaults" resets to this.</summary>
-    public const string DefaultIgnoreMonsterList = "appears dead|(dead)";
+    /// <summary>The two death markers from Genie 4, escaped for regex matching.
+    /// The Mobs panel's Restore defaults resets to this.</summary>
+    public const string DefaultIgnoreMonsterList = @"appears dead|\(dead\)";
     public string IgnoreMonsterList { get; set; } = DefaultIgnoreMonsterList;
 
     /// <summary>
