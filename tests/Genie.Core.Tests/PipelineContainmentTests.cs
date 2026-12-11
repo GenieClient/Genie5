@@ -139,9 +139,27 @@ public class PipelineContainmentTests
             "<pushStream id='main'/>The sun rises over Crossing.\n" +
             "<prompt time='1756000000'>&gt;</prompt>\n");
 
-        var port = FreeTcpPort();
-        await using var server = new DevReplayServer(replay, port: port, speed: 0.0, hangAfterStream: true);
-        server.Start();
+        // FreeTcpPort releases the port before the server binds it, so a test
+        // running in parallel can take it in between ("Address already in use"
+        // on CI). Pick another and try again.
+        int port = 0;
+        DevReplayServer? started = null;
+        for (int attempt = 0; started is null; attempt++)
+        {
+            port = FreeTcpPort();
+            var candidate = new DevReplayServer(replay, port: port, speed: 0.0, hangAfterStream: true);
+            try
+            {
+                candidate.Start();
+                started = candidate;
+            }
+            catch (System.Net.Sockets.SocketException ex)
+                when (ex.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse && attempt < 5)
+            {
+                await candidate.DisposeAsync();
+            }
+        }
+        await using var server = started;
         try
         {
             await using var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
