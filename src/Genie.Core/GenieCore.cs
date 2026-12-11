@@ -1887,11 +1887,12 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// <summary>The DR flags that shape the room text the parser reads, and the
     /// state it is verified against (issue #29 — captured from a live StormFront
     /// session 2026-07-09). A connect-time probe warns when any of these differs.
-    /// BattleBrief, CombatBrief, StatusPrompt, ConciseThoughts and HidePreStrings
-    /// are left out (#562): they change combat wording, the prompt text, thought
-    /// length and other players' titles, which only a player's own triggers and
-    /// scripts read. The other ~24 flags are cosmetic/social. Keyed
-    /// case-insensitively on DR's own spelling.</summary>
+    /// BattleBrief, CombatBrief, ConciseThoughts and HidePreStrings are left out
+    /// (#562): they change combat wording, thought length and other players'
+    /// titles, which only a player's own triggers and scripts read. StatusPrompt
+    /// stays until #564: with it OFF $prompt is a bare ">" and a script that
+    /// tests it for a status letter finds none. The other ~24 flags are
+    /// cosmetic/social. Keyed case-insensitively on DR's own spelling.</summary>
     private static readonly IReadOnlyDictionary<string, bool> VerifiedFlagBaseline =
         new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
         {
@@ -1899,6 +1900,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             ["Description"]     = true,    // room-desc <preset> present
             ["RoomBrief"]       = false,   // full (not brief) room text
             ["MonsterBold"]     = true,    // creatures wrapped in <pushBold> (ties to #160)
+            ["StatusPrompt"]    = true,    // status letters in the prompt text, which $prompt holds
             ["HidePostStrings"] = false,
             ["ShowRoomID"]      = true,    // room IDs shown on LOOK
         };
@@ -1918,7 +1920,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
 
         RaiseEchoLine(
             $"[genie] flags check — parser input differs from the tested baseline: {string.Join("; ", deviations)}. " +
-            "Room parsing may misbehave; use FLAG <name> ON|OFF to change a flag, or #config flagscheck off to silence.");
+            "Room or prompt parsing may misbehave; use FLAG <name> ON|OFF to change a flag, or #config flagscheck off to silence.");
     }
 
     /// <summary>Apply the settings.cfg tracker toggles (spelltimer / showexperience /

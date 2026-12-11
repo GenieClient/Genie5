@@ -43,7 +43,8 @@ meaning ourselves.
 
 ## Stream-affecting flags (the parser cares)
 
-These 6 change the room text the parser reads. The connect-time probe warns
+Six of these 7 change the room text the parser reads; `StatusPrompt` changes
+the prompt text that scripts read from `$prompt`. The connect-time probe warns
 when any differs from the **Verified** column.
 
 | Flag | Verified | If flipped, the parser input changes… |
@@ -52,12 +53,13 @@ when any differs from the **Verified** column.
 | `Description`     | ON  | room-desc `<preset id='roomDesc'>` disappears |
 | `RoomBrief`       | OFF | brief (truncated) room text instead of full |
 | `MonsterBold`     | ON  | creatures wrapped in `<pushBold>` — see #160 / `BoldElementTests` |
+| `StatusPrompt`    | ON  | status letters in the prompt text, which goes to `$prompt` as it comes: with it OFF `$prompt` is a bare `>` and a script that tests it for a status letter finds none. Nothing built in reads the text; the flag stays on this list until the fix for #564 is in |
 | `HidePostStrings` | OFF | elaborate LOOK / room-window output |
 | `ShowRoomID`      | ON  | room IDs shown on LOOK |
 
 ## Flags that change text Genie itself does not read (enumerated, not warned)
 
-These five change what the player sees, and the probe named them until #562.
+These four change what the player sees, and the probe named them until #562.
 Nothing built in matches the text they change, so the parser works with either
 state. A player's own triggers and scripts may match it; which state those
 need is the player's to set. The state is the one recorded on 2026-07-09.
@@ -66,7 +68,6 @@ need is the player's to set. The state is the one recorded on 2026-07-09.
 |---|---|---|
 | `BattleBrief`     | ON  | wording of combat lines; nothing built in matches the text of an attack |
 | `CombatBrief`     | ON  | the same, own lines against those of others |
-| `StatusPrompt`    | ON  | status letters in the prompt text. The text goes to `$prompt` as it comes and is the shown prompt only with `promptforce` off; the status icons, `$standing`, `$hidden` and the like come from `<indicator>` tags |
 | `ConciseThoughts` | OFF | thought/gweth message length; thoughts are shown as they come |
 | `HidePreStrings`  | OFF | other players' titles in "Also here". The Players panel and `$roomplayers` take a name with or without its title |
 

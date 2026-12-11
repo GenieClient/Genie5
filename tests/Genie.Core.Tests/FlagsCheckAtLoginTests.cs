@@ -29,13 +29,18 @@ public class FlagsCheckAtLoginTests
         "  FLAG {flag_name} {on|off}\n" +
         "  Flag            Status  Behavior for this setting\n";
 
+    private const string StatusPromptOn =
+        "  StatusPrompt       ON   Display status information in front of the prompt.\n";
+    private const string StatusPromptOff =
+        "  StatusPrompt       OFF  Do not display status information in front of the prompt.\n";
+
     private const string ReportFoot =
         "<output class=\"\"/>\n" +
         "For other setting options, see AVOID, SET, and TOGGLE.\n" +
         "<prompt time=\"2\">&gt;</prompt>\n";
 
-    // The game's report, cut down. ShowRoomID differs from the verified baseline,
-    // and so do three flags the check no longer looks at (#562).
+    // The game's report, cut down. ShowRoomID and StatusPrompt differ from the
+    // verified baseline, and so do two flags the check no longer looks at (#562).
     private const string Report =
         ReportHead +
         "  RoomNames          ON   Display the name of the room in which you are located.\n" +
@@ -44,7 +49,7 @@ public class FlagsCheckAtLoginTests
         "  BattleBrief        OFF  Display normal battle descriptions.\n" +
         "  CombatBrief        OFF  Display normal battle messages for yourself and others.\n" +
         "  MonsterBold        ON   Highlight monster names.\n" +
-        "  StatusPrompt       OFF  Do not display status information in front of the prompt.\n" +
+        StatusPromptOff +
         "  ShowRoomID         OFF  You are not seeing room IDs when LOOKing.\n" +
         ReportFoot;
 
@@ -52,10 +57,10 @@ public class FlagsCheckAtLoginTests
     // has been read when no flags check line is expected.
     private const string AfterReport = "A bell tolls in the distance.";
 
-    // Only BattleBrief, CombatBrief, StatusPrompt, ConciseThoughts and
-    // HidePreStrings are in another state than the one recorded for #29. Genie
-    // itself does not read the text they change, so nothing is said about them.
-    private const string ReportOfUnreadFlags =
+    // Only BattleBrief, CombatBrief, ConciseThoughts and HidePreStrings are in
+    // another state than the one recorded for #29. Genie itself does not read
+    // the text they change, so nothing is said about them.
+    private const string ReportOfFlagsOffTheList =
         ReportHead +
         "  RoomNames          ON   Display the name of the room in which you are located.\n" +
         "  Description        ON   Display room descriptions.\n" +
@@ -63,7 +68,7 @@ public class FlagsCheckAtLoginTests
         "  BattleBrief        OFF  Display normal battle descriptions.\n" +
         "  CombatBrief        OFF  Display normal battle messages for yourself and others.\n" +
         "  MonsterBold        ON   Highlight monster names.\n" +
-        "  StatusPrompt       OFF  Do not display status information in front of the prompt.\n" +
+        StatusPromptOn +
         "  ConciseThoughts    ON   Gweth messages will be shorter.\n" +
         "  HidePreStrings     ON   Removes OTHER players' titles from room LOOKs and the room window.\n" +
         "  HidePostStrings    OFF  Provides more elaborate LOOK and room window output from other players and creatures.\n" +
@@ -79,11 +84,11 @@ public class FlagsCheckAtLoginTests
         "  RoomNames          OFF  Do not display the name of the room in which you are located.\n" +
         "  Description        OFF  Do not display room descriptions.\n" +
         "  RoomBrief          ON   Display room descriptions in shortened form.\n" +
-        "  BattleBrief        ON   Display shortened battle descriptions.\n" +
-        "  CombatBrief        ON   Display your battle messages in full while shortening those of others.\n" +
+        "  BattleBrief        OFF  Display normal battle descriptions.\n" +
+        "  CombatBrief        OFF  Display normal battle messages for yourself and others.\n" +
         "  MonsterBold        OFF  Do not highlight monster names.\n" +
-        "  StatusPrompt       ON   Display status information in front of the prompt.\n" +
-        "  ConciseThoughts    OFF  Gweth messages will be longer.\n" +
+        StatusPromptOff +
+        "  ConciseThoughts    ON   Gweth messages will be shorter.\n" +
         "  HidePreStrings     ON   Removes OTHER players' titles from room LOOKs and the room window.\n" +
         "  HidePostStrings    ON   Shortens room LOOK and room window output from other players and creatures.\n" +
         "  ShowRoomID         OFF  You are not seeing room IDs when LOOKing.\n" +
@@ -249,23 +254,36 @@ public class FlagsCheckAtLoginTests
         var seen = await ConnectAsync(Game.Login, Warned);
 
         var warning = Assert.Single(seen.Echoed, l => l.Contains("flags check"));
+        Assert.Contains("StatusPrompt is OFF (verified ON)", warning);
         Assert.Contains("ShowRoomID is OFF (verified ON)", warning);
-        Assert.Contains("Room parsing may misbehave", warning);
+        Assert.Contains("Room or prompt parsing may misbehave", warning);
         // In the same report, and in another state than recorded: not named (#562).
         Assert.DoesNotContain("BattleBrief", warning);
         Assert.DoesNotContain("CombatBrief", warning);
-        Assert.DoesNotContain("StatusPrompt", warning);
     }
 
     [Fact]
-    public async Task Flags_that_Genie_itself_does_not_read_give_no_line()
+    public async Task The_four_flags_off_the_list_give_no_line()
     {
         var seen = await ConnectAsync(Game.Login, s => s.Text.Contains(AfterReport),
-                                      report: ReportOfUnreadFlags);
+                                      report: ReportOfFlagsOffTheList);
 
         Assert.Equal(new[] { "flags" }, seen.Answered);
         Assert.Contains(AfterReport, seen.Text);            // the report was read through
         Assert.DoesNotContain(seen.Echoed, l => l.Contains("flags check"));
+    }
+
+    [Fact]
+    public async Task StatusPrompt_is_still_named_beside_the_four()
+    {
+        // With StatusPrompt OFF $prompt has no status letters (#564), so the
+        // flag stays on the list and the same report now gives a line.
+        var seen = await ConnectAsync(Game.Login, Warned,
+                                      report: ReportOfFlagsOffTheList.Replace(StatusPromptOn, StatusPromptOff));
+
+        var warning = Assert.Single(seen.Echoed, l => l.Contains("flags check"));
+        Assert.Contains("StatusPrompt is OFF (verified ON)", warning);
+        Assert.Equal(1, warning.Split("(verified ").Length - 1);   // that one and no other
     }
 
     [Fact]
@@ -278,9 +296,10 @@ public class FlagsCheckAtLoginTests
         Assert.Contains("Description is OFF (verified ON)", warning);
         Assert.Contains("RoomBrief is ON (verified OFF)", warning);
         Assert.Contains("MonsterBold is OFF (verified ON)", warning);
+        Assert.Contains("StatusPrompt is OFF (verified ON)", warning);
         Assert.Contains("HidePostStrings is ON (verified OFF)", warning);
         Assert.Contains("ShowRoomID is OFF (verified ON)", warning);
-        Assert.Equal(6, warning.Split("(verified ").Length - 1);   // those six and no other
+        Assert.Equal(7, warning.Split("(verified ").Length - 1);   // those seven and no other
     }
 
     [Fact]
