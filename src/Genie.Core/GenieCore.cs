@@ -1884,43 +1884,68 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// flags probe together with <see cref="GenieConfig.FlagsCheck"/>.</summary>
     private bool _flagsProbeEligible;
 
-    /// <summary>The stream-affecting DR flags and the state the parser is verified
-    /// against (issue #29 — captured from a live StormFront session 2026-07-09).
-    /// A connect-time probe warns when any of these differs; the other ~24 flags
-    /// are cosmetic/social and don't change the XML the parser reads. Keyed
-    /// case-insensitively on DR's own spelling.</summary>
+    /// <summary>The DR flags that shape the room text the parser reads, and the
+    /// state it is verified against (issue #29 — captured from a live StormFront
+    /// session 2026-07-09). A connect-time probe warns when any of these differs.
+    /// BattleBrief, CombatBrief, ConciseThoughts and HidePreStrings are left out
+    /// (#562): they change combat wording, thought length and other players'
+    /// titles, which only a player's own triggers and scripts read. StatusPrompt
+    /// stays until #564: with it OFF $prompt is a bare ">" and a script that
+    /// tests it for a status letter finds none. The other ~24 flags are
+    /// cosmetic/social. Keyed case-insensitively on DR's own spelling.</summary>
     private static readonly IReadOnlyDictionary<string, bool> VerifiedFlagBaseline =
         new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
         {
             ["RoomNames"]       = true,    // room title component present
             ["Description"]     = true,    // room-desc <preset> present
             ["RoomBrief"]       = false,   // full (not brief) room text
-            ["BattleBrief"]     = true,
-            ["CombatBrief"]     = true,
             ["MonsterBold"]     = true,    // creatures wrapped in <pushBold> (ties to #160)
-            ["StatusPrompt"]    = true,    // status prepended to the prompt line
-            ["ConciseThoughts"] = false,
-            ["HidePreStrings"]  = false,   // other players' titles shown in room LOOKs
+            ["StatusPrompt"]    = true,    // status letters in the prompt text, which $prompt holds
             ["HidePostStrings"] = false,
             ["ShowRoomID"]      = true,    // room IDs shown on LOOK
         };
 
+    /// <summary>What a flag of <see cref="VerifiedFlagBaseline"/> does in its
+    /// other state, as the notice says it.</summary>
+    private static readonly IReadOnlyDictionary<string, string> FlagNoticeText =
+        new Dictionary<string, string>
+        {
+            ["RoomNames"]       = "The game window shows no room titles.",
+            ["Description"]     = "The game window shows no room descriptions.",
+            ["RoomBrief"]       = "Room descriptions in the game window are shortened.",
+            ["MonsterBold"]     = "Creatures are not bold, so Genie counts none.",
+            ["StatusPrompt"]    = "Scripts that read $prompt see no status letters.",
+            ["HidePostStrings"] = "Text after a name is shortened, e.g. \"(dead)\".",
+            ["ShowRoomID"]      = "Room titles in the game window omit the room number.",
+        };
+
     /// <summary>Compare a <see cref="FlagsReportEvent"/> against
-    /// <see cref="VerifiedFlagBaseline"/> and echo one advisory line listing any
-    /// stream-affecting flag in an untested state. Silent when everything matches.</summary>
+    /// <see cref="VerifiedFlagBaseline"/> and echo a short notice: one row for
+    /// each flag in an untested state (name, state, what it does), then how to
+    /// change one and how to hide the notice. Each line is an
+    /// <see cref="EchoKind.Notice"/>, so the columns line up. Silent when
+    /// everything matches.</summary>
     private void HandleFlagsReport(FlagsReportEvent report)
     {
-        var deviations = new List<string>();
+        var rows  = new List<(string Flag, bool On)>();
+        var width = 0;
         foreach (var (flag, expected) in VerifiedFlagBaseline)
         {
-            if (report.Flags.TryGetValue(flag, out var actual) && actual != expected)
-                deviations.Add($"{flag} is {(actual ? "ON" : "OFF")} (verified {(expected ? "ON" : "OFF")})");
+            if (!report.Flags.TryGetValue(flag, out var actual) || actual == expected) continue;
+            rows.Add((flag, actual));
+            width = Math.Max(width, flag.Length);
         }
-        if (deviations.Count == 0) return;   // all stream-affecting flags as expected — stay quiet
+        if (rows.Count == 0) return;   // all stream-affecting flags as expected — stay quiet
 
-        RaiseEchoLine(
-            $"[genie] flags check — parser input differs from the tested baseline: {string.Join("; ", deviations)}. " +
-            "Room/combat/prompt parsing may misbehave; use FLAG <name> ON|OFF to restore, or #config flagscheck off to silence.");
+        Notice("[genie] flags check: these flag settings may not be supported");
+        Notice("");
+        foreach (var (flag, on) in rows)
+            Notice($"  {flag.PadRight(width)}  {(on ? " ON" : "OFF")}   {FlagNoticeText[flag]}");
+        Notice("");
+        Notice($"  To change a flag type: flag {rows[0].Flag} <on|off>");
+        Notice("  (To hide this notice type: #config flagscheck off)");
+
+        void Notice(string line) => RaiseEchoLine(line, EchoKind.Notice);
     }
 
     /// <summary>Apply the settings.cfg tracker toggles (spelltimer / showexperience /

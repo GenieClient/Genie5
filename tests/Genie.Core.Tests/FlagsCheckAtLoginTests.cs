@@ -23,23 +23,76 @@ namespace Genie.Core.Tests;
 /// </summary>
 public class FlagsCheckAtLoginTests
 {
-    // The game's report, cut down. Three flags differ from the verified baseline.
-    private const string Report =
+    private const string ReportHead =
         "<output class=\"mono\"/>\n" +
         "Usage\n" +
         "  FLAG {flag_name} {on|off}\n" +
-        "  Flag            Status  Behavior for this setting\n" +
+        "  Flag            Status  Behavior for this setting\n";
+
+    private const string StatusPromptOn =
+        "  StatusPrompt       ON   Display status information in front of the prompt.\n";
+    private const string StatusPromptOff =
+        "  StatusPrompt       OFF  Do not display status information in front of the prompt.\n";
+
+    private const string ReportFoot =
+        "<output class=\"\"/>\n" +
+        "For other setting options, see AVOID, SET, and TOGGLE.\n" +
+        "<prompt time=\"2\">&gt;</prompt>\n";
+
+    // The game's report, cut down. ShowRoomID and StatusPrompt differ from the
+    // verified baseline, and so do two flags the check no longer looks at (#562).
+    private const string Report =
+        ReportHead +
         "  RoomNames          ON   Display the name of the room in which you are located.\n" +
         "  Description        ON   Display room descriptions.\n" +
         "  RoomBrief          OFF  Display the full text of the room description.\n" +
         "  BattleBrief        OFF  Display normal battle descriptions.\n" +
         "  CombatBrief        OFF  Display normal battle messages for yourself and others.\n" +
         "  MonsterBold        ON   Highlight monster names.\n" +
-        "  StatusPrompt       OFF  Do not display status information in front of the prompt.\n" +
+        StatusPromptOff +
+        "  ShowRoomID         OFF  You are not seeing room IDs when LOOKing.\n" +
+        ReportFoot;
+
+    // The line the game sends after a report here, so a test can tell the report
+    // has been read when no flags check line is expected.
+    private const string AfterReport = "A bell tolls in the distance.";
+
+    // Only BattleBrief, CombatBrief, ConciseThoughts and HidePreStrings are in
+    // another state than the one recorded for #29. Genie itself does not read
+    // the text they change, so nothing is said about them.
+    private const string ReportOfFlagsOffTheList =
+        ReportHead +
+        "  RoomNames          ON   Display the name of the room in which you are located.\n" +
+        "  Description        ON   Display room descriptions.\n" +
+        "  RoomBrief          OFF  Display the full text of the room description.\n" +
+        "  BattleBrief        OFF  Display normal battle descriptions.\n" +
+        "  CombatBrief        OFF  Display normal battle messages for yourself and others.\n" +
+        "  MonsterBold        ON   Highlight monster names.\n" +
+        StatusPromptOn +
+        "  ConciseThoughts    ON   Gweth messages will be shorter.\n" +
+        "  HidePreStrings     ON   Removes OTHER players' titles from room LOOKs and the room window.\n" +
+        "  HidePostStrings    OFF  Provides more elaborate LOOK and room window output from other players and creatures.\n" +
         "  ShowRoomID         ON   You are seeing approved room IDs when LOOKing.\n" +
-        "<output class=\"\"/>\n" +
-        "For other setting options, see AVOID, SET, and TOGGLE.\n" +
-        "<prompt time=\"2\">&gt;</prompt>\n";
+        ReportFoot +
+        AfterReport + "\n<prompt time=\"3\">&gt;</prompt>\n";
+
+    // Every flag is in the other state than the one recorded for #29. The parser
+    // reads a row's name and ON or OFF only: the descriptions of RoomNames,
+    // Description and MonsterBold OFF are made up, the others are the game's.
+    private const string ReportOfEveryFlagFlipped =
+        ReportHead +
+        "  RoomNames          OFF  Do not display the name of the room in which you are located.\n" +
+        "  Description        OFF  Do not display room descriptions.\n" +
+        "  RoomBrief          ON   Display room descriptions in shortened form.\n" +
+        "  BattleBrief        OFF  Display normal battle descriptions.\n" +
+        "  CombatBrief        OFF  Display normal battle messages for yourself and others.\n" +
+        "  MonsterBold        OFF  Do not highlight monster names.\n" +
+        StatusPromptOff +
+        "  ConciseThoughts    ON   Gweth messages will be shorter.\n" +
+        "  HidePreStrings     ON   Removes OTHER players' titles from room LOOKs and the room window.\n" +
+        "  HidePostStrings    ON   Shortens room LOOK and room window output from other players and creatures.\n" +
+        "  ShowRoomID         OFF  You are not seeing room IDs when LOOKing.\n" +
+        ReportFoot;
 
     private enum Game { Login, LoginWithALatePrompt, LoginThatNeverComes, LoggedInByLich }
 
@@ -57,10 +110,12 @@ public class FlagsCheckAtLoginTests
         private readonly List<string> _dropped = new();
         private readonly List<string> _beforePrompt = new();
         private readonly List<string> _answered = new();
+        private readonly string _report;
         private readonly Task _serving;
 
-        public FakeGame(Game kind)
+        public FakeGame(Game kind, string report)
         {
+            _report = report;
             _listener.Start();
             _serving = ServeAsync(kind, _cts.Token);
         }
@@ -119,7 +174,7 @@ public class FlagsCheckAtLoginTests
                     var line = await lines.Reader.ReadAsync(ct);
                     if (line != "flags") continue;
                     lock (_gate) _answered.Add(line);
-                    await Say(Report);
+                    await Say(_report);
                 }
             }
             catch (OperationCanceledException) { }
@@ -139,7 +194,7 @@ public class FlagsCheckAtLoginTests
         }
     }
 
-    private sealed record Seen(List<string> Echoed, List<string> Text, List<string> Sent,
+    private sealed record Seen(List<string> Echoed, List<string> Notices, List<string> Text, List<string> Sent,
                                List<string> Dropped, List<string> BeforePrompt, List<string> Answered);
 
     private static async Task WaitFor(Func<bool> done, int ms = 15000)
@@ -152,11 +207,12 @@ public class FlagsCheckAtLoginTests
     /// holds (or 15 s), then <paramref name="settleMs"/> more, and hand back what
     /// each side saw.</summary>
     private static async Task<Seen> ConnectAsync(Game kind, Func<Seen, bool> until,
-                                                 bool flagsCheck = true, int settleMs = 400)
+                                                 bool flagsCheck = true, int settleMs = 400,
+                                                 string report = Report)
     {
         var dir = Path.Combine(Path.GetTempPath(), "gc_flagslogin_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
-        await using var game = new FakeGame(kind);
+        await using var game = new FakeGame(kind, report);
         try
         {
             await using var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
@@ -166,13 +222,15 @@ public class FlagsCheckAtLoginTests
             var text = new List<string>();
             var sent = new List<string>();
             core.EchoLine += line => { lock (gate) echoed.Add(line); };
+            var notices = new List<string>();
+            core.ClassifiedEchoLine += (line, kind) => { if (kind == Genie.Core.EchoKind.Notice) lock (gate) notices.Add(line); };
             using var textSub = core.GameEvents.Subscribe(e => { if (e is TextEvent t) lock (gate) text.Add(t.Text); });
             using var sentSub = core.SentCommands.Subscribe(c => { lock (gate) sent.Add(c); });
 
             Seen Now()
             {
                 lock (gate)
-                    return new Seen(new List<string>(echoed), new List<string>(text), new List<string>(sent),
+                    return new Seen(new List<string>(echoed), new List<string>(notices), new List<string>(text), new List<string>(sent),
                                     game.Dropped, game.BeforePrompt, game.Answered);
             }
 
@@ -190,17 +248,103 @@ public class FlagsCheckAtLoginTests
         finally { try { Directory.Delete(dir, true); } catch { /* best effort */ } }
     }
 
-    private static bool Warned(Seen s) => s.Echoed.Exists(l => l.Contains("flags check"));
+    private const string Header  = "[genie] flags check: these flag settings may not be supported";
+    private const string HideLine = "  (To hide this notice type: #config flagscheck off)";
+
+    // The notice is whole once its last line is out.
+    private static bool Warned(Seen s) => s.Echoed.Contains(HideLine);
+
+    /// <summary>The notice as echoed, from its header to its last line.</summary>
+    private static List<string> Notice(Seen s)
+    {
+        var from = s.Echoed.IndexOf(Header);
+        var to   = s.Echoed.IndexOf(HideLine);
+        Assert.True(from >= 0 && to > from, "no whole notice among: " + string.Join(" | ", s.Echoed));
+        return s.Echoed.GetRange(from, to - from + 1);
+    }
+
+    /// <summary>The flag rows of the notice: name and state.</summary>
+    private static List<string> Rows(Seen s) =>
+        Notice(s).Where(l => l.Contains(" ON ") || l.Contains(" OFF "))
+                 .Select(l => string.Join(' ', l.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)))
+                 .ToList();
 
     [Fact]
     public async Task On_a_login_of_its_own_the_check_reads_the_report()
     {
         var seen = await ConnectAsync(Game.Login, Warned);
 
-        var warning = Assert.Single(seen.Echoed, l => l.Contains("flags check"));
-        Assert.Contains("BattleBrief is OFF (verified ON)", warning);
-        Assert.Contains("CombatBrief is OFF (verified ON)", warning);
-        Assert.Contains("StatusPrompt is OFF (verified ON)", warning);
+        Assert.Single(seen.Echoed, l => l.Contains("flags check"));
+        // BattleBrief and CombatBrief are in the same report, in another state
+        // than recorded, and are not named (#562).
+        Assert.Equal(new[]
+        {
+            Header,
+            "",
+            "  StatusPrompt  OFF   Scripts that read $prompt see no status letters.",
+            "  ShowRoomID    OFF   Room titles in the game window omit the room number.",
+            "",
+            "  To change a flag type: flag StatusPrompt <on|off>",
+            HideLine,
+        }, Notice(seen));
+    }
+
+    [Fact]
+    public async Task The_four_flags_off_the_list_give_no_line()
+    {
+        var seen = await ConnectAsync(Game.Login, s => s.Text.Contains(AfterReport),
+                                      report: ReportOfFlagsOffTheList);
+
+        Assert.Equal(new[] { "flags" }, seen.Answered);
+        Assert.Contains(AfterReport, seen.Text);            // the report was read through
+        Assert.DoesNotContain(seen.Echoed, l => l.Contains("flags check"));
+    }
+
+    [Fact]
+    public async Task StatusPrompt_is_still_named_beside_the_four()
+    {
+        // With StatusPrompt OFF $prompt has no status letters (#564), so the
+        // flag stays on the list and the same report now gives a line.
+        var seen = await ConnectAsync(Game.Login, Warned,
+                                      report: ReportOfFlagsOffTheList.Replace(StatusPromptOn, StatusPromptOff));
+
+        Assert.Equal(new[] { "StatusPrompt OFF" }, Rows(seen));   // that one and no other
+    }
+
+    [Fact]
+    public async Task Every_flag_still_checked_is_named_when_it_differs()
+    {
+        var seen = await ConnectAsync(Game.Login, Warned, report: ReportOfEveryFlagFlipped);
+
+        // Those seven and no other, each with its state.
+        Assert.Equal(new[]
+        {
+            "RoomNames OFF", "Description OFF", "RoomBrief ON", "MonsterBold OFF",
+            "StatusPrompt OFF", "HidePostStrings ON", "ShowRoomID OFF",
+        }, Rows(seen));
+
+        // Every row says what the flag does, and the columns line up: the state
+        // ends and the text starts at the same place in each.
+        var rows = Notice(seen).Where(l => l.Contains(" ON ") || l.Contains(" OFF ")).ToList();
+        var textAt = "  HidePostStrings   ON   ".Length;
+        Assert.All(rows, r =>
+        {
+            Assert.True(r.Length > textAt && r[textAt] != ' ' && r[textAt - 1] == ' ', r);
+            Assert.Matches(@"^(OFF| ON)$", r.Substring(textAt - 6, 3));
+            Assert.EndsWith(".", r);
+        });
+        Assert.Contains("  To change a flag type: flag RoomNames <on|off>", Notice(seen));
+    }
+
+    [Fact]
+    public async Task Every_line_of_the_notice_is_marked_as_one()
+    {
+        // The window sets a line of that kind in the mono font and shows it
+        // with Script text; a plain message would be neither for the rows.
+        var seen = await ConnectAsync(Game.Login, Warned);
+
+        Assert.Equal(7, Notice(seen).Count);
+        Assert.Equal(Notice(seen), seen.Notices);
     }
 
     [Fact]

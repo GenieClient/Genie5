@@ -25,6 +25,35 @@
   is not a plain number, such as `.cax` or `5.1.0`, is now text, so the condition
   is true and nothing is printed. A plain decimal (`1.5`, `.5`, `5.`) is still a
   number. Thanks @Tirost ([#561](https://github.com/GenieClient/Genie5/issues/561)).
+- **The flags check at login no longer names four flags that Genie itself does not read** —
+  the check named each of eleven game flags that was in another state than on the
+  character it was recorded from, and said that room, combat and prompt parsing may
+  misbehave. Four of them change text that nothing built in matches: BattleBrief and
+  CombatBrief (the wording of combat lines), ConciseThoughts (the length of thoughts)
+  and HidePreStrings (other players' titles in the room). They are off the list, so a
+  character that differs only in those gets no line. A trigger or script of your own
+  that matches such text still needs the flag the way it was written for. The other
+  seven are checked as before (RoomNames, Description, RoomBrief, MonsterBold,
+  StatusPrompt, HidePostStrings, ShowRoomID). StatusPrompt stays for now: with it OFF
+  `$prompt` is a bare `>`, and a script that looks there for a status letter finds none
+  ([#564](https://github.com/GenieClient/Genie5/issues/564))
+  ([#562](https://github.com/GenieClient/Genie5/issues/562)).
+- **The flags check at login is a short table now** — it was one long line that named
+  each flag with its state and the recorded one. Now each flag that differs has a row
+  of its own, with its state and what that state does, followed by how to change a flag
+  and how to hide the notice. It is printed in the mono font, so the columns line up
+  ([#562](https://github.com/GenieClient/Genie5/issues/562)):
+
+  ```
+  [genie] flags check: these flag settings may not be supported
+
+    StatusPrompt     OFF   Scripts that read $prompt see no status letters.
+    HidePostStrings   ON   Text after a name is shortened, e.g. "(dead)".
+    ShowRoomID       OFF   Room titles in the game window omit the room number.
+
+    To change a flag type: flag StatusPrompt <on|off>
+    (To hide this notice type: #config flagscheck off)
+  ```
 
 # Genie 5 — v5.1.0-beta.3
 
