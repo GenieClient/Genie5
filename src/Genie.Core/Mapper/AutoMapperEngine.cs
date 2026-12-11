@@ -222,6 +222,15 @@ public sealed class AutoMapperEngine
     /// does not fire for a zone load, a node removal or a renumbering.
     /// </summary>
     public event Action? RoomLocated;
+
+    /// <summary>
+    /// Raised when walking an arc from the last room reached a room whose title
+    /// matches but whose stored descriptions don't include the live one: Genie
+    /// 4's "Room description mismatch #id" (public #391). The room is still
+    /// matched. Not raised when the map holds no description for the room or
+    /// the live description hasn't arrived.
+    /// </summary>
+    public event Action<MapNode>? DescriptionMismatch;
     /// <summary>
     /// Raised when the engine can't find the current room in the active zone
     /// (lookup-only mode). The controller should try loading a different zone
@@ -823,6 +832,59 @@ public sealed class AutoMapperEngine
     }
 
     /// <summary>
+    /// Why the room the game last sent did not match the loaded map, for a map
+    /// author (public #391): the map's closest rooms, the one stamped with the
+    /// live server room id first, then rooms with the same title (cross-zone
+    /// stubs left out), each with its exits beside the live ones and whether its
+    /// description matches. Null when the map has no such room, which is the
+    /// normal case for a room that simply isn't mapped.
+    /// </summary>
+    public string? DescribeMiss(int maxCandidates = 3)
+    {
+        if (_state is null) return null;
+        var title = _state.RoomTitle?.Trim() ?? string.Empty;
+        if (title.Length == 0) return null;
+        var srv  = _state.ServerRoomId ?? string.Empty;
+        var desc = _state.RoomDescription ?? string.Empty;
+
+        var bySrv = srv.Length > 0 && _serverRoomIndex.TryGetValue(srv, out var srvId) &&
+                    _zone.Nodes.TryGetValue(srvId, out var srvNode)
+            ? srvNode : null;
+        var candidates = new List<MapNode>();
+        if (bySrv is not null) candidates.Add(bySrv);
+        candidates.AddRange(_zone.Nodes.Values
+            .Where(n => !n.IsCrossZone && n != bySrv &&
+                        n.Title.Trim().Equals(title, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(n => n.Id));
+        if (candidates.Count == 0) return null;
+
+        var live = ExitNames(_state.Exits.Select(DirectionHelper.Parse));
+        var parts = candidates.Take(maxCandidates).Select(n =>
+        {
+            var mapped = ExitNames(n.Exits.Select(e => e.Direction));
+            var exits  = mapped == live
+                ? $"exits match: {live}"
+                : $"exits on the map: {mapped} — here: {live}";
+            var descNote = n.Descriptions.All(string.IsNullOrEmpty) ? "no description on the map"
+                         : desc.Length == 0                         ? "description not seen yet"
+                         : DescriptionMatches(n, desc)              ? "description matches"
+                         :                                            "description differs";
+            var srvNote = n == bySrv && !n.Title.Trim().Equals(title, StringComparison.OrdinalIgnoreCase)
+                ? $"same server room id, titled \"{n.Title}\"; " : "";
+            return $"#{n.Id} ({srvNote}{exits}; {descNote})";
+        });
+        var more = candidates.Count > maxCandidates ? $", and {candidates.Count - maxCandidates} more" : "";
+        return $"[mapper] Room \"{title}\" not matched in '{_zone.Name}'. Nearest: {string.Join(", ", parts)}{more}.";
+
+        static string ExitNames(IEnumerable<Direction> dirs)
+        {
+            var names = dirs.Where(d => d != Direction.None).Distinct().Order()
+                            .Select(d => d.ToString().ToLowerInvariant()).ToList();
+            return names.Count == 0 ? "none" : string.Join(", ", names);
+        }
+    }
+
+    /// <summary>
     /// True when the live room text is one of the node's stored descriptions.
     /// A Genie 4 map room may carry several (day/night, seasonal, post-event);
     /// Genie 4's <c>Node.Compare</c> accepted any of them, and so must we
@@ -990,6 +1052,10 @@ public sealed class AutoMapperEngine
                 node = arcDest;
                 graphGrounded = true;
                 tier = "b:graph-walk";
+                if (!string.IsNullOrEmpty(description) &&
+                    arcDest.Descriptions.Any(d => !string.IsNullOrEmpty(d)) &&
+                    !DescriptionMatches(arcDest, description))
+                    DescriptionMismatch?.Invoke(arcDest);
             }
         }
 

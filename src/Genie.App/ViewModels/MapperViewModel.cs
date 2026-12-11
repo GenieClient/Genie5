@@ -1666,6 +1666,18 @@ public partial class MapperViewModel : ReactiveObject
     /// Runs on the parser thread; the actual zone load is dispatched to the
     /// UI thread so the reactive properties update safely.
     /// </summary>
+    /// <summary>
+    /// #391: when no map could place the room but the loaded map has a room
+    /// like it (the same server room id or title), say in the game window how
+    /// they differ, so a map author can fix the file. Silent for a room the
+    /// map simply doesn't have. Once per room: the caller is deduplicated.
+    /// </summary>
+    private void EchoMissDetail()
+    {
+        if (_engine?.DescribeMiss() is { } detail)
+            _core?.EchoMapperNotice(detail);
+    }
+
     private void TryAutoLoadZoneFor(string serverRoomId, string title, IReadOnlyCollection<string> exits)
     {
         var fingerprint = MapFingerprint.Compute(title, exits);
@@ -1724,7 +1736,10 @@ public partial class MapperViewModel : ReactiveObject
                 if (AutoCreateEnabled && _engine is not null && _engine.RecordDeferredRoom())
                     LoadStatus = $"No local zone contains \"{title}\" — recorded it in '{ZoneName}' (teleport arrival).";
                 else
+                {
                     LoadStatus = diag;
+                    EchoMissDetail();
+                }
             });
             return;
         }
@@ -1768,7 +1783,10 @@ public partial class MapperViewModel : ReactiveObject
                 if (AutoCreateEnabled && _engine is not null && _engine.RecordDeferredRoom())
                     LoadStatus = $"\"{title}\" wasn't matched in '{zoneFile}' — recorded it as a new room.";
                 else
+                {
                     LoadStatus = diag;
+                    EchoMissDetail();
+                }
             });
             return;
         }
@@ -1813,6 +1831,7 @@ public partial class MapperViewModel : ReactiveObject
         var dir  = MapsDirectory;
 
         Dictionary<string, string> idIndex, fpIndex;
+        var skipped = new List<(string Path, string Error)>();
         try
         {
         (idIndex, fpIndex) = await Task.Run(() =>
@@ -1822,10 +1841,13 @@ public partial class MapperViewModel : ReactiveObject
             // Genie 4 XML is the on-disk format — see MapZoneRepository.
             foreach (var file in Directory.GetFiles(dir, "*.xml"))
             {
-                MapZone? zone;
-                try { zone = repo.Load(file); }
-                catch { continue; }
-                if (zone is null) continue;
+                // #391: a file that can't be read is reported, not dropped silently.
+                var zone = repo.Load(file, out var loadError);
+                if (zone is null)
+                {
+                    if (loadError is not null) skipped.Add((file, loadError));
+                    continue;
+                }
 
                 var fname = Path.GetFileNameWithoutExtension(file);
                 foreach (var node in zone.Nodes.Values)
@@ -1864,7 +1886,12 @@ public partial class MapperViewModel : ReactiveObject
         // (Maps dir empty, all XMLs malformed, etc.).
         Dispatcher.UIThread.Post(() =>
         {
-            LoadStatus = $"Indexed for auto-detect: {fpIndex.Count} fingerprints, {idIndex.Count} server ids.";
+            LoadStatus = $"Indexed for auto-detect: {fpIndex.Count} fingerprints, {idIndex.Count} server ids." +
+                         (skipped.Count > 0 ? $" {skipped.Count} file(s) skipped (see the game window)." : "");
+            // #391: one line per unreadable map file, with the reason (for bad
+            // XML, the line and position), as Genie 4 did.
+            foreach (var (file, error) in skipped)
+                _core?.EchoMapperNotice(MapZoneRepository.SkippedLine(file, error));
 
             // This index build races the very first room event on connect:
             // Attach() kicks off both the engine's state subscription and
@@ -2565,10 +2592,16 @@ public partial class MapperViewModel : ReactiveObject
         var engineLoaded = _engineLoadedZone is { } follow &&
                            string.Equals(follow.File, filename, StringComparison.OrdinalIgnoreCase)
             ? follow.Zone : null;
-        var zone = engineLoaded ?? _zoneRepo.Load(path);
+        string? loadError = null;
+        var zone = engineLoaded ?? _zoneRepo.Load(path, out loadError);
         if (zone is null)
         {
-            LoadStatus = $"Could not load {filename}.xml";
+            // #391: say why, and in the game window too, not only here.
+            LoadStatus = loadError is null
+                ? $"Could not load {filename}.xml"
+                : $"Could not load {filename}.xml: {loadError}";
+            if (loadError is not null)
+                _core?.EchoMapperNotice($"[mapper] Could not load {filename}.xml: {loadError}");
             return;
         }
 

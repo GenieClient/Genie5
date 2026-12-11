@@ -946,6 +946,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         SyncMapperGlobals();
         AutoMapper.CurrentNodeChanged += SyncMapperGlobals;
         AutoMapper.RoomLocated        += EchoMappedExits;
+        AutoMapper.DescriptionMismatch += EchoDescriptionMismatch;
 
         // Mapper room-resolution trace (`#config mapperdebug on`). Attached and
         // detached live so a player hunting a "the map stopped following me"
@@ -2692,6 +2693,26 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         }
     }
 
+    /// <summary>
+    /// Genie 4's "Room description mismatch #id" (public #391): walking an
+    /// arc reached the room by title, but the map holds other descriptions for
+    /// it. Shown only while Record is on, when someone is working on the map,
+    /// so it doesn't fill the window in normal play (a room's description can
+    /// change with the weather or the time of day).
+    /// </summary>
+    private void EchoDescriptionMismatch(MapNode node)
+    {
+        if (!Config.AutoMapperRecord || AutoMapper.ViewIsBrowsing) return;
+        RaiseEchoLine($"[mapper] Room description mismatch #{node.Id} (\"{node.Title}\").");
+    }
+
+    /// <summary>
+    /// A mapper notice for the game window from outside the game loop (the
+    /// App's map loading and room auto-detect, public #391): shown like
+    /// Genie's other messages, on the game thread.
+    /// </summary>
+    public void EchoMapperNotice(string text) => RunOnLoop(() => RaiseEchoLine(text));
+
     private void SyncMapperGlobals()
     {
         // Mapper browse-hold: the DISPLAYED zone isn't where the character is.
@@ -2782,6 +2803,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         _liveAudit.Dispose();
         AutoMapper.CurrentNodeChanged -= SyncMapperGlobals;
         AutoMapper.RoomLocated        -= EchoMappedExits;
+        AutoMapper.DescriptionMismatch -= EchoDescriptionMismatch;
         Plugins.Shutdown();
         // The built-ins too: the Spell Timer writes what it could not write yet.
         Scripts.Extensions.Shutdown();

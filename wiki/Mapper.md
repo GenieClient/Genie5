@@ -68,6 +68,16 @@ Genie identifies your current room from what the game sends — the room title, 
 - **Learning (Record on)** — Genie also stamps server-room ids onto matched rooms it is sure of, records exits it sees you use, and adds new rooms it doesn't recognize. The changes live in memory until you **Save** the zone (a dot marks unsaved edits), so you can reload the zone to discard them. Record starts **off** every session and is never saved, so it cannot stay on by accident; the Record button, `#mapper record on` or `#config automapperrecord true` (or a script) turns it on for the session only. **Loading a map turns Record off**, as in Genie 4: walking into another zone, picking a map from the list, `#mapper load` and a `#mapper reset` that reloads all end it, and Genie says so in the game window. Turn it on again once you are standing on the map you mean to record. Saving does not end it. If Record holds unsaved changes, `#mapper reset` does not reload: it names the map and how many changes are unsaved and leaves the map where it is, so `#mapper save` first (or `#mapper load` to drop them).
 - **Mapper off** — **Enable AutoMapper** in **Maps ▸ AutoMapper Settings…** (`#config automapper`, on by default) is Genie 4's on/off switch. Off, the mapper stops following you, `$roomid` and the other mapper variables keep their last values, and `#goto` / `#mapper` reply that the mapper is disabled. Turning it back on finds your room again at once.
 
+### When the map can't place you
+
+Genie tells you in the game window when something on the map side is wrong, so a map author can fix the file:
+
+- **A map file it can't read** — `[mapper] Skipped Map999_Test.xml: …` when it reads the Maps folder, with the reason; for broken XML that includes the line and position. Picking that map says the same as `[mapper] Could not load …`.
+- **A room the map has but can't match** — when the map you're on has a room with the same title (or the same server room id) but none of them matched, Genie names the closest ones with their exits beside the ones the game shows and whether the description matches, for example `[mapper] Room "Fang Cove, Boardwalk" not matched in 'Fang Cove'. Nearest: #2 (exits on the map: south, west — here: north, east; description differs).` A room the map doesn't have at all shows nothing here; the map panel's status line still says it.
+- **A changed description** — with **Record** on, walking into a room whose title matches but whose description isn't one the map has shows `[mapper] Room description mismatch #2 ("Fang Cove, Boardwalk").`, as in Genie 4. The room is still matched. It stays quiet with Record off, since descriptions change with the time of day and the weather.
+
+`#config mapperdebug on` still gives the full trace of how each room was matched.
+
 ## Click-to-walk
 
 Right-click a room on the map and choose **Go Here** (or **Ctrl+click** the room — a plain click never starts a walk, so you can't walk by accident) and Genie plans a route and walks you there, one room at a time. Pathfinding is **skill-aware**: exits your character can't take — a climb beyond your skill, a guild-locked door, a level-gated arc — are excluded from the route, so it won't try to send you somewhere you can't go.

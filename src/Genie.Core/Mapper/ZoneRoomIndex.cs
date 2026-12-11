@@ -86,16 +86,20 @@ public sealed class ZoneRoomIndex
     }
 
     /// <summary>Scan a Maps directory: enumerate + load every zone XML and index it.
-    /// Unreadable zones are skipped. Returns an empty index when the directory is
-    /// missing.</summary>
-    public static ZoneRoomIndex Scan(MapZoneRepository repo, string mapsDirectory)
+    /// Unreadable zones are skipped, each added to <paramref name="skipped"/> with
+    /// the reason when given (public #391). Returns an empty index when the
+    /// directory is missing.</summary>
+    public static ZoneRoomIndex Scan(MapZoneRepository repo, string mapsDirectory,
+                                     ICollection<(string Path, string Error)>? skipped = null)
     {
         var loaded = new List<(string ZoneFile, MapZone Zone)>();
         foreach (var path in repo.ListZoneFiles(mapsDirectory))
         {
-            var zone = repo.Load(path);
+            var zone = repo.Load(path, out var error);
             if (zone is not null)
                 loaded.Add((Path.GetFileNameWithoutExtension(path), zone));
+            else if (error is not null)
+                skipped?.Add((path, error));
         }
         return Build(loaded);
     }

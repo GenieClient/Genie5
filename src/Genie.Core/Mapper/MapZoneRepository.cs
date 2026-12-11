@@ -27,12 +27,30 @@ public sealed class MapZoneRepository
     /// Load a Genie 4 XML zone from disk. Returns null when the file is
     /// missing or fails to parse — callers should treat both as "no zone".
     /// </summary>
-    public MapZone? Load(string path)
+    public MapZone? Load(string path) => Load(path, out _);
+
+    /// <summary>
+    /// <see cref="Load(string)"/>, also giving why a file could not be read
+    /// (public #391): the parser's message, which for malformed XML names the
+    /// line and position. <paramref name="error"/> is null on success and for a
+    /// missing file.
+    /// </summary>
+    public MapZone? Load(string path, out string? error)
     {
+        error = null;
         if (!File.Exists(path)) return null;
         try { return Genie4MapImporter.Import(path); }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return null;
+        }
     }
+
+    /// <summary>The <c>[mapper]</c> line for a map file that could not be read
+    /// (public #391), as Genie 4 echoed "Invalid maps in genie map directory".</summary>
+    public static string SkippedLine(string path, string error) =>
+        $"[mapper] Skipped {Path.GetFileName(path)}: {error}";
 
     /// <summary>Enumerate every <c>*.xml</c> file in the given directory.</summary>
     public IReadOnlyList<string> ListZoneFiles(string directory)
