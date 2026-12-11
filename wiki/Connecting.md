@@ -5,7 +5,8 @@ Genie 5 reaches DragonRealms three ways. The first two are chosen from **File �
 | Mode | Use it when |
 | --- | --- |
 | **Direct (SGE login)** | You want Genie to log you in with your DragonRealms account — the normal case. |
-| **Lich proxy (local)** | You run [Lich 5](https://github.com/elanthia-online/lich-5) and want Genie connected behind it. See [Lich 5 Integration](Lich-5-Integration). |
+| **Headless Lich (detachable client)** | You run [Lich 5](https://github.com/elanthia-online/lich-5) with a saved login (`--login … --headless PORT`) and want Genie attached to it. See [Lich 5 Integration](Lich-5-Integration). |
+| **Lich proxy (Genie 4 style)** | You want Genie to log in, as Genie 4's `#lc` did, and Lich to carry the game: Lich needs no saved login. See [Lich 5 Integration](Lich-5-Integration). |
 | **Dev replay** | You're replaying a recorded session through the engine (development/testing — Console only, see below). |
 
 ## The Connect dialog
@@ -27,7 +28,7 @@ Genie authenticates, receives the game host/port for your character, connects, a
 Genie performs the Simutronics **SGE** handshake itself: it exchanges an encryption key, sends your encrypted password, retrieves your characters, and selects the game server. Your password is sent **only** to Simutronics' official authentication servers (`play.net`), encrypted in transit by the SGE scheme.
 
 - **Attended-only auto-reconnect.** If an established session drops unexpectedly, Genie reconnects automatically **only if you were actually driving it** (at least one command sent since connecting). An idle session never resurrects itself, a manual disconnect or `quit` / `exit` never triggers it (typed or sent by a script's `put`, and abbreviations such as `qui` count too, as in Genie 4), attempts are bounded (5 tries, then it stops and tells you), and reconnecting restores only the socket — it never launches anything on its own, and an interrupted walk stays canceled (a fresh click is required). Disable entirely with `#config reconnect off`. (See [Policy Compliance](Policy-Compliance).)
-- **Typed connects.** `#connect <profile>` logs in from the command bar (or `#connect <account> <password> <character> <game>` without a saved profile), `#reconnect` redials the last session, and `#lichconnect` (aliases `#lc` / `#lconnect`) plays through Lich: as in Genie 4, `#lc <profile>` (a Direct profile with a saved password) and `#lc <account> <password> <character> <game>` log in with Genie and hand the game to Lich, and a Lich proxy profile attaches to a Lich that logged in itself — see [Lich 5 Integration](Lich-5-Integration).
+- **Typed connects.** `#connect <profile>` logs in from the command bar (or `#connect <account> <password> <character> <game>` without a saved profile), `#reconnect` redials the last session, and `#lichconnect` (aliases `#lc` / `#lconnect`) plays through Lich: as in Genie 4, `#lc <profile>` (a Direct profile with a saved password) and `#lc <account> <password> <character> <game>` log in with Genie and hand the game to Lich, and a **Headless Lich** profile attaches to a Lich that logged in itself — see [Lich 5 Integration](Lich-5-Integration).
 - **No headless login.** Connecting always happens in the visible app.
 - **Switching characters is quiet.** Connecting while a session is open (the Connect dialog, `#connect`, or a script or inbox login) closes the old session without a `disconnected` line or the Disconnect Popup, as in Genie 4. Both are kept for a session that actually ends, including when the new connect fails after the old session was closed.
 
@@ -53,7 +54,7 @@ shows the 🔓 so you know. Seeing 🔓 every time usually means something on yo
 network is blocking the secure port (or that the **Secure connection (TLS)** box
 is unticked); the connection trace below can confirm it. On Linux and macOS,
 builds before beta.8 always showed 🔓 because of a TLS cipher-suite gap — update
-if you are still on one. Lich-proxy sessions show no padlock, since Lich does the
+if you are still on one. Headless-Lich sessions show no padlock, since Lich does the
 login.
 
 ## Profiles
@@ -64,9 +65,11 @@ A **profile** is a saved connection so you don't retype next time. Save one from
 - **Per-character settings.** Each character gets its own profile directory (`Profiles/<Character>-<Account>/`) holding the rules that belong to that character alone — they **layer over** your shared `Config/` rules, which keep applying underneath. Combat triggers saved to one character don't follow you onto a shopping alt, while shared rules work everywhere. See [Application Folders](Application-Folders) for the layout.
 - **Character-Account naming.** Characters are identified as `Character-Account` (for example `Mychar-MYACCOUNT`) so two accounts with a same-named character never collide.
 
-## Lich proxy mode
+## Playing through Lich
 
-If you run Lich 5, start Lich first with `--headless PORT` (for example `--headless 8000`) so it authenticates and waits for a front end on that port, then in Genie's Connect dialog set **Mode** to **Lich proxy (local)** and point it at `127.0.0.1` and the same port. Genie shows the game stream and your Lich scripts keep running underneath. Full details: [Lich 5 Integration](Lich-5-Integration).
+If you run Lich 5, start Lich first with `--headless PORT` (for example `--headless 8000`) so it authenticates and waits for a front end on that port, then in Genie's Connect dialog set **Mode** to **Headless Lich (detachable client)** and point it at `127.0.0.1` and the same port. Genie shows the game stream and your Lich scripts keep running underneath.
+
+If Lich has no saved login, use Genie 4's way instead: start Lich with `--genie --dragonrealms` and no `--login`, and pick **Lich proxy (Genie 4 style)**, or type `#lc <profile>`. Genie logs in and hands the game to Lich. Full details for both: [Lich 5 Integration](Lich-5-Integration).
 
 ## Dev replay mode
 
@@ -107,7 +110,7 @@ session's Lich `temp/debug-*.log` into the game window as `[lich-debug]` lines:
 #config lichdebug true
 ```
 
-`conndebug` and `lichdebug` are independent — enable both for a full Lich-proxy
+`conndebug` and `lichdebug` are independent — enable both for a full Lich
 connection diagnosis. See [Lich 5 Integration](Lich-5-Integration).
 
 ## Related

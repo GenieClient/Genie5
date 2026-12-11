@@ -30,8 +30,8 @@ public class FirstCommandBytesTests
                 new ConnectionConfig
                 {
                     Mode          = ConnectionMode.DevReplay,
-                    LichProxyHost = "127.0.0.1",
-                    LichProxyPort = ((IPEndPoint)listener.LocalEndpoint).Port,
+                    LichHeadlessHost = "127.0.0.1",
+                    LichHeadlessPort = ((IPEndPoint)listener.LocalEndpoint).Port,
                 },
                 null!, NullLogger<GameConnection>.Instance);
 

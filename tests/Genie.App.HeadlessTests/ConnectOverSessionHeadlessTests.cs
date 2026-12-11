@@ -62,8 +62,8 @@ public class ConnectOverSessionHeadlessTests : IDisposable
         return (server, new ConnectionConfig
         {
             Mode          = ConnectionMode.DevReplay,
-            LichProxyHost = "127.0.0.1",
-            LichProxyPort = port,
+            LichHeadlessHost = "127.0.0.1",
+            LichHeadlessPort = port,
             CharacterName = name,
         });
     }
@@ -85,8 +85,8 @@ public class ConnectOverSessionHeadlessTests : IDisposable
     private static ConnectionConfig DeadPort(string name) => new()
     {
         Mode                 = ConnectionMode.DevReplay,
-        LichProxyHost        = "127.0.0.1",
-        LichProxyPort        = FreeTcpPort(),
+        LichHeadlessHost        = "127.0.0.1",
+        LichHeadlessPort        = FreeTcpPort(),
         CharacterName        = name,
         MaxReconnectAttempts = 1,
         ReconnectDelayMs     = 10,

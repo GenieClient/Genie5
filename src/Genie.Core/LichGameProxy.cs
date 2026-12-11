@@ -4,7 +4,7 @@ namespace Genie.Core.Connection;
 /// Lich in the mode Genie 4 used: started with <c>--genie --dragonrealms</c> and
 /// no <c>--login</c>, Lich listens on the instance's game port and waits for a
 /// front end to send it a game key. Genie logs in through SGE itself and sends
-/// the key there instead of to the game (<see cref="ConnectionMode.LichRelay"/>),
+/// the key there instead of to the game (<see cref="ConnectionMode.LichProxy"/>),
 /// so Lich needs no saved login.
 /// </summary>
 /// <remarks>
@@ -14,7 +14,7 @@ namespace Genie.Core.Connection;
 /// <c>--platinum</c> or <c>--test</c>. Lich matches these flags exactly, case
 /// included, so this does too.
 /// </remarks>
-public static class LichRelay
+public static class LichGameProxy
 {
     /// <summary>The front-end flag Lich needs to use <c>,</c> as its command
     /// prefix and to format its output for Genie.</summary>
@@ -79,7 +79,7 @@ public static class LichRelay
     };
 
     /// <summary>
-    /// Builds the Lich arguments for a <see cref="ConnectionMode.LichRelay"/>
+    /// Builds the Lich arguments for a <see cref="ConnectionMode.LichProxy"/>
     /// launch from the user's <c>#config lichargs</c> (placeholders already
     /// expanded): adds <c>--genie</c> and the instance flags of
     /// <paramref name="gameCode"/> when they are missing, and refuses arguments
@@ -105,7 +105,7 @@ public static class LichRelay
         var expected = ListenPort(gameCode);
         if (expected == 0)
         {
-            error = $"[lich] '{gameCode}' is not a DragonRealms instance Lich can relay. " +
+            error = $"[lich] '{gameCode}' is not a DragonRealms instance the Lich proxy serves. " +
                     "Pick DR, DRX, DRF or DRT.";
             return false;
         }
@@ -132,7 +132,7 @@ public static class LichRelay
                 error = $"[lich] lichargs has '{token}', which Lich can't use when Genie logs in. " +
                         "Genie gives Lich the login, so Lich must be started with only " +
                         $"{GenieFlag} and the instance flags (and path flags such as --home=). " +
-                        "Remove it from #config lichargs, or use the 'Lich proxy' mode for a Lich that logs in itself.";
+                        "Remove it from #config lichargs, or use the 'Headless Lich' mode for a Lich that logs in itself.";
                 return false;
             }
 
@@ -172,15 +172,15 @@ public static class LichRelay
     }
 
     /// <summary>Flags with which Lich logs in by itself and serves a front end
-    /// on a port of its own: the Lich proxy setup.</summary>
+    /// on a port of its own: the headless setup.</summary>
     private static readonly string[] SelfLoginFlags =
         { "--login", "--headless", "--without-frontend", "--detachable-client" };
 
     /// <summary>
     /// True when <paramref name="lichArguments"/> start a Lich that logs in by
-    /// itself (<c>--login</c>, <c>--headless</c>, …), i.e. the Lich proxy setup.
-    /// <see cref="TryBuildArguments"/> refuses these for a relay. Arguments that
-    /// don't tokenize count as not, so the relay path reports the bad quote.
+    /// itself (<c>--login</c>, <c>--headless</c>, …), i.e. the headless setup.
+    /// <see cref="TryBuildArguments"/> refuses these for the Lich proxy. Arguments that
+    /// don't tokenize count as not, so the Lich proxy path reports the bad quote.
     /// </summary>
     public static bool MakesLichLogIn(string? lichArguments)
     {
@@ -220,30 +220,58 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
 {
     /// <summary>
     /// Plans the auto-launch for <paramref name="cfg"/> (a
-    /// <see cref="ConnectionMode.LichProxy"/> or <see cref="ConnectionMode.LichRelay"/>
-    /// connect; for a relay, after <see cref="GenieCore.WithLichSettings"/>):
+    /// <see cref="ConnectionMode.LichHeadless"/> or <see cref="ConnectionMode.LichProxy"/>
+    /// connect; for the Lich proxy, after <see cref="GenieCore.WithLichSettings"/>):
     /// expands <c>{character}</c> / <c>{port}</c> in <paramref name="lichArguments"/>,
-    /// and for a relay adds the front-end and instance flags
-    /// (<see cref="LichRelay.TryBuildArguments"/>). The proxy waits on
-    /// <see cref="ConnectionConfig.LichProxyHost"/>:<see cref="ConnectionConfig.LichProxyPort"/>,
-    /// the relay on <see cref="ConnectionConfig.LichRelayHost"/> at the port Lich
+    /// and for the Lich proxy adds the front-end and instance flags
+    /// (<see cref="LichGameProxy.TryBuildArguments"/>). A headless Lich waits on
+    /// <see cref="ConnectionConfig.LichHeadlessHost"/>:<see cref="ConnectionConfig.LichHeadlessPort"/>,
+    /// the Lich proxy on <see cref="ConnectionConfig.ResolvedLichServerHost"/> at the port Lich
     /// will listen on; a <c>lichport</c> that is not that port is refused, since
     /// Genie would wait on one port while Lich listens on another.
+    /// <para>
+    /// The checks on <paramref name="lichArguments"/> are about the Lich Genie
+    /// would start. When a Lich (or anything) is already listening on this
+    /// machine's host and port (<paramref name="isListening"/>, by default the
+    /// launcher's bind probe), Genie only attaches, so the plan is made
+    /// whatever <c>lichargs</c> say: a Lich you started yourself is used even
+    /// when <c>lichargs</c> are set up for the other mode.
+    /// </para>
+    /// <para>
+    /// The headless check (<c>lichargs</c> must make Lich log in and listen) is
+    /// only made when <paramref name="lichPath"/> is Lich itself
+    /// (<c>lich.rbw</c> / <c>lich.rb</c>, or not given). A script of your own in
+    /// <c>lichpath</c> may add <c>--login</c> and <c>--headless</c> itself, and
+    /// Genie can't see that.
+    /// </para>
     /// </summary>
     public static bool TryCreate(ConnectionConfig cfg, string? lichArguments,
-                                 out LichLaunchPlan plan, out string error)
+                                 out LichLaunchPlan plan, out string error,
+                                 Func<string, int, bool>? isListening = null,
+                                 string? lichPath = null)
     {
         plan = new LichLaunchPlan(string.Empty, 0, string.Empty);
-        var relay = cfg.Mode == ConnectionMode.LichRelay;
-        var host  = relay ? cfg.LichRelayHost : cfg.LichProxyHost;
-        var port  = relay ? cfg.ResolvedLichRelayPort : cfg.LichProxyPort;
+        var proxy = cfg.Mode == ConnectionMode.LichProxy;
+        var host  = proxy ? cfg.ResolvedLichServerHost : cfg.LichHeadlessHost;
+        var port  = proxy ? cfg.ResolvedLichServerPort : cfg.LichHeadlessPort;
+
+        if (LichGameProxy.IsLoopback(host) && port is >= 1 and <= 65535
+            && (isListening ?? LichLauncher.IsListening)(host, port))
+        {
+            // Already up: the launcher attaches and starts nothing, so lichargs
+            // don't matter. Expanded if they can be, for the owned-Lich bookkeeping.
+            error = string.Empty;
+            plan = new LichLaunchPlan(host, port,
+                LichLauncher.TryExpandArguments(lichArguments, cfg.CharacterName, port, out var up, out _) ? up : string.Empty);
+            return true;
+        }
 
         if (!LichLauncher.TryExpandArguments(lichArguments, cfg.CharacterName, port, out var args, out error))
             return false;
 
-        if (relay)
+        if (proxy)
         {
-            if (!LichRelay.TryBuildArguments(args, cfg.GameCode, out args, out var listen, out error))
+            if (!LichGameProxy.TryBuildArguments(args, cfg.GameCode, out args, out var listen, out error))
                 return false;
             if (port != listen)
             {
@@ -252,27 +280,53 @@ public sealed record LichLaunchPlan(string Host, int Port, string Arguments)
                         "with auto-launch, or start Lich yourself.";
                 return false;
             }
-            if (!LichRelay.IsLoopback(host))
+            if (!LichGameProxy.IsLoopback(host))
             {
                 error = $"[lich] #config lichserver is {host}, which is not this machine, so Genie can't start " +
                         "Lich there. Start that Lich yourself, or set #config lichserver 127.0.0.1.";
                 return false;
             }
         }
+        else if (IsLichItself(lichPath) && !LichGameProxy.MakesLichLogIn(args))
+        {
+            // A headless Lich listens on HOST:PORT only when it logs in itself
+            // (--login ... --headless PORT). Without that, these arguments start a
+            // Lich proxy (or nothing that listens) on another port, and Genie
+            // would wait out lichstartpause on a port Lich never opens.
+            error = $"[lich] This connect attaches to a headless Lich on {host}:{port}, but #config lichargs " +
+                    $"('{(args.Length == 0 ? "(none)" : args)}') don't make Lich log in and listen there. " +
+                    "For a headless Lich, use --login {character} --dragonrealms --genie --headless {port}. " +
+                    "To have Genie log in instead (Lich started with --genie and no --login), save the password in " +
+                    "the profile and set its mode to 'Lich proxy (Genie 4 style)', or type " +
+                    "#lc account password character game.";
+            return false;
+        }
 
         plan = new LichLaunchPlan(host, port, args);
         return true;
     }
 
+    /// <summary>True when <paramref name="lichPath"/> is Lich's own script, or
+    /// isn't given; false for a wrapper of the player's own.</summary>
+    internal static bool IsLichItself(string? lichPath)
+    {
+        if (string.IsNullOrWhiteSpace(lichPath)) return true;
+        // Either separator, so a Windows path reads the same on every OS.
+        var name = lichPath.Trim().TrimEnd('/', '\\');
+        name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
+        return name.Equals("lich.rbw", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("lich.rb", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     /// What to do with a Lich Genie started earlier, when it is still alive and
-    /// a connect with the same character and port comes in. The proxy keeps
-    /// serving its port and is reattached to. In the relay mode Lich takes one
+    /// a connect with the same character and port comes in. A headless Lich keeps
+    /// serving its port and is reattached to. In the Lich proxy mode Lich takes one
     /// front end and then exits, so one that no longer listens is replaced; one
     /// still listening never got its key and is used as it is.
     /// </summary>
     public static OwnedLichAction ForOwnedLich(ConnectionMode mode, bool stillListening) =>
-        mode != ConnectionMode.LichRelay ? OwnedLichAction.Reattach
+        mode != ConnectionMode.LichProxy ? OwnedLichAction.Reattach
         : stillListening                 ? OwnedLichAction.Use
         :                                  OwnedLichAction.Replace;
 }
@@ -363,4 +417,92 @@ public static class LichHostsFile
     // Ruby on Windows writes in text mode, so Lich's "\r\n" can reach the file
     // as "\r\r\n"; compare with every line ending as "\n".
     private static string Normalize(string s) => s.Replace("\r\n", "\n").Replace('\r', '\n');
+}
+
+/// <summary>
+/// The Lich hosts on other machines the player has agreed to send the login to,
+/// in the Lich proxy mode. A Lich proxy connect to such a host sends the game key
+/// and the whole session there unencrypted, and <c>#config lichserver</c> can be
+/// changed by a script, a trigger or an import. So the first connect to each
+/// host waits for the player to confirm it, and a Yes is kept here.
+/// <para>
+/// Each line is one host, sealed with the same AES-GCM key as saved passwords
+/// (<see cref="Profiles.ProfileCrypto"/>). A line that doesn't open as a sealed
+/// approval counts for nothing, so text appended to the file by a command a
+/// script can run (<c>#log &gt;file</c>) approves no host: only the player's
+/// confirmation, through <see cref="Approve"/>, adds one. Approval is per host
+/// name, not per address or port.
+/// </para>
+/// This machine's addresses never need one, judged on the host as it will be
+/// dialled; an empty host is never approved.
+/// </summary>
+public sealed class LichServerApprovals
+{
+    /// <summary>The file name, in the Config folder.</summary>
+    public const string FileName = "lichserver-approved.txt";
+
+    /// <summary>Sealed into every line, so a sealed value meant for something
+    /// else (a saved password) doesn't count as an approval.</summary>
+    private const string Purpose = "lichserver-approved|";
+
+    private readonly string _path;
+
+    public LichServerApprovals(string path) => _path = path;
+
+    /// <summary>The approvals file in <paramref name="configDir"/>.</summary>
+    public static LichServerApprovals In(string configDir) => new(Path.Combine(configDir, FileName));
+
+    /// <summary>True for this machine, or a host the player has confirmed.</summary>
+    public bool IsApproved(string host)
+    {
+        if (LichGameProxy.IsLoopback(host)) return true;
+        var key = Key(host);
+        return key.Length > 0 && Read().Contains(key);
+    }
+
+    /// <summary>Remembers <paramref name="host"/>. False when the file can't be
+    /// written, or for an empty host; the connect the player confirmed still
+    /// goes ahead, and the next one asks again.</summary>
+    public bool Approve(string host)
+    {
+        if (LichGameProxy.IsLoopback(host)) return true;
+        var key = Key(host);
+        if (key.Length == 0) return false;
+        var hosts = Read();
+        if (!hosts.Add(key)) return true;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            File.WriteAllLines(_path, hosts.OrderBy(h => h, StringComparer.Ordinal)
+                                           .Select(h => Profiles.ProfileCrypto.Encrypt(Purpose + h)));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The hosts of the lines that open as sealed approvals.</summary>
+    private HashSet<string> Read()
+    {
+        var hosts = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            if (!File.Exists(_path)) return hosts;
+            foreach (var line in File.ReadLines(_path))
+            {
+                var plain = Profiles.ProfileCrypto.Decrypt(line.Trim());
+                if (!plain.StartsWith(Purpose, StringComparison.Ordinal)) continue;
+                var key = Key(plain[Purpose.Length..]);
+                if (key.Length > 0) hosts.Add(key);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        return hosts;
+    }
+
+    private static string Key(string host) => host.Trim().TrimEnd('.').ToLowerInvariant();
 }

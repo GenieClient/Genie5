@@ -109,8 +109,8 @@ switch (mode)
         connCfg = new ConnectionConfig
         {
             Mode                 = ConnectionMode.DevReplay,
-            LichProxyHost        = "127.0.0.1",
-            LichProxyPort        = 8000,
+            LichHeadlessHost        = "127.0.0.1",
+            LichHeadlessPort        = 8000,
             MaxReconnectAttempts = 0
         };
 
@@ -197,8 +197,8 @@ switch (mode)
         connCfg = new ConnectionConfig
         {
             Mode                 = ConnectionMode.DevReplay,
-            LichProxyHost        = "127.0.0.1",
-            LichProxyPort        = 8000,
+            LichHeadlessHost        = "127.0.0.1",
+            LichHeadlessPort        = 8000,
             MaxReconnectAttempts = 0,
             // Keep smoke runs out of the real %APPDATA% profile when asked.
             DataDirectoryOverride = Environment.GetEnvironmentVariable("GENIE_DATA_DIR") ?? string.Empty
@@ -238,8 +238,8 @@ switch (mode)
         var dropCfg = new ConnectionConfig
         {
             Mode                    = ConnectionMode.DevReplay,
-            LichProxyHost           = "127.0.0.1",
-            LichProxyPort           = 8000,
+            LichHeadlessHost           = "127.0.0.1",
+            LichHeadlessPort           = 8000,
             MaxReconnectAttempts    = 0,
             ServerActivityTimeoutMs = watchdog ? 3_000 : 0,
         };
@@ -352,8 +352,8 @@ switch (mode)
     case "LICH":
         connCfg = new ConnectionConfig
         {
-            Mode          = ConnectionMode.LichProxy,
-            LichProxyPort = 8000
+            Mode          = ConnectionMode.LichHeadless,
+            LichHeadlessPort = 8000
         };
         break;
 
@@ -1130,8 +1130,8 @@ static async Task<bool> RunReconnectRepro(string sessionFile, ILoggerFactory lf)
     var cfg = new ConnectionConfig
     {
         Mode                 = ConnectionMode.DevReplay,
-        LichProxyHost        = "127.0.0.1",
-        LichProxyPort        = 8000,
+        LichHeadlessHost        = "127.0.0.1",
+        LichHeadlessPort        = 8000,
         MaxReconnectAttempts = 0,
     };
 

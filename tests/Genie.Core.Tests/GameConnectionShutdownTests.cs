@@ -36,8 +36,8 @@ public class GameConnectionShutdownTests
                     new ConnectionConfig
                     {
                         Mode = ConnectionMode.DevReplay,
-                        LichProxyHost = "127.0.0.1",
-                        LichProxyPort = port,
+                        LichHeadlessHost = "127.0.0.1",
+                        LichHeadlessPort = port,
                         MaxReconnectAttempts = 0,
                     },
                     new SgeAuthClient(NullLogger<SgeAuthClient>.Instance),

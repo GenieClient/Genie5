@@ -425,7 +425,7 @@ public sealed record GuildEvent(string Guild) : GameEvent;
 
 /// <summary>
 /// Bare character name learned mid-session. DirectSGE knows the name from the
-/// login handshake, but a Lich-proxy attach doesn't — Lich performed the login,
+/// login handshake, but attaching to a headless Lich doesn't — Lich performed the login,
 /// so the client never sees <c>&lt;app char=…/&gt;</c>. Fired by the parser when
 /// the Lich ident reply arrives (public issue #127). The <c>info</c> Name field
 /// can't be used instead: it embeds optional pre-titles and surname

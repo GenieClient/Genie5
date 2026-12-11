@@ -1,6 +1,28 @@
 # Genie 5 — next release
 
 ## ✨ New
+- **The Lich modes use Lich's own names** — the Connect dialog's **Lich proxy (local)**
+  is now **Headless Lich (detachable client)**, which is what Lich calls
+  `--login … --headless PORT`. **Direct login through Lich** is now **Lich proxy
+  (Genie 4 style)**: Genie 4's `#lc`, where Lich proxies the game for a login Genie
+  makes. Saved profiles keep their mode.
+  ⚠️ **Startup shortcuts:** `--mode=proxy` (and `lichproxy`) now means the Lich proxy,
+  as Lich uses the word; `--mode=genie4` and the older `relay` still do too. They used
+  to mean the headless attach, so a shortcut that gives them a `--port` other than the
+  instance's game port (such as `8000`) now stops with a message instead of sending your
+  login there: change it to `--mode=headless` (or `detachable`, or the older `lich`).
+- **A Lich on another machine is confirmed before Genie sends it your login** — with
+  `#config lichserver` set to another machine, the first Lich proxy connect to it asks,
+  since the login and the session go there unencrypted. No is the default. A Yes is
+  remembered for that machine's name; a No, or nobody there to answer (a script running
+  `#lc`), doesn't connect, and an open session stays open. Also: `--host=127.0.0.1` on
+  the command line now wins over `#config lichserver`; a Genie 4 `settings.cfg` says why
+  it skipped a remote `lichserver`; and the endpoint is read once per connect
+  ([#539](https://github.com/GenieClient/Genie5/issues/539)).
+- **A startup shortcut that can't connect says why in the game window** — a `--profile`
+  that doesn't exist, a Lich proxy profile with no saved password, or an old
+  `--mode=proxy` shortcut showed its reason only in the title bar. It now shows in the
+  game window too.
 - **Scripts can't change the settings that start a program** — `lichruby` /
   `rubypath`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`,
   `editor`, `plugindir` and `configdir` are set only from a line you type. From a script,

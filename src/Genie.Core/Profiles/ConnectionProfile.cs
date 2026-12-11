@@ -17,10 +17,10 @@ public sealed class ConnectionProfile
     /// <summary>
     /// How this profile reaches the game. <see cref="ConnectionMode.DirectSGE"/>
     /// (default) authenticates via eaccess.play.net using the account/password
-    /// fields; <see cref="ConnectionMode.LichProxy"/> ignores credentials and
+    /// fields; <see cref="ConnectionMode.LichHeadless"/> ignores credentials and
     /// connects straight to <see cref="Host"/>:<see cref="Port"/> where a
-    /// locally-running Lich 5 proxy has already authenticated;
-    /// <see cref="ConnectionMode.LichRelay"/> logs in with the account/password
+    /// headless Lich 5 (detachable client) has already authenticated;
+    /// <see cref="ConnectionMode.LichProxy"/> logs in with the account/password
     /// fields like DirectSGE and sends the game key to a Lich started with
     /// <c>--genie</c> and the instance flags (Genie 4's <c>#lc</c>). Serialized as a
     /// number; older profiles without the field deserialize to DirectSGE (0).

@@ -282,7 +282,7 @@ public sealed class GenieConfig
     /// high-level connect status lines show regardless. Default OFF — a normal
     /// login stays quiet; flip on to capture a full trace when diagnosing a
     /// connection stall (<c>#config conndebug true</c>). Complementary to
-    /// <see cref="LichDebug"/> for Lich-proxy diagnosis.</summary>
+    /// <see cref="LichDebug"/> for Lich connection diagnosis.</summary>
     public bool ConnDebug { get; set; }
 
     /// <summary>Seconds of total server silence before the connection is declared
@@ -408,7 +408,7 @@ public sealed class GenieConfig
     // (cmd → ruby → lich.rbw), waits, then connects. Genie 5's #lichconnect
     // historically only *attached* to an already-running Lich. These keys add
     // the "start Lich for me" half — opt-in and idempotent: with the toggle on,
-    // a LichProxy connect launches Lich ONLY if the proxy port isn't already
+    // a LichHeadless connect launches Lich ONLY if its port isn't already
     // listening (so a manually-started Lich is just attached to, unchanged).
 
     /// <summary>Master opt-in for auto-starting Lich on a <c>#lc</c> /
@@ -416,7 +416,7 @@ public sealed class GenieConfig
     /// those verbs behave as before (attach to an already-running Lich). When on,
     /// the connect launches Lich (via <see cref="LichRubyPath"/> +
     /// <see cref="LichPath"/> + <see cref="LichArguments"/>) if nothing is already
-    /// listening on the proxy host/port, waits up to <see cref="LichStartPause"/>
+    /// listening on the Lich host/port, waits up to <see cref="LichStartPause"/>
     /// seconds for it to come up, then connects. <c>#config lichautolaunch on</c>.</summary>
     public bool LichAutoLaunch { get; set; }
 
@@ -433,12 +433,12 @@ public sealed class GenieConfig
     /// <summary>Extra arguments passed to Lich after the script path (e.g.
     /// <c>--login MyChar --without-frontend --detachable-client=8000</c>).
     /// Supports <c>{character}</c> and <c>{port}</c> placeholders, expanded at
-    /// auto-launch from the Lich-proxy profile's Character field and proxy port
+    /// auto-launch from the profile's Character field and the port Lich listens on
     /// (e.g. <c>--login {character} --dragonrealms --genie --headless {port}</c>).
     /// Genie 4's <c>LichArguments</c>. <c>#config lichargs {args}</c>.</summary>
     public string LichArguments { get; set; } = string.Empty;
 
-    /// <summary>Maximum seconds to wait for the Lich proxy port to open after
+    /// <summary>Maximum seconds to wait for the Lich port to open after
     /// launching it, before giving up. Clamped 1–120. Genie 4's
     /// <c>LichStartPause</c> (a fixed sleep); Genie 5 polls the port and returns
     /// as soon as it's up, so this is an upper bound. <c>#config lichstartpause N</c>.</summary>
@@ -446,10 +446,10 @@ public sealed class GenieConfig
 
     /// <summary>Genie 4's <c>lichserver</c>: where a Lich started the Genie 4 way
     /// (<c>--genie</c>, no <c>--login</c>) waits for the game key, used by the
-    /// "Direct login through Lich" mode (<see cref="Connection.ConnectionMode.LichRelay"/>).
-    /// Default <c>127.0.0.1</c>; <c>localhost</c> means the same. Not the Lich proxy
+    /// "Lich proxy (Genie 4 style)" mode (<see cref="Connection.ConnectionMode.LichProxy"/>).
+    /// Default <c>127.0.0.1</c>; <c>localhost</c> means the same. Not a headless Lich's
     /// endpoint, which is the profile's host and port. <c>#config lichserver {host}</c>.</summary>
-    public string LichServer { get; set; } = Connection.ConnectionConfig.DefaultLichRelayHost;
+    public string LichServer { get; set; } = Connection.ConnectionConfig.DefaultLichServerHost;
 
     /// <summary>Genie 4's <c>lichport</c>: the port of that Lich. 0 (the default)
     /// is the connecting instance's game port, where Lich listens for its instance
@@ -462,7 +462,7 @@ public sealed class GenieConfig
     /// from that session's <c>temp/debug-*.log</c> are mirrored into the game
     /// window with a <c>[lich-debug]</c> prefix for the whole owned session.
     /// Default OFF. Independent of <see cref="ConnDebug"/> — enable both for a
-    /// full Lich-proxy connection diagnosis. <c>#config lichdebug true</c>.</summary>
+    /// full Lich connection diagnosis. <c>#config lichdebug true</c>.</summary>
     public bool LichDebug { get; set; }
 
     /// <summary>When <c>true</c>, the automapper echoes one <c>[mapper]</c> trace
@@ -1076,13 +1076,61 @@ public sealed class GenieConfig
     internal static bool IsGenie4DefaultLichPort(string key, string value) =>
         key.Equals("lichport", StringComparison.OrdinalIgnoreCase) && value.Trim() == "11024";
 
+    /// <summary>
+    /// A hint when <paramref name="lichArguments"/> look like placeholders whose
+    /// braces were lost: <c>--login character</c> or <c>--headless port</c> as
+    /// plain words. Genie's <c>{…}</c> grouping takes the braces off a one-word
+    /// group, so <c>#config lichargs --login {character} --headless {port}</c>
+    /// stores <c>--login character --headless port</c>; the whole value needs
+    /// braces round it to keep the inner ones. Null when there's nothing to say.
+    /// The hint gives the command with the placeholders put back.
+    /// </summary>
+    public static string? LichArgsBraceHint(string? lichArguments)
+    {
+        if (string.IsNullOrWhiteSpace(lichArguments)) return null;
+        var tokens = lichArguments.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var lost = new List<string>();
+        for (int i = 0; i + 1 < tokens.Length; i++)
+        {
+            var flag = tokens[i]; var next = tokens[i + 1];
+            if (flag.Equals("--login", StringComparison.OrdinalIgnoreCase)
+                && next.Equals("character", StringComparison.OrdinalIgnoreCase))
+            { tokens[i + 1] = "{character}"; if (!lost.Contains("{character}")) lost.Add("{character}"); }
+            else if (flag.Equals("--headless", StringComparison.OrdinalIgnoreCase)
+                     && (next.Equals("port", StringComparison.OrdinalIgnoreCase)
+                         || next.EndsWith(":port", StringComparison.OrdinalIgnoreCase)))
+            { tokens[i + 1] = next[..^4] + "{port}"; if (!lost.Contains("{port}")) lost.Add("{port}"); }
+        }
+        if (lost.Count == 0) return null;
+        return $"[lich] lichargs read '{lichArguments.Trim()}': if you meant the {string.Join(" and ", lost)} " +
+               (lost.Count == 1 ? "placeholder" : "placeholders") + ", the braces were taken off by #config's {…} " +
+               "grouping. Put one pair of braces round the whole value to keep them: " +
+               $"#config lichargs {{{string.Join(' ', tokens)}}}";
+    }
+
     /// <summary>A Genie 4 <c>lichserver</c> that is not this machine. Genie
     /// sends the login key there, unencrypted, so it is not taken over from a
     /// Genie 4 file or import: the player sets it with <c>#config lichserver</c>.</summary>
     internal static bool IsRemoteLichServer(string key, string value) =>
         key.Equals("lichserver", StringComparison.OrdinalIgnoreCase)
         && !string.IsNullOrWhiteSpace(value)
-        && !Connection.LichRelay.IsLoopback(value.Trim().Trim('"', '\'').Trim());
+        && !Connection.LichGameProxy.IsLoopback(value.Trim().Trim('"', '\'').Trim());
+
+    /// <summary>Why a <see cref="IsRemoteLichServer"/> value was not taken over,
+    /// and the line that sets it by hand. Shared by the Genie 4 importer and
+    /// <see cref="Load"/>, so both say the same thing.</summary>
+    internal static string RemoteLichServerNotTaken(string value, string notTaken)
+    {
+        var host = value.Trim().Trim('"', '\'').Trim();
+        return $"'lichserver' is another machine ({host}). Genie sends the login to it unencrypted, " +
+               $"so it is {notTaken}; if Lich runs there, set it with '#config lichserver {host}'";
+    }
+
+    private readonly List<string> _loadNotices = new();
+
+    /// <summary>Lines the last <see cref="Load"/> has for the player: a value
+    /// from a Genie 4 file it did not take, and why. The host prints them.</summary>
+    public IReadOnlyList<string> LoadNotices => _loadNotices;
 
     public bool Load(string fileName = "settings.cfg")
     {
@@ -1090,6 +1138,7 @@ public sealed class GenieConfig
         var keepPlayerOnly = LoadKeepsPlayerOnly;
         LoadKeepsPlayerOnly = false;
         var path = Path.IsPathRooted(fileName) ? fileName : Path.Combine(ConfigDir, fileName);
+        _loadNotices.Clear();
         if (!File.Exists(path)) return false;
         var rows = File.ReadLines(path)
             .Select(ArgumentParser.ParseArgs)
@@ -1111,8 +1160,15 @@ public sealed class GenieConfig
             // was chosen. Genie 5 knows each instance's port, so a file not written
             // by Genie 5 keeps the per-instance default (0) for that value.
             if (!savedSince401 && IsGenie4DefaultLichPort(parts[1], parts[2])) continue;
-            // Nor does it take a lichserver on another machine from such a file.
-            if (!savedSince401 && IsRemoteLichServer(parts[1], parts[2])) continue;
+            // Nor does it take a lichserver on another machine from such a file,
+            // and it says so: the next save writes the default, and someone who
+            // really ran Lich there needs to know why it stopped working.
+            if (!savedSince401 && IsRemoteLichServer(parts[1], parts[2]))
+            {
+                _loadNotices.Add($"[lich] {Path.GetFileName(path)}: " +
+                                 RemoteLichServerNotTaken(parts[2], "not taken from a Genie 4 settings file"));
+                continue;
+            }
             // Keys owned by another file (update-feeds.json) are never
             // restored from here either — a hand-added line would otherwise
             // overwrite the Updates dialog's choice on every launch.
@@ -1300,7 +1356,7 @@ public sealed class GenieConfig
     internal static string ParseLichServer(string value)
     {
         var v = (value ?? "").Trim().Trim('"', '\'').Trim();
-        if (v.Length == 0) return Connection.ConnectionConfig.DefaultLichRelayHost;
+        if (v.Length == 0) return Connection.ConnectionConfig.DefaultLichServerHost;
         if (v.Contains(':') && !System.Net.IPAddress.TryParse(v, out _))
             throw new ArgumentException(
                 $"lichserver takes a host only, e.g. 127.0.0.1; put the port in #config lichport ('{v}').");

@@ -160,7 +160,7 @@ The account name appears in field 1 on success. If field 1 is empty (e.g.
 StormFront mode. `GenieCore` subscribes to `SettingsInfoEvent` once
 (`.Take(1)`) and sends `look` when it fires. Do **not** use a timer or
 hardcoded delay — `<settingsInfo/>` arrives in all three connection modes
-(DirectSGE, LichProxy, DevReplay).
+(DirectSGE, LichHeadless, LichProxy, DevReplay).
 
 On a login of Genie's own the game does not answer yet at that point. Seen on
 DR in December 2026: the `look`, a `flags` and a script's `put`, all sent at
