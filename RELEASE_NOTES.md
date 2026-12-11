@@ -17,6 +17,15 @@
   - **A `$variable` in a typed `#config` line** doesn't count as typed:
     `#config lichargs --login $mychar` is refused. Type the value itself.
 
+## 🐛 Fixes
+- **A word with a period in it is text in a script condition** — with
+  `%magicloop` holding `.cax`, `if (%magicloop != 0)` printed `bad condition …
+  The input string '.' was not in a correct format` and was treated as false: a
+  word that starts with a period was read as a number. A word with a period that
+  is not a plain number, such as `.cax` or `5.1.0`, is now text, so the condition
+  is true and nothing is printed. A plain decimal (`1.5`, `.5`, `5.`) is still a
+  number. Thanks @Tirost ([#561](https://github.com/GenieClient/Genie5/issues/561)).
+
 # Genie 5 — v5.1.0-beta.3
 
 The third test build of 5.1.0. It is v5.1.0-beta.2 plus two fixes: a script condition

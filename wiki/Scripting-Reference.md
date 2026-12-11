@@ -298,7 +298,7 @@ prints `BROADSWORD is a sword`.
 ### Values
 
 - **Numbers** — `12`, `3.5`. **Strings** — `"in quotes"`, with `\n`, `\t`, `\r`, `\\` and `\"` escapes; any other backslash is kept as-is, so regex escapes like `\d` pass through. `true` / `false`.
-- **Bare words** are text, and may run to several words: `$guild = Moon Mage` compares against `Moon Mage`. A bare phrase ends at an operator or at the words `and`, `or`, `not`, `eq`. A hyphen directly between two words is part of the text, so `%bag != 0` works when `%bag` holds `multi-strapped carryall`; see `-` under Operators for where it subtracts.
+- **Bare words** are text, and may run to several words: `$guild = Moon Mage` compares against `Moon Mage`. A bare phrase ends at an operator or at the words `and`, `or`, `not`, `eq`. A hyphen directly between two words is part of the text, so `%bag != 0` works when `%bag` holds `multi-strapped carryall`; see `-` under Operators for where it subtracts. A word with a period that is not a plain number (`.cax`, `5.1.0`) is text too; `1.5` and `.5` are numbers.
 - **An empty operand is the empty string**, not an error: with `%kcast` unset, `(%kcast = 1)` becomes `( = 1)`, which is simply false.
 - **True or false.** A value is false when it's empty, `0`, `false` (any case), or an undefined variable left literal (`if (%unsetvar)` is false); everything else is true.
 - **Results.** `eval` stores whole numbers without a decimal point (`4`), other numbers as-is (`2.5`), and comparisons as `true` / `false`. `evalmath` turns the result into a number (`true` → `1`).
