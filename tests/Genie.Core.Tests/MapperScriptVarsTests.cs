@@ -92,6 +92,61 @@ public class MapperScriptVarsTests
         Assert.Equal("White", MapperScriptVars.RoomColor(n, "White"));
     }
 
+    private static MapExit Arc(string exitToken, string move, int? dest = 2) =>
+        new() { Direction = DirectionHelper.Parse(exitToken), ExitToken = exitToken, MoveCommand = move, DestinationId = dest };
+
+    [Fact]
+    public void Go_and_climb_exits_are_portals_and_the_rest_are_directions()
+    {
+        // #497: sorted as Genie 4's map loader did, by the arc's exit token.
+        var n = Room(Arc("north", "north"),
+                     Arc("go", "go gate"),
+                     Arc("climb", "climb stairs"),
+                     Arc("out", "out"),
+                     Arc("none", "swim river"),
+                     Arc("go", "go door", dest: null));   // destination not on the map
+        var (portals, directions) = MapperScriptVars.MappedExits(n);
+        Assert.Equal(new[] { "go gate", "climb stairs" }, portals);
+        Assert.Equal(new[] { "north", "out", "swim river" }, directions);
+        Assert.Equal("go gate|climb stairs", MapperScriptVars.RoomPortals(n));
+    }
+
+    [Fact]
+    public void A_recorded_exit_with_no_token_is_sorted_by_its_move()
+    {
+        var n = Room(new MapExit { MoveCommand = "go arch", DestinationId = 2 },
+                     new MapExit { LegacyName = "climb rope", MoveCommand = "climb rope", DestinationId = 3 });
+        Assert.Equal("go arch|climb rope", MapperScriptVars.RoomPortals(n));
+    }
+
+    [Fact]
+    public void Unknown_room_has_no_portals()
+    {
+        Assert.Equal("", MapperScriptVars.RoomPortals(null));
+        Assert.Empty(MapperScriptVars.MappedExitLines(null, risingMists: true));
+    }
+
+    [Fact]
+    public void Mapped_exit_lines_as_Genie_4_echoed_them()
+    {
+        var n = Room(Arc("north", "north"), Arc("east", "east"), Arc("go", "go gate"));
+        Assert.Equal(new[] { "Mapped exits: go gate" }, MapperScriptVars.MappedExitLines(n, risingMists: false));
+        Assert.Equal(new[] { "Mapped directions: north, east", "Mapped exits: go gate" },
+                     MapperScriptVars.MappedExitLines(n, risingMists: true));
+
+        // No portals and no fog: nothing at all.
+        Assert.Empty(MapperScriptVars.MappedExitLines(Room(Arc("north", "north")), risingMists: false));
+    }
+
+    [Theory]
+    [InlineData("Your exits are obscured by a thick fog.", true)]
+    [InlineData("Obvious paths: north, east.", false)]
+    [InlineData(null, false)]
+    public void Rising_Mists_is_read_from_the_exits_line(string? exits, bool expected)
+    {
+        Assert.Equal(expected, MapperScriptVars.IsRisingMists(exits));
+    }
+
     [Fact]
     public void Path_is_joined_with_pipes_and_spaces_are_kept()
     {

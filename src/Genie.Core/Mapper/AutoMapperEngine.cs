@@ -214,6 +214,14 @@ public sealed class AutoMapperEngine
 
     public event Action? MapChanged;
     public event Action? CurrentNodeChanged;
+
+    /// <summary>
+    /// Raised after <see cref="CurrentNodeChanged"/> when a room update from the
+    /// game placed the character in a known room: the moment Genie 4 echoed
+    /// "Mapped exits:" (public #497). Unlike <see cref="CurrentNodeChanged"/> it
+    /// does not fire for a zone load, a node removal or a renumbering.
+    /// </summary>
+    public event Action? RoomLocated;
     /// <summary>
     /// Raised when the engine can't find the current room in the active zone
     /// (lookup-only mode). The controller should try loading a different zone
@@ -473,6 +481,7 @@ public sealed class AutoMapperEngine
             $"[mapper]   -> (deferred) => #{node.Id} via new-node " +
             "(host confirmed: no other zone claims this room)");
         CurrentNodeChanged?.Invoke();
+        RoomLocated?.Invoke();
         MarkChanged();
         return true;
     }
@@ -1488,6 +1497,7 @@ public sealed class AutoMapperEngine
         CurrentNode = node;
         _placedServerRoomId = _state?.ServerRoomId ?? string.Empty;
         CurrentNodeChanged?.Invoke();
+        RoomLocated?.Invoke();
         if (zoneChanged) MarkChanged();
     }
 

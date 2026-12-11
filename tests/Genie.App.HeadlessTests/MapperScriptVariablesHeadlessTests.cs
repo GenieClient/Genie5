@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -75,6 +76,10 @@ public class MapperScriptVariablesHeadlessTests : IAsyncLifetime
         Exit(zone.Nodes[2], Direction.South, 1);
         Exit(zone.Nodes[2], Direction.East,  3);
         Exit(zone.Nodes[3], Direction.West,  2);
+        // The boardwalk has a gate (a go exit) back to the gazebo, and a
+        // ladder whose top isn't on the map.
+        zone.Nodes[2].Exits.Add(new MapExit { ExitToken = "go", MoveCommand = "go gate", DestinationId = 1 });
+        zone.Nodes[2].Exits.Add(new MapExit { ExitToken = "climb", MoveCommand = "climb ladder", RawDestination = "999" });
 
         _state = new FakeGameState { RoomTitle = "Fang Cove, Gazebo", Exits = new[] { "n" } };
         _core.AutoMapper.Attach(_state);
@@ -185,6 +190,89 @@ public class MapperScriptVariablesHeadlessTests : IAsyncLifetime
 
         Assert.Equal("3", Global("destination"));
         Assert.True(waiter.InMatchWait);   // no DESTINATION FOUND for a click, as in Genie 4
+    }
+
+    private List<(string Text, EchoKind Kind)> CaptureEchoes()
+    {
+        var seen = new List<(string, EchoKind)>();
+        _core.ClassifiedEchoLine += (t, k) => seen.Add((t, k));
+        return seen;
+    }
+
+    private void WalkToBoardwalk()
+    {
+        _state.RoomTitle = "Fang Cove, Boardwalk";
+        _state.Exits     = new[] { "s", "e" };
+        _state.Fire();
+        Pump();
+        Assert.Equal(2, _core.AutoMapper.CurrentNode?.Id);
+    }
+
+    [AvaloniaFact]
+    public void Entering_a_room_with_a_go_exit_echoes_Mapped_exits_and_sets_roomportals()
+    {
+        InTheGazebo();
+        Assert.Equal("", Global("roomportals"));
+        var echoes = CaptureEchoes();
+
+        WalkToBoardwalk();
+
+        // The ladder leads off the map, so only the gate is listed.
+        Assert.Contains(("Mapped exits: go gate", EchoKind.MapperExits), echoes);
+        Assert.Equal("automapper.exits", EchoKind.MapperExits.PresetId());
+        Assert.Equal("go gate", Global("roomportals"));
+        // No fog, so no compass list.
+        Assert.DoesNotContain(echoes, e => e.Text.StartsWith("Mapped directions:"));
+    }
+
+    [AvaloniaFact]
+    public void Rising_Mists_also_echoes_the_compass_exits()
+    {
+        InTheGazebo();
+        _core.Scripts.Globals["roomexits"] = "Your exits are obscured by a thick fog.";
+        var echoes = CaptureEchoes();
+
+        WalkToBoardwalk();
+
+        var mapped = echoes.Where(e => e.Kind == EchoKind.MapperExits).Select(e => e.Text).ToList();
+        Assert.Equal(new[] { "Mapped directions: south, east", "Mapped exits: go gate" }, mapped);
+    }
+
+    [AvaloniaFact]
+    public void A_gag_on_the_line_hides_it()
+    {
+        InTheGazebo();
+        _core.Gags.AddRule("^Mapped exits:");
+        var echoes = CaptureEchoes();
+
+        WalkToBoardwalk();
+
+        Assert.DoesNotContain(echoes, e => e.Kind == EchoKind.MapperExits);
+        Assert.Equal("go gate", Global("roomportals"));   // the variable is still set
+    }
+
+    [AvaloniaFact]
+    public void A_room_with_no_portals_echoes_nothing_and_an_unknown_room_clears_roomportals()
+    {
+        InTheGazebo();
+        WalkToBoardwalk();
+        var echoes = CaptureEchoes();
+
+        _state.RoomTitle = "Fang Cove, Pier";
+        _state.Exits     = new[] { "w" };
+        _state.Fire();
+        Pump();
+        Assert.Equal(3, _core.AutoMapper.CurrentNode?.Id);
+        Assert.DoesNotContain(echoes, e => e.Kind == EchoKind.MapperExits);
+        Assert.Equal("", Global("roomportals"));
+
+        WalkToBoardwalk();
+        _state.RoomTitle = "Somewhere Unmapped";
+        _state.Exits     = new[] { "out" };
+        _state.Fire();
+        Pump();
+        Assert.Null(_core.AutoMapper.CurrentNode);
+        Assert.Equal("", Global("roomportals"));
     }
 
     [AvaloniaFact]

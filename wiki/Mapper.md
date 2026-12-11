@@ -129,6 +129,23 @@ and puts the moves in `$mapperpath`, joined with `|`, for a script to read. See
 [Scripting Reference](Scripting-Reference) for the other mapper variables
 (`$northid` … `$downid`, `$roomcolor`, `$destination`).
 
+### Mapped exits
+
+When the mapper places you in a room it knows, the game window shows the room's
+`go` and `climb` exits from the map, the ones the game's "Obvious paths" line
+doesn't list:
+
+```
+Mapped exits: go gate, climb stairs
+```
+
+Only exits that lead to a room on the map are listed, and nothing is shown when
+the room has none. Scripts read the same moves from `$roomportals`, joined with
+`|`. In Rising Mists, where the fog hides the room's exits, a
+`Mapped directions: north, east` line lists the other exits too. The lines show
+whether or not the map is open. They're coloured by the `automapper.exits`
+preset (Cyan, as in Genie 4), and a gag that matches them hides them.
+
 ## Less Obvious Paths
 
 DragonRealms rooms have "obvious paths," but maps also record the non-obvious connections (a trellis you can climb, an alley with no signposted exit). Genie surfaces these as clickable buttons so you can take them without memorizing the verb.

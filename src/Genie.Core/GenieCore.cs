@@ -945,6 +945,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // write is safe against script-thread reads.
         SyncMapperGlobals();
         AutoMapper.CurrentNodeChanged += SyncMapperGlobals;
+        AutoMapper.RoomLocated        += EchoMappedExits;
 
         // Mapper room-resolution trace (`#config mapperdebug on`). Attached and
         // detached live so a player hunting a "the map stopped following me"
@@ -2672,6 +2673,25 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// to empty) when there's no current node / unmapped zone (off-map),
     /// matching Genie 3/4 / Genie5.Kzin.
     /// </summary>
+    /// <summary>
+    /// Genie 4's room-entry echo (public #497): <c>Mapped exits: go gate,
+    /// climb stairs</c> for the room's go/climb exits, and in Rising Mists
+    /// <c>Mapped directions: …</c> for the rest, whether or not the map window
+    /// is open. Coloured by the <c>automapper.exits</c> preset; a gag that
+    /// matches the line hides it, which Genie 5 does not do for other echoes.
+    /// </summary>
+    private void EchoMappedExits()
+    {
+        if (AutoMapper.ViewIsBrowsing) return;
+        var roomExits = Scripts.Globals.TryGetValue("roomexits", out var ex) ? ex : null;
+        foreach (var line in MapperScriptVars.MappedExitLines(
+                     AutoMapper.CurrentNode, MapperScriptVars.IsRisingMists(roomExits)))
+        {
+            if (Gags.ShouldGag(line)) continue;
+            RaiseEchoLine(line, EchoKind.MapperExits);
+        }
+    }
+
     private void SyncMapperGlobals()
     {
         // Mapper browse-hold: the DISPLAYED zone isn't where the character is.
@@ -2702,6 +2722,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             node, Presets.GetBackground("automapper.node"));
         foreach (var (name, direction) in MapperScriptVars.ExitVariables)
             Scripts.Globals[name] = MapperScriptVars.ExitId(node, direction);
+        // #497: the room's go/climb exits, |-joined; empty off-map.
+        Scripts.Globals["roomportals"] = MapperScriptVars.RoomPortals(node);
 
         // #95: refresh the pathfinder's character class + circle from live state
         // so class/level-gated exits (climbs, swims, guild passages) actually
@@ -2759,6 +2781,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         _loop?.Dispose();
         _liveAudit.Dispose();
         AutoMapper.CurrentNodeChanged -= SyncMapperGlobals;
+        AutoMapper.RoomLocated        -= EchoMappedExits;
         Plugins.Shutdown();
         // The built-ins too: the Spell Timer writes what it could not write yet.
         Scripts.Extensions.Shutdown();

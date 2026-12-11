@@ -14,6 +14,9 @@ public enum EchoKind
     ScriptEcho,
     /// <summary>Genie's own messages and diagnostics (Genie 4 <c>scriptecho</c>).</summary>
     Message,
+    /// <summary>The mapper's "Mapped exits:" / "Mapped directions:" lines
+    /// (public #497), coloured by the <c>automapper.exits</c> preset.</summary>
+    MapperExits,
 }
 
 /// <summary>The preset id each <see cref="EchoKind"/> is coloured with.</summary>
@@ -22,11 +25,13 @@ public static class EchoKindPresets
     public const string InputUser  = "inputuser";
     public const string InputOther = "inputother";
     public const string ScriptEcho = "scriptecho";
+    public const string MapperExits = "automapper.exits";
 
     public static string PresetId(this EchoKind kind) => kind switch
     {
         EchoKind.Command       => InputUser,
         EchoKind.ScriptCommand => InputOther,
+        EchoKind.MapperExits   => MapperExits,
         _                      => ScriptEcho,
     };
 }

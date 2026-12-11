@@ -57,6 +57,9 @@ public sealed class PresetEngine
         Set("automapper.linego",    "Blue",  "White");
         Set("automapper.linestump", "Cyan",  "White");
         Set("automapper.node",      "White", "White");
+        // "Mapped exits:" / "Mapped directions:" in the game window (#497):
+        // Genie 4's fixed Cyan, now a preset so it can be recoloured.
+        Set("automapper.exits",     "Cyan");
         Set("automapper.panel",     "Black", "PaleGoldenrod");
         Set("automapper.path",      "Green", "LightGreen");
 

@@ -258,6 +258,7 @@ These are the globals Genie itself publishes. Type `#var` at the command bar to 
 | `$northid`, `$northeastid`, `$eastid`, `$southeastid`, `$southid`, `$southwestid`, `$westid`, `$northwestid`, `$upid`, `$downid` | the map room number each compass exit of the current room leads to; `-1` when the room has no exit that way, and all `-1` when the mapper can't place you |
 | `$roomcolor` | the current room's map colour (`#rrggbb`, or a colour name), or the `automapper.node` preset's background when the room has none |
 | `$destination` | the map room number a `#goto` or a click on the map is heading for, set when the walk starts; `0` when the destination wasn't found. A `#goto` that finds its room answers `DESTINATION FOUND` once this is set, and `DESTINATION NOT FOUND` when it doesn't |
+| `$roomportals` | the current room's `go` and `climb` exits from the map, joined with `\|` (`go gate\|climb stairs`); empty when it has none or the mapper can't place you |
 | `$mapperpath` | the moves from the current room to a room, joined with `\|`, set by `#mapper path <room id>` |
 
 **Session**
