@@ -791,7 +791,13 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                                _ = _connection?.SendCommandAsync(cmd);
                            }),
             echo:          msg => RunOnLoop(() => RaiseScriptOutput(msg)),
-            handleHashCmd: cmd => RunOnLoop(() => Commands.ProcessInput(cmd, interactive: false)),
+            handleHashCmd: cmd => RunOnLoop(() =>
+            {
+                // Named, so a script's # command is never taken for typed input,
+                // even inline inside a typed dispatch (gamethread off).
+                using var _ = Commands.PushOrigin("script");
+                Commands.ProcessInput(cmd, interactive: false);
+            }),
             injectGameLine: line => RunOnLoop(() => InjectParsedLine(line)));
 
         // $globals in substitute replacement text, resolved at match time
@@ -2158,10 +2164,15 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
 
     void ICommandHost.ConfigCommand(string args)
     {
-        if (ConfigCommandRequested is null)
+        // The App listens on ConfigCommandIssued, older hosts on
+        // ConfigCommandRequested; only with neither is there no host.
+        if (ConfigCommandRequested is null && ConfigCommandIssued is null)
+        {
             RaiseEchoLine("[config] no config host wired (Console build).");
-        else
-            ConfigCommandRequested.Invoke(args);
+            return;
+        }
+        ConfigCommandRequested?.Invoke(args);
+        ConfigCommandIssued?.Invoke(args, Commands.CurrentCommandIsTyped);
     }
 
     /// <summary>
@@ -2173,6 +2184,13 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// display.json.
     /// </summary>
     public event Action<string>? ConfigCommandRequested;
+
+    /// <summary><see cref="ConfigCommandRequested"/>, with whether the command
+    /// was typed by the player (<see cref="Commanding.CommandEngine.CurrentCommandIsTyped"/>).
+    /// The host's handler runs later, on another thread, where that is no longer
+    /// known; it needs it to keep the player-only keys out of an untyped
+    /// <c>#config load</c> and set.</summary>
+    public event Action<string, bool>? ConfigCommandIssued;
 
     void ICommandHost.MapperGoto(string args)
     {
@@ -2556,7 +2574,12 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// Route user input through the full command pipeline:
     /// alias expansion → separator split → #cmd routing → game send.
     /// </summary>
-    public void ProcessInput(string input, string? echoOverride = null)
+    /// <param name="typed">True only for a line the player typed on the command
+    /// line; it may set <see cref="Config.GenieConfig.IsPlayerOnly"/> keys.</param>
+    /// <param name="origin">What wrote the line, when it was not the player
+    /// (for example a line a script put in the command bar): named in a
+    /// refusal and by <c>#config tracesends</c>. Empty for typed input.</param>
+    public void ProcessInput(string input, string? echoOverride = null, bool typed = false, string origin = "")
     {
         // #251: typed input runs on the game thread, interleaving with game
         // traffic at line boundaries (the loop item is the serialization unit,
@@ -2565,13 +2588,13 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // input echo itself at submit time, so typing feels instant under load.
         if (_loop is { IsOnLoop: false } loop)
         {
-            loop.Post(() => ProcessInputCore(input, echoOverride));
+            loop.Post(() => ProcessInputCore(input, echoOverride, typed, origin));
             return;
         }
-        ProcessInputCore(input, echoOverride);
+        ProcessInputCore(input, echoOverride, typed, origin);
     }
 
-    private void ProcessInputCore(string input, string? echoOverride)
+    private void ProcessInputCore(string input, string? echoOverride, bool typed, string origin = "")
     {
         // Console /commands owned by a built-in tracker (e.g. /spelltimer, /exp,
         // /tt) are handled client-side and never reach the game or the triggers.
@@ -2604,7 +2627,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // ClassCommand_SendText). A second pass here made every typed line fire
         // its triggers twice, and fed typed # commands to triggers, which
         // Genie 4 never does.
-        Commands.ProcessInput(input, echoOverride);
+        using var _ = origin.Length > 0 ? Commands.PushOrigin(origin) : null;
+        Commands.ProcessInput(input, echoOverride, typed: typed);
     }
 
     /// <summary>Gracefully close the live connection (a no-op while disconnected).

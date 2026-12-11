@@ -356,7 +356,8 @@ internal sealed class ScriptExpression
             return v;
         }
         if (c == '"')                              return ParseString();
-        if (char.IsDigit(c) || c == '.')           return ParseNumber();
+        if (char.IsDigit(c) || c == '.')
+            return PeriodWordAhead() ? ParseIdentOrCall() : ParseNumber();
         if (char.IsLetter(c) || c == '_')          return ParseIdentOrCall();
         // Literal %/$ remnants: an UNDEFINED variable survives substitution as
         // literal text (Genie 4 parity — see ScriptEngine.ResolveTokenAt), so
@@ -435,6 +436,39 @@ internal sealed class ScriptExpression
         }
         if (_pos < _src.Length) _pos++; // closing "
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// A bare word with a period in it that is not a number, such as a
+    /// variable holding `.cax` or `5.1.0`, is text (#561). Genie 4 never
+    /// failed on one; read as a number it threw "bad condition" and the
+    /// condition was treated as false. Only a run that has a period and is
+    /// not a plain decimal (digits with at most one period) takes this path,
+    /// so `1.5`, `.5`, `10-3` and `1and` are read as before.
+    /// </summary>
+    private bool PeriodWordAhead()
+    {
+        int e = _pos;
+        bool period = false;
+        while (e < _src.Length &&
+               (char.IsLetterOrDigit(_src[e]) || _src[e] == '_' || _src[e] == '.'))
+        {
+            if (_src[e] == '.') period = true;
+            e++;
+        }
+        return period && !IsPlainDecimal(_src.AsSpan(_pos, e - _pos));
+    }
+
+    private static bool IsPlainDecimal(ReadOnlySpan<char> run)
+    {
+        int periods = 0, digits = 0;
+        foreach (var ch in run)
+        {
+            if (ch == '.') periods++;
+            else if (char.IsDigit(ch)) digits++;
+            else return false;
+        }
+        return digits > 0 && periods <= 1;
     }
 
     private double ParseNumber()
