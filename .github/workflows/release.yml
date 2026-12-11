@@ -46,7 +46,7 @@ jobs:
     # v5.0.0-beta.N pushed after v5.0.0 would never be offered to anyone; this
     # stops such a run before a GitHub Release exists. See the script header.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate ${{ github.ref_name }}
         if: github.ref_type == 'tag'
         shell: bash
@@ -68,7 +68,7 @@ jobs:
     # body — keeping the in-repo file as the full changelog. Runs on Linux so
     # awk/sed are guaranteed; the result is shared with every platform job.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Slice out the current version's notes
         shell: bash
         run: |
@@ -93,7 +93,7 @@ jobs:
           echo "----- release body for $tag -----"
           cat RELEASE_BODY.md
       - name: Upload extracted body
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: release-body
           path: RELEASE_BODY.md
@@ -114,11 +114,11 @@ jobs:
       contents: write
     steps:
       - name: Download extracted release body
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-body
       - name: Create (or update) the Release — no assets yet
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -130,10 +130,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -149,7 +149,7 @@ jobs:
       # The sign job downloads this artifact and submits it to SignPath's REST API.
       - name: Upload unsigned artifact
         id: upload-unsigned
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: genie-win-x64-unsigned
           path: publish/win-x64/Genie5.exe
@@ -174,10 +174,10 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -186,14 +186,14 @@ jobs:
 
       - name: Download unsigned artifact from publish job
         if: vars.ENABLE_RELEASE_SIGNING != 'true'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: genie-win-x64-unsigned
           path: publish/win-x64
 
       - name: Download signed artifact from sign job
         if: vars.ENABLE_RELEASE_SIGNING == 'true'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: genie-win-x64-signed
           path: publish/win-x64
@@ -279,19 +279,19 @@ jobs:
 
       - name: Upload unsigned Setup.exe for the sign-setup job
         if: vars.ENABLE_RELEASE_SIGNING == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: genie-win-setup-unsigned
           path: setup-hold/Genie5-Setup.exe
           if-no-files-found: error
 
       - name: Download extracted release body
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-body
 
       - name: Attach Velopack assets to GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -314,8 +314,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -371,12 +371,12 @@ jobs:
           [ -f Genie5.AppImage ] && mv Genie5.AppImage "04-Linux-Genie5.AppImage" || true
 
       - name: Download extracted release body
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-body
 
       - name: Attach Velopack Linux assets to GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -400,8 +400,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -482,12 +482,12 @@ jobs:
           [ -f Genie5-osx-Portable.zip ] && mv Genie5-osx-Portable.zip "02-macOS-Apple-Silicon-Genie5-Portable.zip" || true
 
       - name: Download extracted release body
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-body
 
       - name: Attach Velopack macOS arm64 assets to GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -511,8 +511,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
@@ -595,12 +595,12 @@ jobs:
           [ -f Genie5-osx-x64-Portable.zip ] && mv Genie5-osx-x64-Portable.zip "03-macOS-Intel-Genie5-Portable.zip" || true
 
       - name: Download extracted release body
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-body
 
       - name: Attach Velopack macOS x64 assets to GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -626,7 +626,7 @@ jobs:
     if: vars.ENABLE_RELEASE_SIGNING == 'true'
     steps:
       - name: Download unsigned artifact
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: genie-win-x64-unsigned
           path: unsigned
@@ -696,7 +696,7 @@ jobs:
             "$REQUEST_URL/SignedArtifact"
 
       - name: Upload signed artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: genie-win-x64-signed
           path: signed/**
@@ -713,7 +713,7 @@ jobs:
       contents: write
     steps:
       - name: Download unsigned Setup.exe
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: genie-win-setup-unsigned
           path: unsigned
@@ -793,13 +793,13 @@ jobs:
     if: vars.ENABLE_RELEASE_SIGNING == 'true'
     steps:
       - name: Download signed artifact
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: genie-win-x64-signed
           path: signed
 
       - name: Create / update GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: signed/**
           generate_release_notes: true
