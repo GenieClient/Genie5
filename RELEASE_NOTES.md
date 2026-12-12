@@ -21,7 +21,9 @@
 - **`$monsterlist` and the Mobs panel leave scenery out of creature names.**
   For “You also see a town guard and a city meeting hall.” the name is now
   `a town guard`, so scripts can compare it directly. `$roomobjs` still has
-  the full line ([#566](https://github.com/GenieClient/Genie5/issues/566)).
+  the full line. If a creature you ignored reappears because its old name
+  included scenery, right-click the corrected name in Mobs and choose
+  **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
 - **A word with a period in it is text in a script condition** — with

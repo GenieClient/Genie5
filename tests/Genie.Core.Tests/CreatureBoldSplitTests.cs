@@ -15,7 +15,8 @@ namespace Genie.Core.Tests;
 /// were collapsed: the comma/period phrase scan in <c>ExtractBoldPhrases</c>
 /// ran past " and " and swallowed the following creature, so "a giant viper and
 /// a giant viper" became one entry and the monster count was wrong. The fix caps
-/// each bold phrase at the next bold creature. For #566 the following item
+/// each bold phrase at the next bold creature. The original #118 cases
+/// use recorded room components. For #566 the following item
 /// is scenery, so there is no second bold span to mark the end of the name.
 /// </summary>
 public class CreatureBoldSplitTests
@@ -119,6 +120,7 @@ public class CreatureBoldSplitTests
     [Fact]
     public void TwoCreaturesBeforeScenery_KeepTheirOwnNames()
     {
+        // Champions' Square, #566.
         var names = BoldNames(
             "You also see <pushBold/>a town guard<popBold/>, <pushBold/>a shaggy mutt<popBold/> and a sturdy stone structure.");
         Assert.Equal(new[] { "a town guard", "a shaggy mutt" }, names);
@@ -127,9 +129,20 @@ public class CreatureBoldSplitTests
     [Fact]
     public void AndInsideBoldName_AndDescriptorBeforeScenery_AreKept()
     {
+        // Synthetic name and description to exercise both sides of the bold boundary.
         var names = BoldNames(
             "You also see <pushBold/>a black and white cat<popBold/> that appears dead and a bench.");
         Assert.Equal(new[] { "a black and white cat that appears dead" }, names);
+    }
+
+    [Fact]
+    public void MissingSpaceAfterAnd_NextBoldSpanStillEndsTheName()
+    {
+        // Synthetic missing space. The next bold span caps the first name
+        // and the dangling connector is trimmed even without an exact " and ".
+        var names = BoldNames(
+            "You also see <pushBold/>a kobold<popBold/> and<pushBold/>a giant rat<popBold/>.");
+        Assert.Equal(new[] { "a kobold", "a giant rat" }, names);
     }
 
     [Fact]
