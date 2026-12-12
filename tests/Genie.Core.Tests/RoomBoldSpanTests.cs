@@ -10,7 +10,7 @@ namespace Genie.Core.Tests;
 /// <summary>
 /// #131 Room-panel MonsterBold — the parser emits per-character bold spans for
 /// the `room objs` component, as offsets into the decoded Content. Unlike the
-/// creature-counting BoldNames (which extends to the next comma/period), these
+/// creature-counting BoldNames (which can include trailing descriptions), these
 /// must cover the EXACT &lt;pushBold&gt; text so the Room panel golds the
 /// creature and nothing else.
 /// </summary>

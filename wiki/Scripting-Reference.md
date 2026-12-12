@@ -253,7 +253,7 @@ These are the globals Genie itself publishes. Type `#var` at the command bar to 
 | --- | --- |
 | `$north`, `$northeast`, … `$up`, `$down`, `$out` | compass exits (`1`/`0`) |
 | `$roomname`, `$roomdesc`, `$roomexits`, `$roomobjs`, `$roomplayers`, `$gameroomid` | room info from the game (`$gameroomid` is the game's own room number) |
-| `$monstercount`, `$monsterlist` | creatures in the room — a count, and their names joined with `, ` — after your monster-ignore list is applied |
+| `$monstercount`, `$monsterlist` | Count and comma-separated names of creatures after your monster-ignore list is applied. Names include descriptions such as `that is sitting` and exclude scenery listed after the creature. For the full line, use `$roomobjs`. |
 | `$roomid`, `$zoneid`, `$zonename`, `$roomnote` | where the [Mapper](Mapper) places you: map room number, zone id, zone name, and the room's map note. `$roomid` / `$zoneid` read `0` (and the other two empty) when the mapper can't place you; they hold their last value while you're browsing another map. |
 
 **Session**
