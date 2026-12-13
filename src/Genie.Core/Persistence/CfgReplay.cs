@@ -5,6 +5,7 @@ using Genie.Core.Config;
 using Genie.Core.Gags;
 using Genie.Core.Highlights;
 using Genie.Core.Macros;
+using Genie.Core.Presets;
 using Genie.Core.Queue;
 using Genie.Core.Runtime;
 using Genie.Core.Shunts;
@@ -49,7 +50,9 @@ public static class CfgReplay
         SubstituteEngine?   substitutes = null,
         GagEngine?          gags        = null,
         MacroEngine?        macros      = null,
-        ShuntEngine?        shunts      = null)
+        ShuntEngine?        shunts      = null,
+        NameHighlightEngine? names      = null,
+        PresetEngine?       presets     = null)
     {
         if (string.IsNullOrWhiteSpace(profileDir) || !Directory.Exists(profileDir)) return;
 
@@ -64,6 +67,10 @@ public static class CfgReplay
             (gags,        "gags.cfg",        "#gag load"),
             (macros,      "macros.cfg",      "#macro load"),
             (shunts,      "shunts.cfg",      "#shunt load"),
+            // public #534: the Genie 4 import, #names save and #preset save
+            // write these two, and nothing read them back at connect.
+            (names,       "names.cfg",       "#names load"),
+            (presets,     "presets.cfg",     "#preset load"),
         };
         if (!wanted.Any(w => w.Engine is not null && File.Exists(Path.Combine(profileDir, w.File))))
             return;
@@ -83,6 +90,8 @@ public static class CfgReplay
             Gags        = gags,
             Macros      = macros,
             Shunts      = shunts,
+            Names       = names,
+            Presets     = presets,
         };
 
         // #var routes through a VariableEngine that owns its store, so replay

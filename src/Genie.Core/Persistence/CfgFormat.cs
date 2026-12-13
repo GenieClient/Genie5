@@ -97,7 +97,11 @@ public static class CfgFormat
     /// </para>
     /// </remarks>
     public static IEnumerable<string> PresetLines(IReadOnlyDictionary<string, PresetRule> presets) =>
-        presets.Values
+        PresetLines(presets.Values);
+
+    /// <summary>The same lines for a subset of the presets (one scope's).</summary>
+    public static IEnumerable<string> PresetLines(IEnumerable<PresetRule> presets) =>
+        presets
             .Where(p => p.Id.Length > 0)
             .OrderBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
             .Select(p =>

@@ -1335,7 +1335,7 @@ public sealed class CommandEngine
                 if (save) SaveHighlights(); else LoadHighlights();
                 return true;
             case "name": case "names":
-                if (save) SaveNamesFile(); else LoadNamesFile();
+                if (save) SaveNamesFile(); else LoadNames();
                 return true;
             case "preset": case "presets":
                 if (save) SavePresetsFile(); else LoadPresetsFile();
@@ -2659,7 +2659,7 @@ public sealed class CommandEngine
         {
             switch (sub)
             {
-                case "load":  LoadNamesFile(); return;
+                case "load":  LoadNames(); return;
                 case "save":  SaveNamesFile(); return;
                 case "clear": Names.Clear(); _host.Echo("Names Cleared"); return;
                 default:      ListNames(parts[1]); return;   // #names Fred → filtered list
@@ -2728,17 +2728,25 @@ public sealed class CommandEngine
         if (shown == 0) _host.Echo("None.");
     }
 
+    // Since public #534 names.cfg loads at connect, so a save writes what the
+    // other rule types' saves write: the character's own names when the
+    // profile has a shared layer, everything when one folder holds it all.
+    // Writing the shared names too would turn them into the character's own.
     private void SaveNamesFile()
     {
         if (Names is null) return;
-        var path  = Path.Combine(_config.ConfigProfileDir, "names.cfg");
-        var lines = Names.Rules.Select(r =>
-            $"#names add {ConfigPersistence.FormatArg(r.Name)} {ConfigPersistence.FormatArg(r.ForegroundColor)} {ConfigPersistence.FormatArg(r.BackgroundColor)}");
-        if (ConfigPersistence.WriteLines(path, lines))
-            _host.Echo("Names Saved");
-        else
-            _host.Echo($"Failed to save names: {path}");
+        WriteProfileCfg("names.cfg", "Names", CfgFormat.NameLines(OwnEntries(Names.Rules, r => r.Scope)));
     }
+
+    /// <summary><c>#names load</c>: replay the profile's <c>names.cfg</c> and
+    /// keep the shared names it doesn't replace, as the other loads do.</summary>
+    private void LoadNames() =>
+        LoadKeepingShared(() => Names?.Rules, r => r.Scope, r => r.Name, LoadNamesFile,
+            r =>
+            {
+                Names!.Add(r.Name, r.ForegroundColor, r.BackgroundColor);
+                if (Names.Get(r.Name) is { } added) added.Scope = RuleScope.Global;
+            });
 
     // Names / presets were never written by the JSON-misnamed import path, so
     // they only need the no-send guard, not the self-heal.
@@ -2810,16 +2818,12 @@ public sealed class CommandEngine
         if (shown == 0) _host.Echo("None.");
     }
 
+    // As for names (public #534): the character's own presets when there is a
+    // shared layer, so a shared colour isn't copied into the profile's file.
     private void SavePresetsFile()
     {
         if (Presets is null) return;
-        var path  = Path.Combine(_config.ConfigProfileDir, "presets.cfg");
-        var lines = Presets.Presets.Values.Select(r =>
-            $"#preset {ConfigPersistence.FormatArg(r.Id)} {ConfigPersistence.FormatArg(r.ForegroundColor)} {ConfigPersistence.FormatArg(r.BackgroundColor)}");
-        if (ConfigPersistence.WriteLines(path, lines))
-            _host.Echo("Presets Saved");
-        else
-            _host.Echo($"Failed to save presets: {path}");
+        WriteProfileCfg("presets.cfg", "Presets", CfgFormat.PresetLines(OwnEntries(Presets.Presets.Values, r => r.Scope)));
     }
 
     private void LoadPresetsFile()

@@ -32,18 +32,66 @@ public static class LayeredRuleLoad
     public static void LoadNames(NameHighlightEngine engine, PersistenceService persistence,
         string globalDir, string? profileDir)
     {
-        var sharedRead = persistence.TryLoadNames(Path.Combine(globalDir, "names.json"), out var global, out _);
-        var character = profileDir is null ? [] : persistence.LoadNames(Path.Combine(profileDir, "names.json"));
+        var global    = EffectiveNames(globalDir, persistence, out var sharedRead);
+        var character = profileDir is null ? [] : EffectiveNames(profileDir, persistence, out _);
         engine.ReplaceShared(ScopedRuleLoader.Layer(character, global, n => n.Name)
             .Select(entry => new NameRule(entry.Item.Name, entry.Item.ForegroundColor, entry.Item.BackgroundColor)
                 { Scope = entry.Scope }), sharedRead);
     }
 
+    /// <summary>
+    /// One folder's names, as the other rule types resolve a folder (public
+    /// #534): <c>names.json</c>, replaced by a coexisting <c>names.cfg</c> —
+    /// <c>#names load</c> clears before it replays, as every rule loader does.
+    /// The Genie 4 import and <c>#names save</c> write only the <c>.cfg</c>, so
+    /// before this their names were gone after a restart. <paramref name="read"/>
+    /// is false only when the folder's <c>.json</c> exists, can't be read, and
+    /// there is no <c>.cfg</c> to stand in for it.
+    /// </summary>
+    internal static List<NameRule> EffectiveNames(string dir, PersistenceService persistence, out bool read)
+    {
+        read = persistence.TryLoadNames(Path.Combine(dir, "names.json"), out var models, out _);
+        var names = models.Select(m => new NameRule(m.Name, m.ForegroundColor, m.BackgroundColor)).ToList();
+        if (!File.Exists(Path.Combine(dir, "names.cfg"))) return names;
+
+        var scratch = new NameHighlightEngine();
+        CfgReplay.LoadInto(dir, names: scratch);
+        read = true;
+        return scratch.Rules.ToList();
+    }
+
+    /// <summary>
+    /// One folder's preset colours (public #534): <c>presets.json</c>, then a
+    /// coexisting <c>presets.cfg</c> over it id by id — <c>#preset load</c> sets
+    /// the presets its lines name and leaves the rest, so the result is what a
+    /// <c>#preset load</c> after the <c>.json</c> gives. Only the presets one of
+    /// the two files sets are returned, not the stock palette.
+    /// </summary>
+    internal static List<PresetRule> EffectivePresets(string dir, PersistenceService persistence)
+    {
+        var models = persistence.LoadPresets(Path.Combine(dir, "presets.json"));
+        var fromJson = models.Select(m => new PresetRule
+        {
+            Id = m.Id, ForegroundColor = m.ForegroundColor,
+            BackgroundColor = m.BackgroundColor, HighlightLine = m.HighlightLine,
+        }).ToList();
+        if (!File.Exists(Path.Combine(dir, "presets.cfg"))) return fromJson;
+
+        // A stock entry is tagged Global and every entry a file sets Character
+        // (the #preset handler makes a fresh rule, whose scope defaults to it),
+        // so what the files set is told apart from the palette afterwards.
+        var scratch = new PresetEngine();
+        foreach (var stock in scratch.Presets.Values) stock.Scope = RuleScope.Global;
+        foreach (var p in fromJson) scratch.Apply(p);
+        CfgReplay.LoadInto(dir, presets: scratch);
+        return scratch.Presets.Values.Where(p => p.Scope == RuleScope.Character).ToList();
+    }
+
     public static void LoadPresets(PresetEngine engine, PersistenceService persistence,
         string globalDir, string? profileDir)
     {
-        var global = persistence.LoadPresets(Path.Combine(globalDir, "presets.json"));
-        var character = profileDir is null ? [] : persistence.LoadPresets(Path.Combine(profileDir, "presets.json"));
+        var global    = EffectivePresets(globalDir, persistence);
+        var character = profileDir is null ? [] : EffectivePresets(profileDir, persistence);
         foreach (var (preset, scope) in ScopedRuleLoader.Layer(character, global, p => p.Id))
         {
             engine.Apply(new PresetRule

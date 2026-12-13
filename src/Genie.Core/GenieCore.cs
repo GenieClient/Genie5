@@ -1377,6 +1377,12 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                     Commands.ProcessInput("#macro load");
                 if (File.Exists(Path.Combine(profileDir, "shunts.cfg")))
                     Commands.ProcessInput("#shunt load");
+                // public #534: the Genie 4 import, #names save and #preset save
+                // write these, so they load at connect like the others.
+                if (File.Exists(Path.Combine(profileDir, "names.cfg")))
+                    Commands.ProcessInput("#names load");
+                if (File.Exists(Path.Combine(profileDir, "presets.cfg")))
+                    Commands.ProcessInput("#preset load");
             });
         }
 

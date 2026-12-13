@@ -304,8 +304,11 @@ public class ConfigurationViewModel : ReactiveObject
                 .ToList();
         }
         catch { diskGlobal = new(); }
-        SaveRuleJsonSplit("names.json", engine.Rules, r => r.Scope, r => r.Name, diskGlobal,
+        var mergedGlobal = SaveRuleJsonSplit("names.json", engine.Rules, r => r.Scope, r => r.Name, diskGlobal,
             (path, subset) => _persistence.SaveNames(path, subset));
+        // names.cfg loads at connect since public #534, so an existing one is
+        // rewritten too, or it would undo this edit at the next connect.
+        SyncCfgSplit("names.cfg", engine.Rules, r => r.Scope, mergedGlobal, CfgFormat.NameLines);
         if (EditingConnected) UserHighlights.NotifyRulesChanged();   // #154 repaint visible lines
     }
 
@@ -327,8 +330,10 @@ public class ConfigurationViewModel : ReactiveObject
                     .ToList();
             }
             catch { diskGlobal = new(); }
-            SaveRuleJsonSplit("presets.json", engine.Presets.Values, r => r.Scope, r => r.Id,
+            var mergedGlobal = SaveRuleJsonSplit("presets.json", engine.Presets.Values, r => r.Scope, r => r.Id,
                 diskGlobal, (path, subset) => _persistence.SavePresets(path, subset));   // #149
+            SyncCfgSplit("presets.cfg", engine.Presets.Values, r => r.Scope, mergedGlobal,
+                rules => CfgFormat.PresetLines(rules));   // public #534, as for names
         }
         if (EditingConnected) UserHighlights.NotifyRulesChanged();
     }
