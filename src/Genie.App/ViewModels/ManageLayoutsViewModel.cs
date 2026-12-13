@@ -60,8 +60,9 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
     public ReactiveCommand<Unit, Unit> SetDefaultCommand { get; }
     public ReactiveCommand<Unit, Unit> DeleteCommand     { get; }
 
-    /// <summary>After a successful rename, report the store and both file names.</summary>
-    internal event Action<LayoutStore, string, string>? Renamed;
+    // Identify the file before moving it, but update the window only on success.
+    internal Func<LayoutStore, string, bool>? IsLoaded { get; init; }
+    internal event Action<string>? LoadedLayoutRenamed;
 
     /// <summary>Designer ctor.</summary>
     public ManageLayoutsViewModel()
@@ -248,8 +249,10 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
         var wasDefault = Selected.IsDefault;
         var oldName    = Selected.Name;
 
+        bool loaded;
         try
         {
+            loaded = IsLoaded?.Invoke(store, oldName) == true;
             if (!store.TryRename(oldName, newName, out newName))
             {
                 Status = $"A layout named '{newName}' already exists.";
@@ -262,7 +265,7 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
             return;
         }
 
-        Renamed?.Invoke(store, oldName, newName);
+        if (loaded) LoadedLayoutRenamed?.Invoke(newName);
 
         if (wasDefault)
         {

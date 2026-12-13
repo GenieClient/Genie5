@@ -5,6 +5,9 @@
   profile's default from `Hunting` to `Camp` in the same window and **Save
   Default Layout** now saves to `Camp` instead of creating `Default`. **Save
   Layout As** offers the new name, even for a change of capitalization.
+  If a profile layout has a shipped name such as `Shadowveil`, saving it
+  as the default updates the profile's own copy and leaves any previous
+  default alone.
 
 # Genie 5 — v5.1.0-beta.5
 

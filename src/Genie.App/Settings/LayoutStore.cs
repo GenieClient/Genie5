@@ -181,6 +181,17 @@ public sealed class LayoutStore
     /// (as opposed to only the shipped built-in).</summary>
     public bool HasUserCopy(string name) => File.Exists(ResolvePath(name));
 
+    /// <summary>Does the name used by the window refer to this listed file?
+    /// Ask before a rename, while the old path still resolves. On a folder
+    /// that ignores case, "hunting" can open the listed "Hunting". If both
+    /// spellings are listed, they are separate files.</summary>
+    internal bool MatchesUserFile(string name, string listedName)
+        => MatchesUserFile(Sanitize(name), listedName, HasUserCopy(name), FileNames(_dir));
+
+    internal static bool MatchesUserFile(string name, string listedName, bool exists, IEnumerable<string> files)
+        => exists && (name == listedName ||
+            (name.Equals(listedName, StringComparison.OrdinalIgnoreCase) && !files.Contains(name)));
+
     /// <summary>True when <paramref name="path"/> is the very file this store
     /// keeps the layout of that file's name in. A file beside it whose name
     /// only comes to the same once it is sanitised is another file.</summary>
@@ -206,7 +217,7 @@ public sealed class LayoutStore
     /// basename. Invalid characters get replaced with underscores;
     /// the result is trimmed. Empty results are NOT defaulted here —
     /// callers should validate before reaching this method.</summary>
-    internal static string Sanitize(string raw)
+    private static string Sanitize(string raw)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var chars = raw.Select(c => invalid.Contains(c) ? '_' : c).ToArray();

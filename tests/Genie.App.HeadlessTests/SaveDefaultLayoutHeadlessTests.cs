@@ -231,8 +231,10 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         Assert.Equal("Town", profile.DefaultLayoutName);
     }
 
-    [AvaloniaFact]
-    public void A_profile_layout_renamed_to_a_shipped_name_does_not_overwrite_another_default()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_profile_layout_with_a_shipped_name_does_not_overwrite_another_default(bool rename)
     {
         var vm = NewVm();
         var profile = Connect(vm);
@@ -242,12 +244,19 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         var own = OwnLayouts(vm, profile);
         var town = Path.Combine(own.Folder, "Town.json");
         var before = File.ReadAllText(town);
-        vm.HandleLayoutCommand("save profile Hunting");
-        ManageLayouts(vm, manage =>
+        if (rename)
         {
-            Select(manage, "Hunting");
-            manage.Rename("Shadowveil");
-        });
+            vm.HandleLayoutCommand("save profile Hunting");
+            ManageLayouts(vm, manage =>
+            {
+                Select(manage, "Hunting");
+                manage.Rename("Shadowveil");
+            });
+        }
+        else
+        {
+            vm.HandleLayoutCommand("save profile Shadowveil");
+        }
         Assert.False(own.Load("Shadowveil")!.ShowStatusBar);
         vm.Display.ShowStatusBar = true;
         SaveDefault(vm);
@@ -255,6 +264,36 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         Assert.Equal(before, File.ReadAllText(town));
         Assert.Equal("Shadowveil", profile.DefaultLayoutName);
         Assert.True(own.Load("Shadowveil")!.ShowStatusBar);
+    }
+
+    [Fact]
+    public void A_different_spelling_must_open_the_same_file()
+    {
+        // Exercise both sorts of folder even on a machine with only one.
+        Assert.True(LayoutStore.MatchesUserFile("hunting", "Hunting", true, ["Hunting"]));
+        Assert.False(LayoutStore.MatchesUserFile("hunting", "Hunting", false, ["Hunting"]));
+        Assert.False(LayoutStore.MatchesUserFile("hunting", "Hunting", true, ["Hunting", "hunting"]));
+        Assert.False(LayoutStore.MatchesUserFile("Town", "Hunting", true, ["Hunting"]));
+        Assert.True(LayoutStore.MatchesUserFile("Hunting", "Hunting", true, ["Hunting", "hunting"]));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("load hunting")]
+    [InlineData("save profile hunting")]
+    public void A_typed_name_in_another_case_follows_the_file_where_case_is_ignored(string command)
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        var own = OwnLayouts(vm, profile);
+        vm.HandleLayoutCommand("save profile Hunting");
+        if (!own.HasUserCopy("hunting")) return;
+        vm.HandleLayoutCommand("save profile Town");
+        vm.HandleLayoutCommand(command);
+        DeleteOrRename(vm, "Hunting", LayoutScope.Profile, rename: true);
+
+        Assert.Equal("Camp", SaveAsSuggests(vm));
+        SaveDefault(vm);
+        Assert.Equal("Camp", profile.DefaultLayoutName);
     }
 
     [AvaloniaFact]

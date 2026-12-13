@@ -1955,8 +1955,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 p => new Settings.LayoutStore(Path.Combine(GetProfileConfigDir(p), "Layouts")),
                 Display,
                 () => Display.Save(_displayPath),
-                SaveProfiles);
-            vm.Renamed += OnLayoutRenamed;
+                SaveProfiles)
+            {
+                IsLoaded = (store, name) => store.Folder == _loadedLayoutFolder
+                    && _loadedLayoutName is { } loaded && store.MatchesUserFile(loaded, name),
+            };
+            vm.LoadedLayoutRenamed += name => _loadedLayoutName = name;
             await ShowManageLayoutsDialog.Handle(vm);
             RefreshSavedLayoutList();
         });
@@ -8104,15 +8108,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         _loadedLayoutName   = name;
         _loadedLayoutFolder = store?.Folder;
-    }
-
-    private void OnLayoutRenamed(Settings.LayoutStore store, string oldName, string newName)
-    {
-        // The name typed at save may contain characters replaced in the file name.
-        // Match the exact entry so two files differing only in case stay distinct.
-        if (store.Folder == _loadedLayoutFolder && _loadedLayoutName is { } loaded
-            && Settings.LayoutStore.Sanitize(loaded) == oldName)
-            _loadedLayoutName = newName;
     }
 
     /// <summary>True when the store the loaded layout was in no longer holds
