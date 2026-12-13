@@ -24,7 +24,7 @@ public partial class HighlightStringsPanel : UserControl
 {
     public sealed record HighlightRow(
         string EnabledGlyph, string Scope, string MatchType, string ForegroundColor, string BackgroundColor,
-        string Pattern, string ClassName, string Windows)
+        string Pattern, string ClassName, string Windows, string Sound = "")
     {
         /// <summary>Brush parsed from <see cref="ForegroundColor"/> so the
         /// Pattern cell can render in the actual highlight colour.</summary>
@@ -42,6 +42,10 @@ public partial class HighlightStringsPanel : UserControl
     private Action?              _onRulesChanged;
     private ScopeEditingContext? _scopeCtx;
     private string               _filter = string.Empty;
+    /// <summary>The resolved Sounds folder (<c>#config sounddir</c>): where
+    /// Browse… opens, and the folder a picked file's name is kept relative to.
+    /// Null when no session is connected.</summary>
+    private string?              _soundDir;
 
     /// <summary>Pattern of the rule currently loaded in the editor, captured at
     /// selection time. Null when composing a brand-new entry. Save keys the
@@ -69,9 +73,10 @@ public partial class HighlightStringsPanel : UserControl
     /// layer hides it.
     /// </summary>
     public void Initialize(HighlightEngine engine, Action? onRulesChanged = null,
-                           ScopeEditingContext? scopeContext = null)
+                           ScopeEditingContext? scopeContext = null, string? soundDir = null)
     {
         _engine         = engine;
+        _soundDir       = string.IsNullOrWhiteSpace(soundDir) ? null : soundDir;
         _onRulesChanged = onRulesChanged;
         _scopeCtx       = scopeContext;
         var twoLayers   = scopeContext?.TwoLayers == true;
@@ -100,9 +105,10 @@ public partial class HighlightStringsPanel : UserControl
                 r.BackgroundColor,
                 r.Pattern,
                 r.ClassName,
-                FormatWindows(r.Windows)))
+                FormatWindows(r.Windows),
+                r.SoundFile))
             .Where(r => PanelFilterHelpers.Matches(
-                _filter, r.Pattern, r.ForegroundColor, r.BackgroundColor, r.MatchType, r.ClassName))
+                _filter, r.Pattern, r.ForegroundColor, r.BackgroundColor, r.MatchType, r.ClassName, r.Sound))
             .ToList();
         if (keep is not null)
         {
@@ -132,6 +138,7 @@ public partial class HighlightStringsPanel : UserControl
         WindowsBox.Text              = rule.Windows.Count == 0
             ? string.Empty
             : string.Join(", ", rule.Windows.OrderBy(w => w, StringComparer.OrdinalIgnoreCase));
+        SoundBox.Text                = rule.SoundFile;
         CaseSensitiveCheck.IsChecked = rule.CaseSensitive;
         EnabledCheck.IsChecked       = rule.IsEnabled;
         ScopeBox.SelectedIndex       = ScopeEditing.ToIndex(rule.Scope);
@@ -148,6 +155,7 @@ public partial class HighlightStringsPanel : UserControl
         var matchType     = Enum.TryParse<HighlightMatchType>(matchTypeStr, out var mt) ? mt : HighlightMatchType.String;
         var className     = ClassBox.Text?.Trim() ?? string.Empty;
         var windows       = ParseWindows(WindowsBox.Text);
+        var sound         = SoundBox.Text?.Trim() ?? string.Empty;
         var caseSensitive = CaseSensitiveCheck.IsChecked == true;
         var enabled       = EnabledCheck.IsChecked == true;
 
@@ -164,9 +172,10 @@ public partial class HighlightStringsPanel : UserControl
         // brand-new entry (_editingPattern null) the key IS the new pattern.
         var editKey  = string.IsNullOrEmpty(_editingPattern) ? pattern : _editingPattern;
 
-        // Carry the CLI-managed fields (per-rule sound + speak) through the
-        // edit — the form doesn't surface them, and dropping them here would
-        // silently strip a #highlight-added sound/speak on every dialog save.
+        // Carry the CLI-managed Speak through the edit — the form doesn't
+        // surface it, and dropping it here would silently strip a
+        // #highlight-added speak on every dialog save. The sound is the
+        // form's Sound box (public #494).
         var existing = _engine.Rules.FirstOrDefault(r => r.Pattern == editKey);
 
         // Remove the rule being edited, plus any rule that already uses the new
@@ -181,7 +190,7 @@ public partial class HighlightStringsPanel : UserControl
             _engine.RemoveRule(pattern);
 
         var added = _engine.AddRule(pattern, color, bgColor, matchType, caseSensitive, enabled, className,
-                        existing?.SoundFile ?? "", existing?.Speak ?? "", windows);
+                        sound, existing?.Speak ?? "", windows);
         added.Scope = _scopeCtx?.TwoLayers == true
             ? ScopeEditing.FromIndex(ScopeBox.SelectedIndex)
             : existing?.Scope ?? RuleScope.Character;
@@ -342,10 +351,54 @@ public partial class HighlightStringsPanel : UserControl
         MatchTypeBox.SelectedIndex   = 0;
         ClassBox.Text                = string.Empty;
         WindowsBox.Text              = string.Empty;
+        SoundBox.Text                = string.Empty;
         CaseSensitiveCheck.IsChecked = false;
         EnabledCheck.IsChecked       = true;
         ScopeBox.SelectedIndex       = 0;   // new rules default to This character
         StatusText.Text              = string.Empty;
+    }
+
+    private async void OnBrowseSound(object? sender, RoutedEventArgs e)
+    {
+        if (this.GetVisualRoot() is not Window { StorageProvider: { } sp }) return;
+        IStorageFolder? start = null;
+        if (_soundDir is not null && Directory.Exists(_soundDir))
+            start = await sp.TryGetFolderFromPathAsync(_soundDir);
+
+        var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title                  = "Choose a sound",
+            AllowMultiple          = false,
+            SuggestedStartLocation = start,
+            FileTypeFilter         = new[]
+            {
+                new FilePickerFileType("WAV sounds") { Patterns = ["*.wav"] },
+                FilePickerFileTypes.All,
+            },
+        });
+        var path = files is { Count: > 0 } ? files[0].TryGetLocalPath() : null;
+        if (string.IsNullOrEmpty(path)) return;
+        SoundBox.Text   = RuleSoundName(path, _soundDir);
+        StatusText.Text = "Save to keep the sound.";
+    }
+
+    /// <summary>
+    /// What the Sound box keeps for a picked file (public #494): a file inside
+    /// the Sounds folder by its path relative to it (<c>chime.wav</c>,
+    /// <c>alerts/whisper.wav</c>) — Genie 4 kept the name, and a relative name
+    /// still plays after the profile moves — and any other file by its full
+    /// path. <c>GenieCore.PlaySound</c> resolves either.
+    /// </summary>
+    internal static string RuleSoundName(string pickedPath, string? soundDir)
+    {
+        var full = Path.GetFullPath(pickedPath);
+        if (string.IsNullOrWhiteSpace(soundDir)) return full;
+        var dir = Path.GetFullPath(soundDir);
+        var rel = Path.GetRelativePath(dir, full);
+        var outside = rel == "." || Path.IsPathRooted(rel)
+                   || rel == ".." || rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                   || rel.StartsWith("../", StringComparison.Ordinal);
+        return outside ? full : rel.Replace(Path.DirectorySeparatorChar, '/');
     }
 
     /// <summary>Editor text ("main, room") → the window-id set for a rule.

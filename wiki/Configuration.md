@@ -83,6 +83,8 @@ Highlights support foreground and background colors, whole-line vs. substring ma
 
 A rule can also be **scoped to specific windows**: the Highlights tab's **Windows** field takes a comma-separated list of window ids (`main`, `room`, `mobs`, `players`, `backpack`, `experience`, a tracker panel by name like `Active Spells`, or a stream tab like `thoughts`); leave it blank for everywhere, which is the default for every existing and imported rule. Ids are case-insensitive. The same list works as the last argument of `#highlight add`.
 
+A rule can **play a sound** when it matches: the Highlights tab's **Sound** field, with a **Browse…** button that opens your Sounds folder (`#config sounddir`). A file picked from that folder is saved by its name (`chime.wav`, or `alerts/chime.wav` from a subfolder); any other file by its full path. A name without an extension gets `.wav`, and only `.wav` files play. Leave it blank for no sound. The **Sound** column shows which rules have one, and `#config muted on` mutes them all.
+
 ![An inventory list with six different substring highlights colored, plus a clickable command link](images/config-highlights-in-action.png)
 
 *Substring highlights in action — six rules coloring an inventory list.*

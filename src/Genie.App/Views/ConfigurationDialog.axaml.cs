@@ -192,7 +192,8 @@ public partial class ConfigurationDialog : ReactiveWindow<ConfigurationViewModel
                              onHighlightsChanged: vm.OnHighlightsChanged,
                              onNamesChanged:      vm.OnNamesChanged,
                              highlightsScope:     vm.ScopeContextFor("highlights.json"),
-                             namesScope:          vm.ScopeContextFor("names.json"));
+                             namesScope:          vm.ScopeContextFor("names.json"),
+                             soundDir:            vm.ScriptConfig?.SoundDir);
         }),
 
         new ConfigPanelSlot<TriggersPanel>(TriggersPanelHost, (p, vm) =>

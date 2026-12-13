@@ -18,9 +18,10 @@ public partial class HighlightsPanel : UserControl
         Action?              onHighlightsChanged = null,
         Action?              onNamesChanged      = null,
         ScopeEditingContext? highlightsScope     = null,
-        ScopeEditingContext? namesScope          = null)
+        ScopeEditingContext? namesScope          = null,
+        string?              soundDir            = null)
     {
-        StringsPanelCtrl.Initialize(highlights, onHighlightsChanged, highlightsScope);
+        StringsPanelCtrl.Initialize(highlights, onHighlightsChanged, highlightsScope, soundDir);
         NamesPanelCtrl  .Initialize(names,      onNamesChanged,      namesScope);
     }
 }

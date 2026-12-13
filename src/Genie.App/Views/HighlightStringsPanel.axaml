@@ -49,6 +49,7 @@
           </DataGridTemplateColumn>
           <DataGridTextColumn Header="Class"   Binding="{Binding ClassName}" Width="Auto" />
           <DataGridTextColumn Header="Windows" Binding="{Binding Windows}"   Width="Auto" />
+          <DataGridTextColumn Header="Sound"   Binding="{Binding Sound}"     Width="Auto" />
         </DataGrid.Columns>
       </DataGrid>
 
@@ -58,7 +59,7 @@
            sit side-by-side. -->
       <Grid Grid.Row="1"
             ColumnDefinitions="Auto,*,Auto,*"
-            RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+            RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
             Margin="0,4,0,0">
 
         <TextBlock Grid.Row="0" Grid.Column="0" Text="Pattern:" VerticalAlignment="Center" Margin="0,0,8,4"/>
@@ -88,7 +89,19 @@
                    Watermark="all windows (leave blank), or e.g.:  main, room, thoughts"
                    ToolTip.Tip="Comma-separated window ids this highlight paints in. Blank = every window. Known ids: main, room, mobs, players, objects, backpack, and stream tabs (talk, whispers, thoughts, combat, logons, familiar, death, assess, atmospherics, ooc, conversation, group, log, itemlog)."/>
 
-        <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3"
+        <!-- Sound (public #494, Genie 4's Sound box + browse button). A bare
+             name plays from the sounddir folder (.wav added when there is no
+             extension); a full path plays from anywhere. -->
+        <TextBlock Grid.Row="4" Grid.Column="0" Text="Sound:" VerticalAlignment="Center" Margin="0,0,8,4"/>
+        <Grid Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+          <TextBox Grid.Column="0" Name="SoundBox"
+                   Watermark="no sound (leave blank), or a file in the Sounds folder, e.g.:  chime.wav"
+                   ToolTip.Tip="The sound played when this highlight matches, unless sounds are muted (#config muted on). A name without a folder plays from the Sounds folder (#config sounddir); .wav is added when it has no extension. Only .wav files play."/>
+          <Button Grid.Column="1" Name="SoundBrowseButton" Content="Browse…" Margin="4,0,0,0"
+                  Click="OnBrowseSound" ToolTip.Tip="Pick a .wav file. One inside the Sounds folder is saved by its name."/>
+        </Grid>
+
+        <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3"
                     Orientation="Horizontal" Spacing="16" Margin="0,2,0,4">
           <CheckBox Name="CaseSensitiveCheck" Content="Case sensitive"/>
           <CheckBox Name="EnabledCheck"       Content="Enabled" IsChecked="True"/>
@@ -99,13 +112,13 @@
           </StackPanel>
         </StackPanel>
 
-        <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3"
+        <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3"
                     Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
           <Button Content="Save"  Click="OnSave"/>
           <Button Content="Clear" Click="OnClear"/>
         </StackPanel>
 
-        <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3"
+        <TextBlock Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3"
                    Name="StatusText" Margin="0,6,0,0"
                    Foreground="Gray" FontStyle="Italic"/>
       </Grid>
