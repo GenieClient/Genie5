@@ -8064,8 +8064,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// layout deleted or renamed elsewhere is not "none loaded":
     /// what is on screen came from it and not from the current default, so a
     /// new one is made and the default's file is left alone. A shipped
-    /// layout's name is passed over, so the save never hides a built-in
-    /// behind a different arrangement. The new one is "Default", or
+    /// name is skipped unless saving back to the profile's own file. The new one is "Default", or
     /// "Default 2" and so on when <paramref name="store"/> already holds a
     /// layout of that name: that one was not asked for and is left alone. The
     /// same goes for a layout that is not <paramref name="store"/>'s own, one
@@ -8076,8 +8075,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         bool Usable(string? name) => !string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name);
 
         if (LoadedLayoutLeftItsStore()) return FreeLayoutName(DefaultLayoutSaveName, store);
-        if (_loadedLayoutName is { } loaded && Usable(loaded))
-            return store.Folder == _loadedLayoutFolder ? loaded : FreeLayoutName(loaded, store);
+        if (_loadedLayoutName is { Length: > 0 } loaded)
+        {
+            // A profile can have its own Shadowveil. Saving that file again
+            // does not hide the global built-in or replace a different default.
+            if (store.Folder == _loadedLayoutFolder && !store.IsBuiltIn(loaded)) return loaded;
+            if (Usable(loaded)) return FreeLayoutName(loaded, store);
+        }
         if (Usable(currentDefault)) return currentDefault!;
         return FreeLayoutName(DefaultLayoutSaveName, store);
     }
