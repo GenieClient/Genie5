@@ -60,6 +60,9 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
     public ReactiveCommand<Unit, Unit> SetDefaultCommand { get; }
     public ReactiveCommand<Unit, Unit> DeleteCommand     { get; }
 
+    /// <summary>After a successful rename, report the store and both file names.</summary>
+    internal event Action<LayoutStore, string, string>? Renamed;
+
     /// <summary>Designer ctor.</summary>
     public ManageLayoutsViewModel()
         : this(new LayoutStore(Path.GetTempPath()), null, null,
@@ -258,6 +261,8 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
             Status = $"Could not rename '{oldName}': {ex.Message}";
             return;
         }
+
+        Renamed?.Invoke(store, oldName, newName);
 
         if (wasDefault)
         {

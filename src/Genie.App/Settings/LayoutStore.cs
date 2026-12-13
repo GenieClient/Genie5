@@ -206,7 +206,7 @@ public sealed class LayoutStore
     /// basename. Invalid characters get replaced with underscores;
     /// the result is trimmed. Empty results are NOT defaulted here —
     /// callers should validate before reaching this method.</summary>
-    private static string Sanitize(string raw)
+    internal static string Sanitize(string raw)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var chars = raw.Select(c => invalid.Contains(c) ? '_' : c).ToArray();

@@ -1,3 +1,11 @@
+# Genie 5 — next release
+
+## 🐛 Fixes
+- **The layout on screen follows a rename in Manage Layouts** — rename the
+  profile's default from `Hunting` to `Camp` in the same window and **Save
+  Default Layout** now saves to `Camp` instead of creating `Default`. **Save
+  Layout As** offers the new name, even for a change of capitalization.
+
 # Genie 5 — v5.1.0-beta.5
 
 The fifth test build of 5.1.0, for the Lich follow-ups. It is v5.1.0-beta.4 plus the
