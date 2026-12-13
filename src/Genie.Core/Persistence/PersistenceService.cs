@@ -19,6 +19,18 @@ public sealed class PersistenceService
     // PersistenceJsonContext.Write). Source-generated metadata, #287.
     private readonly JsonSerializerOptions _options = PersistenceJsonContext.Write;
 
+    // A missing file is a new list. The layered loader also needs to know
+    // when a file exists but could not be loaded, before it offers edits.
+    internal List<T> ReadRuleList<T>(string path)
+    {
+        string json;
+        try { json = File.ReadAllText(path); }
+        catch (FileNotFoundException) { return new(); }
+        catch (DirectoryNotFoundException) { return new(); }
+        return JsonSerializer.Deserialize<List<T>>(json, PersistenceJsonContext.Read)
+            ?? throw new JsonException("Expected a rule list.");
+    }
+
     public void SaveAliases(string path, IEnumerable<AliasRule> aliases)
     {
         var data = aliases.Select(a => new AliasPersistenceModel
@@ -116,8 +128,7 @@ public sealed class PersistenceService
 
     public List<ClassPersistenceModel> LoadClasses(string path)
     {
-        if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<ClassPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
+        try { return ReadRuleList<ClassPersistenceModel>(path); }
         catch { return new(); }
     }
 
@@ -177,8 +188,7 @@ public sealed class PersistenceService
 
     public List<SubstitutePersistenceModel> LoadSubstitutes(string path)
     {
-        if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<SubstitutePersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
+        try { return ReadRuleList<SubstitutePersistenceModel>(path); }
         catch { return new(); }
     }
 
@@ -196,8 +206,7 @@ public sealed class PersistenceService
 
     public List<GagPersistenceModel> LoadGags(string path)
     {
-        if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<GagPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
+        try { return ReadRuleList<GagPersistenceModel>(path); }
         catch { return new(); }
     }
 
@@ -217,8 +226,7 @@ public sealed class PersistenceService
 
     public List<ShuntPersistenceModel> LoadShunts(string path)
     {
-        if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<ShuntPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
+        try { return ReadRuleList<ShuntPersistenceModel>(path); }
         catch { return new(); }
     }
 
@@ -234,8 +242,7 @@ public sealed class PersistenceService
 
     public List<MacroPersistenceModel> LoadMacros(string path)
     {
-        if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<MacroPersistenceModel>>(File.ReadAllText(path), PersistenceJsonContext.Read) ?? new(); }
+        try { return ReadRuleList<MacroPersistenceModel>(path); }
         catch { return new(); }
     }
 

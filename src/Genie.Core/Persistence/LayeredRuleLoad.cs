@@ -113,7 +113,13 @@ public static class LayeredRuleLoad
         MacroEngine         Macros,
         ClassEngine         Classes,
         VariableStore       Variables,
-        ShuntEngine         Shunts);
+        ShuntEngine         Shunts)
+    {
+        // Connecting can still use the other rules. An editor must not
+        // treat a failed or partial read as a complete list to save.
+        internal HashSet<string> FailedFiles { get; } = new();
+        public bool FailedToLoad(string fileName) => FailedFiles.Contains(fileName);
+    }
 
     /// <summary>
     /// Load <paramref name="dir"/>'s effective set into fresh scratch engines:
@@ -130,66 +136,52 @@ public static class LayeredRuleLoad
             new GagEngine(), new AliasEngine(), new MacroEngine(),
             new ClassEngine(), new VariableStore(), new ShuntEngine());
 
-        try { foreach (var m in p.LoadClasses(Path.Combine(dir, "classes.json"))) s.Classes.Set(m.Name, m.IsActive); } catch { }
-        try
+        void Load<T>(string fileName, Action<T> add)
         {
-            foreach (var m in p.LoadHighlights(Path.Combine(dir, "highlights.json")))
+            try
             {
-                s.Highlights.RemoveRule(m.Pattern);
-                s.Highlights.AddRule(m.Pattern, m.ForegroundColor, m.BackgroundColor,
-                    Enum.TryParse<HighlightMatchType>(m.MatchType, out var mt) ? mt : HighlightMatchType.String,
-                    m.CaseSensitive, m.IsEnabled, m.ClassName, m.SoundFile, m.Speak, m.Windows);
+                foreach (var row in p.ReadRuleList<T>(Path.Combine(dir, fileName)))
+                    add(row);
             }
+            catch { s.FailedFiles.Add(fileName); }
         }
-        catch { }
-        try
+
+        Load<ClassPersistenceModel>("classes.json", m => s.Classes.Set(m.Name, m.IsActive));
+        Load<HighlightPersistenceModel>("highlights.json", m =>
         {
-            foreach (var m in p.LoadTriggers(Path.Combine(dir, "triggers.json")))
-            {
-                s.Triggers.RemoveTrigger(m.Pattern);
-                s.Triggers.AddTrigger(m.Pattern, m.Action, m.CaseSensitive, m.IsEnabled, m.ClassName,
-                                      m.SoundFile, m.Speak, m.Eval, m.MatchAll);
-            }
-        }
-        catch { }
-        try
+            s.Highlights.RemoveRule(m.Pattern);
+            s.Highlights.AddRule(m.Pattern, m.ForegroundColor, m.BackgroundColor,
+                Enum.TryParse<HighlightMatchType>(m.MatchType, out var mt) ? mt : HighlightMatchType.String,
+                m.CaseSensitive, m.IsEnabled, m.ClassName, m.SoundFile, m.Speak, m.Windows);
+        });
+        Load<TriggerPersistenceModel>("triggers.json", m =>
         {
-            foreach (var m in p.LoadSubstitutes(Path.Combine(dir, "substitutes.json")))
-            {
-                s.Substitutes.RemoveRule(m.Pattern);
-                s.Substitutes.AddRule(m.Pattern, m.Replacement, m.CaseSensitive, m.IsEnabled, m.ClassName, m.WholeWord);
-            }
-        }
-        catch { }
-        try
+            s.Triggers.RemoveTrigger(m.Pattern);
+            s.Triggers.AddTrigger(m.Pattern, m.Action, m.CaseSensitive, m.IsEnabled, m.ClassName,
+                                  m.SoundFile, m.Speak, m.Eval, m.MatchAll);
+        });
+        Load<SubstitutePersistenceModel>("substitutes.json", m =>
         {
-            foreach (var m in p.LoadGags(Path.Combine(dir, "gags.json")))
-            {
-                s.Gags.RemoveRule(m.Pattern);
-                s.Gags.AddRule(m.Pattern, m.CaseSensitive, m.IsEnabled, m.ClassName);
-            }
-        }
-        catch { }
-        try
+            s.Substitutes.RemoveRule(m.Pattern);
+            s.Substitutes.AddRule(m.Pattern, m.Replacement, m.CaseSensitive, m.IsEnabled, m.ClassName, m.WholeWord);
+        });
+        Load<GagPersistenceModel>("gags.json", m =>
         {
-            foreach (var m in p.LoadAliases(Path.Combine(dir, "aliases.json")))
-            {
-                s.Aliases.RemoveAlias(m.Name);
-                s.Aliases.AddAlias(m.Name, m.Expansion, m.IsEnabled);
-            }
-        }
-        catch { }
-        try
+            s.Gags.RemoveRule(m.Pattern);
+            s.Gags.AddRule(m.Pattern, m.CaseSensitive, m.IsEnabled, m.ClassName);
+        });
+        Load<AliasPersistenceModel>("aliases.json", m =>
         {
-            foreach (var m in p.LoadShunts(Path.Combine(dir, "shunts.json")))
-            {
-                s.Shunts.RemoveRule(m.Pattern);
-                s.Shunts.AddRule(m.Pattern, m.Window, m.Copy, m.CaseSensitive, m.IsEnabled, m.ClassName);
-            }
-        }
-        catch { }
-        try { foreach (var m in p.LoadMacros(Path.Combine(dir, "macros.json"))) s.Macros.Add(m.Key, m.Action); } catch { }
-        try { foreach (var m in p.LoadVariables(Path.Combine(dir, "variables.json"))) s.Variables.Set(m.Name, m.Value); } catch { }
+            s.Aliases.RemoveAlias(m.Name);
+            s.Aliases.AddAlias(m.Name, m.Expansion, m.IsEnabled);
+        });
+        Load<ShuntPersistenceModel>("shunts.json", m =>
+        {
+            s.Shunts.RemoveRule(m.Pattern);
+            s.Shunts.AddRule(m.Pattern, m.Window, m.Copy, m.CaseSensitive, m.IsEnabled, m.ClassName);
+        });
+        Load<MacroPersistenceModel>("macros.json", m => s.Macros.Add(m.Key, m.Action));
+        Load<VariablePersistenceModel>("variables.json", m => s.Variables.Set(m.Name, m.Value));
         try
         {
             CfgReplay.LoadInto(dir, classes: s.Classes, aliases: s.Aliases, variables: s.Variables,

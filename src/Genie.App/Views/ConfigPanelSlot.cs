@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
@@ -36,7 +37,21 @@ internal abstract class ConfigPanelSlot
         var panel = Build();
         if (_filledFor == pass) return;
         _filledFor = pass;
-        Fill(panel, vm);
+        try
+        {
+            Fill(panel, vm);
+            Host.Content = panel;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A profile switch may have left the previous profile's
+            // controls here. Hide them and retry on the next fill pass.
+            Host.Content = new TextBlock
+            {
+                Text = $"{ex.Message} Check the file and reopen Configuration to try again.",
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            };
+        }
     }
 
     /// <summary>Build the panel and put it in its tab, if that hasn't happened yet.</summary>
