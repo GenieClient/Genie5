@@ -231,6 +231,59 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         Assert.Equal("Town", profile.DefaultLayoutName);
     }
 
+    [AvaloniaFact]
+    public void A_profile_layout_renamed_to_a_shipped_name_does_not_overwrite_another_default()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.Display.ShowStatusBar = false;
+        vm.HandleLayoutCommand("save profile Town");
+        vm.HandleLayoutCommand("default Town");
+        var own = OwnLayouts(vm, profile);
+        var town = Path.Combine(own.Folder, "Town.json");
+        var before = File.ReadAllText(town);
+        vm.HandleLayoutCommand("save profile Hunting");
+        ManageLayouts(vm, manage =>
+        {
+            Select(manage, "Hunting");
+            manage.Rename("Shadowveil");
+        });
+        Assert.False(own.Load("Shadowveil")!.ShowStatusBar);
+        vm.Display.ShowStatusBar = true;
+        SaveDefault(vm);
+
+        Assert.Equal(before, File.ReadAllText(town));
+        Assert.Equal("Shadowveil", profile.DefaultLayoutName);
+        Assert.True(own.Load("Shadowveil")!.ShowStatusBar);
+    }
+
+    [AvaloniaFact]
+    public void Files_that_differ_only_in_case_stay_distinct_where_the_folder_allows_both()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        var own = OwnLayouts(vm, profile);
+        vm.HandleLayoutCommand("save profile Hunting");
+        if (own.HasUserCopy("hunting")) return;
+        vm.HandleLayoutCommand("save profile hunting");
+        DeleteOrRename(vm, "Hunting", LayoutScope.Profile, rename: true);
+
+        Assert.Equal("hunting", SaveAsSuggests(vm));
+        SaveDefault(vm);
+        Assert.Equal("hunting", profile.DefaultLayoutName);
+    }
+
+    [AvaloniaFact]
+    public void A_shipped_layout_on_its_own_does_not_gain_a_user_copy_on_global_save()
+    {
+        var vm = NewVm();
+        vm.HandleLayoutCommand("load Shadowveil");
+        SaveDefault(vm);
+
+        Assert.Equal("Default", vm.Display.GlobalDefaultLayout);
+        Assert.False(GlobalLayouts().HasUserCopy("Shadowveil"));
+    }
+
     // ── a connected profile ──────────────────────────────────────────────────
 
     [AvaloniaFact]
