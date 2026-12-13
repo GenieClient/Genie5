@@ -123,7 +123,7 @@ public sealed class ConfigurationDialogOpenHeadlessTests : IDisposable
 
     // ── opening ──────────────────────────────────────────────────────────────
     [AvaloniaFact]
-    public void FailedTriggerDraftHidesThePreviousProfileAndCanBeReopened()
+    public void FailedTriggerDraftHidesThePreviousProfileAndRetriesOnSwitch()
     {
         var vm = Build("One", "Two");
         var path = Path.Combine(Genie.Core.Config.GenieConfig.ProfileDirFor(_root, "Two", "ACCT"), "triggers.json");

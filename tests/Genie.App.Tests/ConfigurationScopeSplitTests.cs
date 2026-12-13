@@ -184,9 +184,12 @@ public sealed class ConfigurationScopeSplitTests : IDisposable
 
     // ── Twin resurrection ──────────────────────────────────────────────────
 
-    [Fact]
-    public void DeletingAnOverride_RestoresTheSharedTwin_AndTheSaveLeavesTheSharedFileAlone()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeletingAnOverride_RestoresTheSharedTwin_AndTheSaveLeavesTheSharedFileAlone(bool brokenGags)
     {
+        if (brokenGags) File.WriteAllText(P("gags.json"), "[");
         _p.SaveAliases(G("aliases.json"), new[] { new AliasRule("hb", "put health") });
         _p.SaveAliases(P("aliases.json"), new[] { new AliasRule("hb", "put perceive health") });
         var vm      = Build();

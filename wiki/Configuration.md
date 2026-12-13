@@ -482,7 +482,7 @@ Each rule type saves to its own **`.json` file** — `highlights.json`, `trigger
 
 Every rule editor has a **Scope** field ("This character" / "All characters" — new rules default to this character) and a Scope column, and each edit saves back to the file the rule actually lives in. That includes **Variables**, **Classes** and the **Layout → Windows** settings (`windows.json`), where the window list shows each window's layer in brackets. A **scope filter** next to each tab's Find box shows every rule, only this character's, or only the shared ones.
 
-If a draft cannot read a rule list such as `triggers.json`, the tab shows a message. Check that the file is readable and contains a valid JSON list, then reopen Configuration. Other tabs remain available.
+When a draft opens, it checks the shared and character JSON files for triggers, string highlights, substitutes, gags, shunts, aliases, macros, classes and variables. A missing file starts an empty list. A locked or damaged file, including a zero-byte file, blocks that tab even when a matching `.cfg` exists. Check that the file contains a readable JSON list and reopen Configuration. Other tabs remain available.
 
 A Configuration draft loads the saved name highlights and preset colours for the profile in the picker. When there is no saved profile, it opens the shared names and colours.
 
