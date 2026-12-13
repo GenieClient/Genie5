@@ -552,7 +552,8 @@ public class ConfigurationViewModel : ReactiveObject
         if (PendingDeletes(fileName).Contains(key, StringComparer.OrdinalIgnoreCase)) return false;
         try
         {
-            switch (fileName.ToLowerInvariant())
+            var file = fileName.ToLowerInvariant();
+            switch (file)
             {
                 case "names.json":
                 {
@@ -594,16 +595,18 @@ public class ConfigurationViewModel : ReactiveObject
                     return true;
                 }
                 default:
+                    // Consult only the tab being edited. A load failure
+                    // in a different tab must not hide this shared rule.
                     return LayeredRuleLoad.RestoreGlobalTwin(DiskGlobal(), fileName, key,
-                        highlights:  HighlightEngine,
-                        triggers:    TriggerEngine,
-                        substitutes: SubstituteEngine,
-                        gags:        GagEngine,
-                        aliases:     AliasEngine,
-                        macros:      MacroEngine,
-                        classes:     ClassEngine,
-                        variables:   VariableStore,
-                        shunts:      ShuntEngine);
+                        highlights:  file == "highlights.json"  ? HighlightEngine  : null,
+                        triggers:    file == "triggers.json"    ? TriggerEngine    : null,
+                        substitutes: file == "substitutes.json" ? SubstituteEngine : null,
+                        gags:        file == "gags.json"        ? GagEngine        : null,
+                        aliases:     file == "aliases.json"     ? AliasEngine      : null,
+                        macros:      file == "macros.json"      ? MacroEngine      : null,
+                        classes:     file == "classes.json"     ? ClassEngine      : null,
+                        variables:   file == "variables.json"   ? VariableStore    : null,
+                        shunts:      file == "shunts.json"      ? ShuntEngine      : null);
             }
         }
         catch { return false; }   // unreadable shared file: the twin returns at the next connect
