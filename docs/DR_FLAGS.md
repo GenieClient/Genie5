@@ -91,11 +91,25 @@ but don't change the structure the parser depends on:
   ON/OFF, or the fixed header/boilerplate/footer) are swallowed — interleaved
   game text is never eaten.
 - **Warning:** `GenieCore.HandleFlagsReport` compares the report against
-  `VerifiedFlagBaseline` (the **Verified** column above) and echoes one advisory
-  line naming any flag of the first table that deviates. Silent when all match.
+  `VerifiedFlagBaseline` (the **Verified** column above) and echoes a short
+  notice in the mono font: one row for each flag of the first table that
+  deviates (name, state, what that state does), then how to change a flag and
+  how to hide the notice. Silent when all match.
+
+  ```
+  [genie] flags check: these flag settings may not be supported
+
+    StatusPrompt     OFF   Scripts that read $prompt see no status letters.
+    HidePostStrings   ON   Text after a name is shortened, e.g. "(dead)".
+    ShowRoomID       OFF   Room titles in the game window omit the room number.
+
+    To change a flag type: flag StatusPrompt <on|off>
+    (To hide this notice type: #config flagscheck off)
+  ```
 - **Toggle:** `#config flagscheck off` disables the probe (default on). A
   user-typed `flags` is never armed, so it always displays normally.
 
 Source: `DrXmlParser` (`KnownFlagNames`, `BeginFlagsCaptureWindow`,
 `TryCaptureFlagsLine`), `GenieCore` (`VerifiedFlagBaseline`,
-`HandleFlagsReport`), tests in `tests/Genie.Core.Tests/FlagsProbeTests.cs`.
+`HandleFlagsReport`, `FlagNoticeText`), tests in `tests/Genie.Core.Tests/FlagsProbeTests.cs`
+and `FlagsCheckAtLoginTests.cs`.

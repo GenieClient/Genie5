@@ -281,21 +281,15 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
         // `inputother`, script output and Genie messages `scriptecho`.
         // Filtering is unchanged:
         //   • script lines (commands + output) → the "Script Lines" toggle;
-        //   • other lines → a bracketed system tag ([plugin] …, [layout] …) is
-        //     grouped with Script, anything else (typed commands, #echo) with Echo.
+        //   • other lines → a bracketed system tag ([plugin] …, [layout] …) and
+        //     every line of a notice are grouped with Script, anything else
+        //     (typed commands, #echo) with Echo.
         Observable.FromEvent<Action<string, EchoKind>, (string Msg, EchoKind Kind)>(
                 rx => (t, k) => rx((t, k)),
                 h => core.ClassifiedEchoLine += h,
                 h => core.ClassifiedEchoLine -= h)
             .InTurn(UiQueue)
-            .Subscribe(t =>
-            {
-                var scriptLine = t.Kind is EchoKind.ScriptCommand or EchoKind.ScriptEcho
-                              || t.Msg.StartsWith("[", StringComparison.Ordinal);
-                if (scriptLine ? DisplaySettings?.ShowScriptText == false
-                               : DisplaySettings?.ShowEchoText   == false) return;
-                AddEchoLine(t.Msg, t.Kind.PresetId());
-            });
+            .Subscribe(t => ShowLocalEcho(t.Msg, t.Kind));
 
         // ── Styled #echo (colour / mono, no >window) ──────────────────────
         // `#echo Yellow foo` / `#echo mono foo` from the command bar or a
@@ -498,8 +492,21 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
 
     /// <summary>A local echo line coloured by <paramref name="presetId"/>
     /// (<c>inputuser</c> / <c>inputother</c> / <c>scriptecho</c>, public #406).</summary>
-    private void AddEchoLine(string text, string presetId)
-        => AddLine(text, StreamColor.System, echoPreset: presetId);
+    private void AddEchoLine(string text, string presetId, bool mono = false)
+        => AddLine(text, StreamColor.System, mono: mono, echoPreset: presetId);
+
+    /// <summary>Show a local echo unless its display switch is off. A notice
+    /// line goes with Script text like the <c>[genie]</c> line that heads it,
+    /// and is set in the mono font.</summary>
+    internal void ShowLocalEcho(string msg, EchoKind kind)
+    {
+        var notice     = kind is EchoKind.Notice;
+        var scriptLine = notice || kind is EchoKind.ScriptCommand or EchoKind.ScriptEcho
+                      || msg.StartsWith("[", StringComparison.Ordinal);
+        if (scriptLine ? DisplaySettings?.ShowScriptText == false
+                       : DisplaySettings?.ShowEchoText   == false) return;
+        AddEchoLine(msg, kind.PresetId(), mono: notice);
+    }
 
     /// <summary>
     /// Add a styled <c>#echo</c> line to the main window — an explicit colour

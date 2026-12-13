@@ -96,7 +96,7 @@ The user-facing rule pipeline lives in [GameTextViewModel.Attach](../src/Genie.A
 6. **Span carry** — link, bold, **and preset** spans are kept **only if no substitute fired** (`ReferenceEquals(text, e.Text)`). A substitution shifts character offsets, so spans are dropped rather than remapped — clickable text is a UX bonus, not a correctness requirement.
 7. **Render** — `AddLine` appends a `TextLine`. Highlighting is applied lazily by `TextLine.Inlines`, which tokenizes via [DefaultHighlights](../src/Genie.App/Highlighting/DefaultHighlights.cs) (user rules + link/bold spans). The scrollback cap comes from `#config scrollbacklines` — default 2000, clamped to [100, 100000] ([GenieConfig](../src/Genie.Core/Config/GenieConfig.cs)).
 
-Echoes (typed commands, `#echo`, `[script]`/`[recorder]` diagnostics) arrive on the `EchoLine` event, not as `TextEvent`s. They render with the `System` colour and are gated by `ShowEchoText` (bare) or `ShowScriptText` (bracketed `[tag]` lines).
+Echoes (typed commands, `#echo`, `[script]`/`[recorder]` diagnostics) arrive on the `EchoLine` event, not as `TextEvent`s. They render with the `System` colour and are gated by `ShowEchoText` (bare) or `ShowScriptText` (bracketed `[tag]` lines, and every line of a notice, `EchoKind.Notice`, which is also set in the mono font).
 
 ### Live re-highlighting
 

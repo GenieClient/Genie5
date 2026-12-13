@@ -194,7 +194,7 @@ public class FlagsCheckAtLoginTests
         }
     }
 
-    private sealed record Seen(List<string> Echoed, List<string> Text, List<string> Sent,
+    private sealed record Seen(List<string> Echoed, List<string> Notices, List<string> Text, List<string> Sent,
                                List<string> Dropped, List<string> BeforePrompt, List<string> Answered);
 
     private static async Task WaitFor(Func<bool> done, int ms = 15000)
@@ -222,13 +222,15 @@ public class FlagsCheckAtLoginTests
             var text = new List<string>();
             var sent = new List<string>();
             core.EchoLine += line => { lock (gate) echoed.Add(line); };
+            var notices = new List<string>();
+            core.ClassifiedEchoLine += (line, kind) => { if (kind == Genie.Core.EchoKind.Notice) lock (gate) notices.Add(line); };
             using var textSub = core.GameEvents.Subscribe(e => { if (e is TextEvent t) lock (gate) text.Add(t.Text); });
             using var sentSub = core.SentCommands.Subscribe(c => { lock (gate) sent.Add(c); });
 
             Seen Now()
             {
                 lock (gate)
-                    return new Seen(new List<string>(echoed), new List<string>(text), new List<string>(sent),
+                    return new Seen(new List<string>(echoed), new List<string>(notices), new List<string>(text), new List<string>(sent),
                                     game.Dropped, game.BeforePrompt, game.Answered);
             }
 
@@ -246,20 +248,45 @@ public class FlagsCheckAtLoginTests
         finally { try { Directory.Delete(dir, true); } catch { /* best effort */ } }
     }
 
-    private static bool Warned(Seen s) => s.Echoed.Exists(l => l.Contains("flags check"));
+    private const string Header  = "[genie] flags check: these flag settings may not be supported";
+    private const string HideLine = "  (To hide this notice type: #config flagscheck off)";
+
+    // The notice is whole once its last line is out.
+    private static bool Warned(Seen s) => s.Echoed.Contains(HideLine);
+
+    /// <summary>The notice as echoed, from its header to its last line.</summary>
+    private static List<string> Notice(Seen s)
+    {
+        var from = s.Echoed.IndexOf(Header);
+        var to   = s.Echoed.IndexOf(HideLine);
+        Assert.True(from >= 0 && to > from, "no whole notice among: " + string.Join(" | ", s.Echoed));
+        return s.Echoed.GetRange(from, to - from + 1);
+    }
+
+    /// <summary>The flag rows of the notice: name and state.</summary>
+    private static List<string> Rows(Seen s) =>
+        Notice(s).Where(l => l.Contains(" ON ") || l.Contains(" OFF "))
+                 .Select(l => string.Join(' ', l.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)))
+                 .ToList();
 
     [Fact]
     public async Task On_a_login_of_its_own_the_check_reads_the_report()
     {
         var seen = await ConnectAsync(Game.Login, Warned);
 
-        var warning = Assert.Single(seen.Echoed, l => l.Contains("flags check"));
-        Assert.Contains("StatusPrompt is OFF (verified ON)", warning);
-        Assert.Contains("ShowRoomID is OFF (verified ON)", warning);
-        Assert.Contains("Room or prompt parsing may misbehave", warning);
-        // In the same report, and in another state than recorded: not named (#562).
-        Assert.DoesNotContain("BattleBrief", warning);
-        Assert.DoesNotContain("CombatBrief", warning);
+        Assert.Single(seen.Echoed, l => l.Contains("flags check"));
+        // BattleBrief and CombatBrief are in the same report, in another state
+        // than recorded, and are not named (#562).
+        Assert.Equal(new[]
+        {
+            Header,
+            "",
+            "  StatusPrompt  OFF   Scripts that read $prompt see no status letters.",
+            "  ShowRoomID    OFF   Room titles in the game window omit the room number.",
+            "",
+            "  To change a flag type: flag StatusPrompt <on|off>",
+            HideLine,
+        }, Notice(seen));
     }
 
     [Fact]
@@ -281,9 +308,7 @@ public class FlagsCheckAtLoginTests
         var seen = await ConnectAsync(Game.Login, Warned,
                                       report: ReportOfFlagsOffTheList.Replace(StatusPromptOn, StatusPromptOff));
 
-        var warning = Assert.Single(seen.Echoed, l => l.Contains("flags check"));
-        Assert.Contains("StatusPrompt is OFF (verified ON)", warning);
-        Assert.Equal(1, warning.Split("(verified ").Length - 1);   // that one and no other
+        Assert.Equal(new[] { "StatusPrompt OFF" }, Rows(seen));   // that one and no other
     }
 
     [Fact]
@@ -291,15 +316,35 @@ public class FlagsCheckAtLoginTests
     {
         var seen = await ConnectAsync(Game.Login, Warned, report: ReportOfEveryFlagFlipped);
 
-        var warning = Assert.Single(seen.Echoed, l => l.Contains("flags check"));
-        Assert.Contains("RoomNames is OFF (verified ON)", warning);
-        Assert.Contains("Description is OFF (verified ON)", warning);
-        Assert.Contains("RoomBrief is ON (verified OFF)", warning);
-        Assert.Contains("MonsterBold is OFF (verified ON)", warning);
-        Assert.Contains("StatusPrompt is OFF (verified ON)", warning);
-        Assert.Contains("HidePostStrings is ON (verified OFF)", warning);
-        Assert.Contains("ShowRoomID is OFF (verified ON)", warning);
-        Assert.Equal(7, warning.Split("(verified ").Length - 1);   // those seven and no other
+        // Those seven and no other, each with its state.
+        Assert.Equal(new[]
+        {
+            "RoomNames OFF", "Description OFF", "RoomBrief ON", "MonsterBold OFF",
+            "StatusPrompt OFF", "HidePostStrings ON", "ShowRoomID OFF",
+        }, Rows(seen));
+
+        // Every row says what the flag does, and the columns line up: the state
+        // ends and the text starts at the same place in each.
+        var rows = Notice(seen).Where(l => l.Contains(" ON ") || l.Contains(" OFF ")).ToList();
+        var textAt = "  HidePostStrings   ON   ".Length;
+        Assert.All(rows, r =>
+        {
+            Assert.True(r.Length > textAt && r[textAt] != ' ' && r[textAt - 1] == ' ', r);
+            Assert.Matches(@"^(OFF| ON)$", r.Substring(textAt - 6, 3));
+            Assert.EndsWith(".", r);
+        });
+        Assert.Contains("  To change a flag type: flag RoomNames <on|off>", Notice(seen));
+    }
+
+    [Fact]
+    public async Task Every_line_of_the_notice_is_marked_as_one()
+    {
+        // The window sets a line of that kind in the mono font and shows it
+        // with Script text; a plain message would be neither for the rows.
+        var seen = await ConnectAsync(Game.Login, Warned);
+
+        Assert.Equal(7, Notice(seen).Count);
+        Assert.Equal(Notice(seen), seen.Notices);
     }
 
     [Fact]

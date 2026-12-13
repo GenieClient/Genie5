@@ -14,6 +14,9 @@ public enum EchoKind
     ScriptEcho,
     /// <summary>Genie's own messages and diagnostics (Genie 4 <c>scriptecho</c>).</summary>
     Message,
+    /// <summary>A line of a notice of Genie's own that is set in columns: a
+    /// <see cref="Message"/> shown in the mono font, whatever it starts with.</summary>
+    Notice,
 }
 
 /// <summary>The preset id each <see cref="EchoKind"/> is coloured with.</summary>
