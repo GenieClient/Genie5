@@ -1,4 +1,14 @@
-# Genie 5 — next release
+# Genie 5 — v5.1.0-beta.4
+
+The fourth and last test build of 5.1.0. It is v5.1.0-beta.3 plus one change and two
+fixes: scripts can no longer change the settings that start a program, a word with a
+period in it is text in a script condition, and the flags check at login names only
+the flags Genie reads. Installs on the **beta** channel are offered it (**Help ▸ Check
+for Updates**, **Channel** set to **beta**); installs on the stable channel are not.
+5.1.0 is due on Saturday 19 December.
+
+Everything in v5.1.0-beta.3, v5.1.0-beta.2 and v5.1.0-beta.1 is in this build as well;
+see those builds' notes for it.
 
 ## ✨ New
 - **Scripts can't change the settings that start a program** — `lichruby` /
