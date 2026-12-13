@@ -30,6 +30,9 @@
   profile's default from `Hunting` to `Camp` in the same window and **Save
   Default Layout** now saves to `Camp` instead of creating `Default`. **Save
   Layout As** offers the new name, even for a change of capitalization.
+  If a profile layout has a shipped name such as `Shadowveil`, saving it
+  as the default updates the profile's own copy and leaves any previous
+  default alone.
 - **A word with a period in it is text in a script condition** — with
   `%magicloop` holding `.cax`, `if (%magicloop != 0)` printed `bad condition …
   The input string '.' was not in a correct format` and was treated as false: a
