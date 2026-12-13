@@ -392,19 +392,13 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 }
             }));
 
+            // Sending the login to another machine is remembered for good, and a
+            // script can raise this question with #lc, so Enter means No.
+            d(ViewModel!.ConfirmRemoteLichServer.RegisterHandler(async ctx =>
+                ctx.SetOutput(await AskYesNoAsync(ctx.Input.Title, ctx.Input.Text, "ConfirmRemoteLichServer", noIsDefault: true))));
+
             d(ViewModel!.ConfirmLayoutOverwrite.RegisterHandler(async ctx =>
-            {
-                try
-                {
-                    var dlg = new ConfirmDialog(ctx.Input.Title, ctx.Input.Text);
-                    ctx.SetOutput(await dlg.ShowDialog<bool>(this));
-                }
-                catch (Exception ex)
-                {
-                    Genie.App.Diagnostics.ErrorLog.Log("ConfirmDialog.Show", ex);
-                    ctx.SetOutput(false);
-                }
-            }));
+                ctx.SetOutput(await AskYesNoAsync(ctx.Input.Title, ctx.Input.Text, "ConfirmLayoutOverwrite"))));
 
             // #20: "Save Current As…" theme name prompt. Existing custom
             // theme names show as a click-to-overwrite list, mirroring the
@@ -1146,6 +1140,22 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
         {
             input.Focus();
             input.CaretIndex = cmd.CommandText.Length;
+        }
+    }
+
+    /// <summary>A Yes/No <see cref="ConfirmDialog"/> over this window. No answer
+    /// (the dialog failed to open, or was closed) is a No.</summary>
+    private async Task<bool> AskYesNoAsync(string title, string text, string logName, bool noIsDefault = false)
+    {
+        try
+        {
+            var dlg = new ConfirmDialog(title, text) { NoIsDefault = noIsDefault };
+            return await dlg.ShowDialog<bool>(this);
+        }
+        catch (Exception ex)
+        {
+            Genie.App.Diagnostics.ErrorLog.Log($"{logName}.Show", ex);
+            return false;
         }
     }
 }

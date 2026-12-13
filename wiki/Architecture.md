@@ -8,7 +8,7 @@ Game data flows in exactly one direction. Nothing downstream writes back upstrea
 
 ```
 TCP bytes
-  └─► GameConnection          (SGE auth, or a Lich proxy connection)
+  └─► GameConnection          (SGE auth, or a connection through Lich)
         └─► raw XML stream     (always on)
               ├─► parser ─► typed game events ─► game-state engine ─► live snapshot
               │                                     │

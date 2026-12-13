@@ -277,7 +277,7 @@ Verified against beta.3 source (2026-08-02); the three open rows were re-checked
 | `usertimeout` + `usertimeoutcommand` | 300s / quit | User-side idle disconnect verb | ⚠️ not carried over — same note; Genie 5 does not send `quit` for an idle user |
 | Per-data-dir overrides (`artdir`, `logdir`, `configdir`, `plugindir`, `mapdir`, `scriptdir`, `sounddir`) | local relative dirs | user-settable keys, validated + resolved via `LocalDirectoryService` (`mapdir`/`plugindir` resolve against the shared root) | ✅ shipped (`GenieConfig.cs:594`) |
 | Repository URLs (`scriptrepo`, `maprepo`, `pluginrepo`, `artrepo`) | empty | superseded by `update-feeds.json` | 🆕 maps + plugin + **script** feeds shipped (`ScriptsUpdater.cs`); art not yet |
-| Lich integration (`rubypath`, `cmdpath`, `lichpath`, `licharguments`, `lichserver`, `lichport`, `lichstartpause`) | typical | ✅ auto-launch shipped (`LichLauncher.cs`); Genie 4's Lich mode (Genie logs in, Lich relays) is `ConnectionMode.LichRelay`, with `lichserver` / `lichport` (`LichRelay.cs`) | ✅ **shipped since V1** — `#lc`/`#lconnect`/`#lichconnect` launch + log in through Lich (Genie 4) or attach to a Lich proxy; `cmdpath` is not needed (Ruby is started directly) |
+| Lich integration (`rubypath`, `cmdpath`, `lichpath`, `licharguments`, `lichserver`, `lichport`, `lichstartpause`) | typical | ✅ auto-launch shipped (`LichLauncher.cs`); Genie 4's Lich mode (Genie logs in, Lich proxies the game) is **Lich proxy (Genie 4 style)**, `ConnectionMode.LichProxy`, with `lichserver` / `lichport` (`LichGameProxy.cs`) | ✅ **shipped since V1** — `#lc`/`#lconnect`/`#lichconnect` launch + log in through Lich (Genie 4) or attach to a Lich proxy; `cmdpath` is not needed (Ruby is started directly) |
 
 **Only three config keys have no direct equivalent:** `servertimeout` and `usertimeout` (replaced by the single `activitytimeout` dead-link watchdog, which neither sends a keep-alive verb nor quits an idle user) and `requiresignedplugins` (plugin verification, aimed at 5.1).
 
@@ -409,7 +409,7 @@ Sandboxing: JS runs with the `genie.*` API plus memory/runaway guards; no unrest
 
 | Feature | Genie 4 | Genie 5 | Status |
 |---|---|---|---|
-| Launch Lich proxy + run `.rb` scripts | ✅ | ✅ via LichProxy mode | ✅ |
+| Launch Lich proxy + run `.rb` scripts | ✅ | ✅ via the Lich proxy (Genie 4 style) and headless Lich modes | ✅ |
 | Auto-launch Lich on connect | ✅ | ✅ `LichLauncher.cs` (`#lc`/`#lconnect`/`#lichconnect`) | ✅ **shipped since V1** |
 
 **Script-engine rollup:**

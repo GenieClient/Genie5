@@ -971,11 +971,13 @@ public sealed class CommandEngine
                 _host.Echo($"Lich Debug:\t {(_config.LichDebug ? "on" : "off")} (mirror owned temp/debug-*.log)");
                 if (_config.LichArguments.Contains("{character}", StringComparison.OrdinalIgnoreCase)
                     || _config.LichArguments.Contains("{port}", StringComparison.OrdinalIgnoreCase))
-                    _host.Echo("Placeholders:\t {character} and {port} expand from the Lich-proxy Character / port at connect.");
+                    _host.Echo("Placeholders:\t {character} and {port} expand at connect: the profile's Character, and the port Lich listens on.");
+                if (GenieConfig.LichArgsBraceHint(_config.LichArguments) is { } braceHint)
+                    _host.Echo(braceHint);
                 if (!_config.LichAutoLaunch)
                     _host.Echo("Auto-launch is off — #lc / #lichconnect attach to an already-running Lich. " +
                                "Set #config lichpath {path} and #config lichautolaunch on to have Genie start it.");
-                _host.Echo("Genie login:\t #lc account password character game, a 'Direct login through Lich' profile, " +
+                _host.Echo("Genie login:\t #lc account password character game, a 'Lich proxy (Genie 4 style)' profile, " +
                            "or #lc with a direct profile (unless lichargs have --login / --headless), logs in with Genie " +
                            "and sends the key to a Lich started with --genie and no --login (Genie 4's #lc).");
                 break;

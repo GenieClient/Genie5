@@ -65,7 +65,7 @@ The deep end: the full scripting language, the mapper's internals, plugins, and 
 Genie 5 reaches DragonRealms three ways — the first two are chosen from **File → Connect…**:
 
 - **Simutronics SGE login** — the standard "log in with your DragonRealms account" flow. Genie 5 authenticates and finds the right game server itself — over TLS by default, with a 🔒 padlock in the title bar to show it.
-- **Lich proxy** — point Genie at a running [Lich 5](https://github.com/elanthia-online/lich-5) on `127.0.0.1:8000`; your Ruby scripts keep working.
+- **Through Lich** — attach Genie to a headless [Lich 5](https://github.com/elanthia-online/lich-5), or log in with Genie and let Lich proxy the game as in Genie 4; your Ruby scripts keep working.
 - **Dev replay** — replay a recorded session through the engine (development and testing; runs through the Console test harness, not the Connect dialog).
 
 See **[Connecting & Profiles](Connecting)** for the walkthrough.

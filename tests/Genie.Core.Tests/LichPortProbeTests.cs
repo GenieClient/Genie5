@@ -16,21 +16,21 @@ namespace Genie.Core.Tests;
 public class LichPortProbeTests
 {
     [Fact]
-    public void IsProxyPortInUse_false_when_nothing_listens()
+    public void IsLichPortInUse_false_when_nothing_listens()
     {
         var port = FreeTcpPort();
-        Assert.False(LichLauncher.IsProxyPortInUse("127.0.0.1", port));
+        Assert.False(LichLauncher.IsLichPortInUse("127.0.0.1", port));
     }
 
     [Fact]
-    public void IsProxyPortInUse_true_when_listener_holds_port()
+    public void IsLichPortInUse_true_when_listener_holds_port()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         try
         {
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            Assert.True(LichLauncher.IsProxyPortInUse("127.0.0.1", port));
+            Assert.True(LichLauncher.IsLichPortInUse("127.0.0.1", port));
         }
         finally
         {
@@ -39,7 +39,7 @@ public class LichPortProbeTests
     }
 
     [Fact]
-    public async Task IsProxyPortInUse_does_not_consume_single_accept()
+    public async Task IsLichPortInUse_does_not_consume_single_accept()
     {
         // Lich closes the listen socket after one accept. A connect-based probe
         // would steal that accept; the bind probe must leave it available.
@@ -48,7 +48,7 @@ public class LichPortProbeTests
         try
         {
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            Assert.True(LichLauncher.IsProxyPortInUse("127.0.0.1", port));
+            Assert.True(LichLauncher.IsLichPortInUse("127.0.0.1", port));
 
             var acceptTask = listener.AcceptTcpClientAsync();
             using var client = new TcpClient();

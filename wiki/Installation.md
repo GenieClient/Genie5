@@ -136,6 +136,7 @@ See [docs/build-and-release.md](https://github.com/GenieClient/Genie5/blob/main/
 
 ## After installation
 
+- Playing through Lich? See [Lich 5 Integration](Lich-5-Integration) for installing Lich and connecting Genie to it.
 - [Quick Start](Quick-Start) — connect, play, save a profile, run a script.
 - [Application Folders](Application-Folders) — where your data lives on disk.
 - [Importing Genie 4 Config](Importing-Genie4-Config) — migrate from Genie 4.

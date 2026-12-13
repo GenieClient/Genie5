@@ -77,8 +77,8 @@ public class DisconnectVerbTests
             await core.ConnectAsync(new ConnectionConfig
             {
                 Mode          = ConnectionMode.DevReplay,
-                LichProxyHost = "127.0.0.1",
-                LichProxyPort = port,
+                LichHeadlessHost = "127.0.0.1",
+                LichHeadlessPort = port,
             });
 
             await act(core, sent);

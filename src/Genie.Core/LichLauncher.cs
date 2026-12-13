@@ -8,11 +8,11 @@ namespace Genie.Core.Connection;
 /// <summary>What <see cref="LichLauncher.EnsureRunningAsync"/> did.</summary>
 public enum LichLaunchOutcome
 {
-    /// <summary>The proxy port was already listening — a Lich (or other proxy)
+    /// <summary>The Lich port was already listening — a Lich (or something else)
     /// is already up, so nothing was launched and the caller should just connect.</summary>
     AlreadyRunning,
 
-    /// <summary>Lich was started and its proxy port came up within the wait window.</summary>
+    /// <summary>Lich was started and its port came up within the wait window.</summary>
     Launched,
 
     /// <summary>Auto-launch was requested but could not complete — bad/missing
@@ -39,7 +39,7 @@ public sealed partial record LichLaunchResult(
 /// (Windows-only <c>cmd /C ruby lich.rbw</c> that blindly launches then sleeps a
 /// fixed number of seconds), this:
 /// <list type="bullet">
-///   <item>is <b>idempotent</b> — if the proxy port is already listening it
+///   <item>is <b>idempotent</b> — if the Lich port is already listening it
 ///     attaches without launching, so a manually-started Lich is respected;</item>
 ///   <item>launches <c>ruby</c> directly (no <c>cmd.exe</c>), so it works the same
 ///     on Windows, macOS and Linux;</item>
@@ -51,7 +51,7 @@ public sealed partial record LichLaunchResult(
 /// </list>
 /// Pure Core code (no UI dependency); the App calls it from its connect path when
 /// <see cref="Config.GenieConfig.LichAutoLaunch"/> is on and the mode is
-/// <see cref="ConnectionMode.LichProxy"/>.
+/// <see cref="ConnectionMode.LichHeadless"/>.
 /// </summary>
 public static partial class LichLauncher
 {
@@ -66,7 +66,7 @@ public static partial class LichLauncher
     /// <summary>
     /// Expands <c>{character}</c> and <c>{port}</c> placeholders in a
     /// <c>#config lichargs</c> template so auto-launch can take the Character /
-    /// port from the Genie Lich-proxy profile (or Connect dialog) instead of a
+    /// port from the Genie profile (or Connect dialog) instead of a
     /// hard-coded <c>--login</c> name.
     /// </summary>
     /// <remarks>
@@ -78,7 +78,7 @@ public static partial class LichLauncher
     /// </remarks>
     /// <param name="template">Raw <see cref="Config.GenieConfig.LichArguments"/> value.</param>
     /// <param name="characterName">Profile / Connect-dialog Character field.</param>
-    /// <param name="port">Lich proxy port (<see cref="ConnectionConfig.LichProxyPort"/>).</param>
+    /// <param name="port">The port Lich listens on: the headless port, or the Lich proxy's game port.</param>
     /// <param name="expanded">Resolved argument string on success; empty on failure.</param>
     /// <param name="error">Human-readable <c>[lich] …</c> message on failure; empty on success.</param>
     /// <returns><see langword="true"/> when <paramref name="expanded"/> is safe to pass to
@@ -96,7 +96,7 @@ public static partial class LichLauncher
         {
             expanded = string.Empty;
             error =
-                "[lich] lichargs uses {character} but no Character is set on this Lich-proxy " +
+                "[lich] lichargs uses {character} but no Character is set for this " +
                 "connect. Set Character in the Connect dialog / profile, or replace {character} " +
                 "with a fixed --login name in #config lichargs.";
             return false;
@@ -128,7 +128,7 @@ public static partial class LichLauncher
         //    Probe via bind (not connect): Lich's detachable FE accepts exactly one
         //    client then closes the listen socket, so a TCP connect probe steals that
         //    accept and races the real FE connect (auto-reconnect always failed).
-        if (IsProxyPortInUse(host, port))
+        if (IsLichPortInUse(host, port))
             return new(LichLaunchOutcome.AlreadyRunning,
                 $"[lich] already listening on {host}:{port} — attaching.");
 
@@ -202,7 +202,7 @@ public static partial class LichLauncher
 
         ReportProgress(progress, $"[lich] starting pid {pid}: {ruby} {lichPath} {arguments}".TrimEnd());
 
-        // 4. Poll the proxy port until it opens or the start-pause elapses.
+        // 4. Poll the Lich port until it opens or the start-pause elapses.
         //    If we never see the port, kill the orphan we just started.
         var pause = Math.Clamp(startPauseSeconds, 1, 120);
         for (var i = 0; i < pause; i++)
@@ -212,7 +212,7 @@ public static partial class LichLauncher
                 TryStop(pid, out _);
                 return new(LichLaunchOutcome.Failed, "[lich] launch cancelled.");
             }
-            if (IsProxyPortInUse(host, port))
+            if (IsLichPortInUse(host, port))
                 return new(LichLaunchOutcome.Launched, $"[lich] up on {host}:{port} (pid {pid}).", pid, startUtc);
             ReportProgress(progress, $"[lich] waiting for Lich… ({i + 1}/{pause}s)");
             try { await Task.Delay(1000, ct).ConfigureAwait(false); }
@@ -330,16 +330,16 @@ public static partial class LichLauncher
 
     /// <summary>
     /// True when something is listening on <paramref name="host"/>:<paramref name="port"/>,
-    /// checked without connecting (see <see cref="IsProxyPortInUse"/>).
+    /// checked without connecting (see <see cref="IsLichPortInUse"/>).
     /// </summary>
-    public static bool IsListening(string host, int port) => IsProxyPortInUse(host, port);
+    public static bool IsListening(string host, int port) => IsLichPortInUse(host, port);
 
     /// <summary>
     /// True when something is already bound to <paramref name="host"/>:<paramref name="port"/>.
     /// Uses a bind probe — never a TCP connect — so Lich's single-accept detachable
     /// FE listener is not consumed. Internal for tests.
     /// </summary>
-    internal static bool IsProxyPortInUse(string host, int port)
+    internal static bool IsLichPortInUse(string host, int port)
     {
         if (port is < 1 or > 65535) return false;
         if (!TryResolveBindAddress(host, out var address)) return false;

@@ -33,7 +33,7 @@ The Genie 4 codebase is WinForms + Windows-only and hasn't kept pace with modern
 |---|---|
 | SGE authentication (StormFront mode, TLS login by default; Wizard plain-text mode via the Console harness) | ✅ Working |
 | DragonRealms XML parser (`<component>`, `<d>`, `<a href>`, `<container>`, `<roundTime>`, etc.) | ✅ Working |
-| Live game session — connect (Direct SGE / Lich proxy picker), play, type commands | ✅ Working |
+| Live game session — connect (Direct SGE / headless Lich / Lich proxy picker), play, type commands | ✅ Working |
 | Genie 4 `.cmd` script engine (labels, `MATCH`, `GOSUB`, `$variables`, `WAITFOR`, embedded `<% %>` JavaScript blocks, etc.) + `#scriptcheck <name>` to find problems without running a script | ✅ Working |
 | Game pipeline on its own thread — a busy or stuck script can't freeze the window (`#config gamethread`) | ✅ Working |
 | Rules engines (`#alias`, `#trigger`, `#highlight`, `#substitute`, `#gag`, `#macro`, `#class`, `#var`) + per-engine master toggles (File menu / `#config`) | ✅ Working — JSON persistence with Genie 4 `.cfg` twins; hand-edits to rule files hot-reload live |
@@ -43,7 +43,7 @@ The Genie 4 codebase is WinForms + Windows-only and hasn't kept pace with modern
 | Named script windows (`#window`, `#link`, `#log`, `#clear`, directed `#echo >window`) — Genie 4 menu scripts (`mm_train` et al.) run as-is | ✅ Working |
 | Mapper — click-to-walk, `#goto`/`#go2`, room/zone tags + `#goto @tag`, `$roomid`/`$zoneid`/`$zonename` script vars, zone fingerprinting, Less Obvious Paths, weighted cross-zone travel, map spoiler settings (`#config showmapspoilers` / `avoidmapspoilers`), **Maps ▸ Repair Maps (full re-download)…** | ✅ Working |
 | Session Recorder for raw-XML capture | ✅ Working |
-| Lich 5 proxy mode (`ConnectionMode.LichProxy`) | ✅ Working |
+| Lich 5 headless attach (`ConnectionMode.LichHeadless`) and Lich proxy, Genie 4 style (`ConnectionMode.LichProxy`) | ✅ Working |
 | Dev-replay mode (replay recorded sessions through the engine) | ✅ Working (via Console) |
 | ~~LAMP 2.0 cross-platform updater~~ | ❌ Canceled — superseded by the in-app updater below |
 | In-app updater (Velopack) — Core / Maps / Plugins / Scripts update tabs, per-kind auto-update policies (Update Settings), apply-on-close client updates, Help-menu badge, startup background check | ✅ Working on all three platforms |
@@ -134,9 +134,11 @@ The script engine is a faithful port of Genie 4's Wizard-derived dialect — lab
 
 Genie 5 plays nicely with [Lich 5](https://github.com/elanthia-online/lich-5). Three integration paths:
 
-- **Lich proxy mode** — Lich runs as your auth front-end and forwards a clean DR stream to Genie on `127.0.0.1:8000`. Pick **Lich proxy (local)** in the Connect dialog. Your Lich Ruby scripts continue to work; Genie sees them as ordinary game output.
-- **Direct login through Lich (Genie 4 style)** — Genie logs in with your account and password and hands the game to a Lich started with `--genie --dragonrealms` (no saved Lich login needed). Pick **Direct login through Lich** in the Connect dialog, or type `#lc <profile>` / `#lc <account> <password> <character> <game>` as in Genie 4. `#config lichserver` / `lichport` say where that Lich listens (default `127.0.0.1` on the instance's game port, 11024 for Prime).
+- **Headless Lich (detachable client)** — Lich logs in itself (`--login … --headless 8000`) and Genie attaches to its detachable port, `127.0.0.1:8000` by default. Pick **Headless Lich (detachable client)** in the Connect dialog. Your Lich Ruby scripts continue to work; Genie sees them as ordinary game output.
+- **Lich proxy (Genie 4 style)** — Genie logs in with your account and password and hands the game to a Lich started with `--genie --dragonrealms` (no saved Lich login needed), which proxies it as in Genie 4. Pick **Lich proxy (Genie 4 style)** in the Connect dialog, or type `#lc <profile>` / `#lc <account> <password> <character> <game>` as in Genie 4. `#config lichserver` / `lichport` say where that Lich listens (default `127.0.0.1` on the instance's game port, 11024 for Prime).
 - **Direct SGE + Lich passive** — Genie handles auth itself (no Lich required), and you can run any Lich-managed automation in parallel using Lich's own command channel.
+
+Step by step, with every Lich setting and what to do when it doesn't connect: [Lich 5 Integration](https://github.com/GenieClient/Genie5/wiki/Lich-5-Integration) on the wiki.
 
 ## DragonRealms policy compliance
 
@@ -155,7 +157,7 @@ See [docs/POLICY.md](docs/POLICY.md) for the details.
 
 ```
 TCP bytes
-  └─► GameConnection          (SgeAuthClient or LichProxy)
+  └─► GameConnection          (SgeAuthClient, LichHeadless or LichProxy)
         └─► RawXmlStream      (hot IObservable<string>, always on)
               ├─► DrXmlParser.Feed()
               │     └─► GameEvents  (typed records: TextEvent, NavEvent, …)

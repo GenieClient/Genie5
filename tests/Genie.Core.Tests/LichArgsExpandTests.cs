@@ -5,7 +5,7 @@ namespace Genie.Core.Tests;
 
 /// <summary>
 /// <see cref="LichLauncher.TryExpandArguments"/> — dynamic <c>lichargs</c>
-/// placeholders filled from the Lich-proxy profile at auto-launch.
+/// placeholders filled from the profile at auto-launch.
 /// </summary>
 public class LichArgsExpandTests
 {

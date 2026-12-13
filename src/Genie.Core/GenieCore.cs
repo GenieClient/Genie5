@@ -1210,12 +1210,12 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // ── Ready-for-input signal ─────────────────────────────────────────────
         // StormFront / DevReplay: <settingsInfo/> is authoritative (see docs/SGE_PROTOCOL.md).
         // Wizard mode: no XML tags arrive, fire on TCP connect instead.
-        // Lich proxy: Lich performed the login and consumed <settingsInfo/>
+        // Headless Lich: Lich performed the login and consumed <settingsInfo/>
         // (and the whole login block, room components included) before we
         // attached — it never reaches us, so waiting on it means the auto-look
         // and connect script never run (issues #126/#127). Lich's detachable
         // listener only accepts clients after login completes, so TCP
-        // Connected IS the ready signal in this mode. A Lich relay is not this
+        // Connected IS the ready signal in this mode. A Lich proxy is not this
         // case: Genie logs in and the whole login, <settingsInfo/> included,
         // comes through Lich to Genie, as on a direct login.
         // Flags probe (issue #29) needs the XML stream — skip it in Wizard mode.
@@ -1228,7 +1228,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 .Take(1)
                 .Subscribe(_ => OnConnectReady());
         }
-        else if (cfg.Mode == ConnectionMode.LichProxy)
+        else if (cfg.Mode == ConnectionMode.LichHeadless)
         {
             _settingsInfoSub = connection.StateStream
                 .Where(e => e.Kind == ConnectionEventKind.Connected)
@@ -1267,8 +1267,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 // the SGE login: free/basic = 1 line, premium = 2 (premium grants
                 // an extra type-ahead line). A premium+LTB account (3 lines) self-
                 // calibrates up via the server cap message if it ever overruns.
-                // Only a login of Genie's own (DirectSGE, LichRelay) knows the
-                // tier; LichProxy/DevReplay keep the default and rely on
+                // Only a login of Genie's own (DirectSGE, LichProxy) knows the
+                // tier; LichHeadless/DevReplay keep the default and rely on
                 // cap-message calibration. Refreshes each (re)connect.
                 if (cfg.Mode.LogsInWithSge())
                     _typeAhead.Limit = connection.AccountPremium ? 2 : 1;
@@ -2395,26 +2395,34 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     private readonly System.Threading.SemaphoreSlim _connectGate = new(1, 1);
 
     /// <summary>
-    /// A <see cref="ConnectionMode.LichRelay"/> config with Genie 4's
+    /// A <see cref="ConnectionMode.LichProxy"/> config with Genie 4's
     /// <c>lichserver</c> / <c>lichport</c> applied: where Lich waits for the game
-    /// key. Only fields still at their defaults are filled, so the host can apply
-    /// this before an auto-launch and the connect then uses the same endpoint.
+    /// key. Only fields not set for this connect are filled (an empty host, a
+    /// port of 0), so an explicit <c>--host=127.0.0.1</c> wins over the setting,
+    /// and the host can apply this before an auto-launch and the connect then
+    /// uses the same endpoint.
     /// <c>localhost</c> becomes <c>127.0.0.1</c>, the address Lich binds (a
     /// <c>::1</c> attempt first would only slow the connect down). Other modes
     /// come back unchanged.
     /// </summary>
     public ConnectionConfig WithLichSettings(ConnectionConfig cfg)
     {
-        if (cfg.Mode != ConnectionMode.LichRelay) return cfg;
+        if (cfg.Mode != ConnectionMode.LichProxy) return cfg;
 
-        var host = cfg.LichRelayHost;
-        if (host == ConnectionConfig.DefaultLichRelayHost && !string.IsNullOrWhiteSpace(Config.LichServer))
-            host = Config.LichServer.Trim();
+        var host = string.IsNullOrWhiteSpace(cfg.LichServerHost)
+            ? (string.IsNullOrWhiteSpace(Config.LichServer) ? ConnectionConfig.DefaultLichServerHost : Config.LichServer.Trim())
+            : cfg.LichServerHost.Trim();
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
-            host = ConnectionConfig.DefaultLichRelayHost;
+            host = ConnectionConfig.DefaultLichServerHost;
 
-        var port = cfg.LichRelayPort > 0 ? cfg.LichRelayPort : Config.LichPort;
-        return cfg with { LichRelayHost = host, LichRelayPort = port };
+        // Filled with the port actually dialled, never left at 0, so a second
+        // call (GenieCore.ConnectAsync after the App's own) can't read
+        // #config lichport again: it may have changed during the auto-launch
+        // wait in between. The host is filled the same way above.
+        var port = cfg.LichServerPort > 0 ? cfg.LichServerPort
+                 : Config.LichPort > 0   ? Config.LichPort
+                 : LichGameProxy.ListenPort(cfg.GameCode);
+        return cfg with { LichServerHost = host, LichServerPort = port };
     }
 
     /// <summary>
