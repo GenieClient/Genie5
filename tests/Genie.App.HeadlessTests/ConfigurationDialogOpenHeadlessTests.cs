@@ -122,6 +122,29 @@ public sealed class ConfigurationDialogOpenHeadlessTests : IDisposable
           .Select(r => r.Pattern).ToList() ?? new List<string>();
 
     // ── opening ──────────────────────────────────────────────────────────────
+    [AvaloniaFact]
+    public void FailedTriggerDraftHidesThePreviousProfileAndCanBeReopened()
+    {
+        var vm = Build("One", "Two");
+        var path = Path.Combine(Genie.Core.Config.GenieConfig.ProfileDirFor(_root, "Two", "ACCT"), "triggers.json");
+        var dialog = Open(vm);
+        try
+        {
+            Pick(dialog, "Triggers");
+            var host = dialog.FindControl<ContentControl>("TriggersPanelHost")!;
+            Assert.Equal("^trig_One$", Assert.Single(TriggerRows(Assert.IsType<TriggersPanel>(host.Content))));
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                vm.SelectedProfile = Profile(vm, "Two");
+                Dispatcher.UIThread.RunJobs();
+                Assert.Contains("triggers.json", Assert.IsType<TextBlock>(host.Content).Text);
+            }
+            vm.SelectedProfile = Profile(vm, "One");
+            vm.SelectedProfile = Profile(vm, "Two");
+            Assert.Equal("^trig_Two$", Assert.Single(TriggerRows(Assert.IsType<TriggersPanel>(host.Content))));
+        }
+        finally { dialog.Close(); }
+    }
 
     [AvaloniaFact]
     public void The_window_shows_before_any_tab_is_filled()

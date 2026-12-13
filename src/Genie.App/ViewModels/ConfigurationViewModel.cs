@@ -716,10 +716,12 @@ public class ConfigurationViewModel : ReactiveObject
     private LayeredRuleLoad.EffectiveScope? _draftProfileScope;
     private bool _draftScopesBuilt;
 
-    private (LayeredRuleLoad.EffectiveScope Glob, LayeredRuleLoad.EffectiveScope? Prof) DraftScopes()
+    private (LayeredRuleLoad.EffectiveScope Glob, LayeredRuleLoad.EffectiveScope? Prof) DraftScopes(string? fileName = null)
     {
-        if (!_draftScopesBuilt)
+        if (!_draftScopesBuilt || (fileName is not null &&
+            (_draftGlobalScope!.FailedToLoad(fileName) || _draftProfileScope?.FailedToLoad(fileName) == true)))
         {
+            _draftScopesBuilt = false;
             _draftGlobalScope  = LayeredRuleLoad.BuildEffectiveScope(_configRoot, _persistence);
             _draftProfileScope = SingleLayer
                 ? null
@@ -786,14 +788,21 @@ public class ConfigurationViewModel : ReactiveObject
         this.RaisePropertyChanged(nameof(DialogMappings));
     }
 
-    private HighlightEngine GetDraftHighlights()
+    // Publish the draft only after both layers loaded. The other tabs can
+    // share a scope containing this failure, so retry from disk next time.
+    private T LoadDraft<T>(string fileName, T draft,
+        Action<LayeredRuleLoad.EffectiveScope, LayeredRuleLoad.EffectiveScope?, T> apply)
     {
-        if (_draftHighlights is not null) return _draftHighlights;
-        _draftHighlights = new HighlightEngine();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, highlights: _draftHighlights); }
-        catch { /* draft stays usable empty */ }
-        return _draftHighlights;
+        var (global, profile) = DraftScopes(fileName);
+        if (global.FailedToLoad(fileName) || profile?.FailedToLoad(fileName) == true)
+            throw new IOException($"Could not load {fileName}.");
+        apply(global, profile, draft);
+        return draft;
     }
+
+    private HighlightEngine GetDraftHighlights() =>
+        _draftHighlights ??= LoadDraft("highlights.json", new HighlightEngine(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, highlights: draft));
 
     // Kept only once loaded: an empty draft left by a failed load would be
     // saved over the files.
@@ -815,68 +824,33 @@ public class ConfigurationViewModel : ReactiveObject
         return _draftPresets = presets;
     }
 
-    private TriggerEngineFinal GetDraftTriggers()
-    {
-        if (_draftTriggers is not null) return _draftTriggers;
-        _draftTriggers = new TriggerEngineFinal();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, triggers: _draftTriggers); }
-        catch { }
-        return _draftTriggers;
-    }
+    private TriggerEngineFinal GetDraftTriggers() =>
+        _draftTriggers ??= LoadDraft("triggers.json", new TriggerEngineFinal(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, triggers: draft));
 
-    private SubstituteEngine GetDraftSubstitutes()
-    {
-        if (_draftSubstitutes is not null) return _draftSubstitutes;
-        _draftSubstitutes = new SubstituteEngine();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, substitutes: _draftSubstitutes); }
-        catch { }
-        return _draftSubstitutes;
-    }
+    private SubstituteEngine GetDraftSubstitutes() =>
+        _draftSubstitutes ??= LoadDraft("substitutes.json", new SubstituteEngine(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, substitutes: draft));
 
-    private GagEngine GetDraftGags()
-    {
-        if (_draftGags is not null) return _draftGags;
-        _draftGags = new GagEngine();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, gags: _draftGags); }
-        catch { }
-        return _draftGags;
-    }
+    private GagEngine GetDraftGags() =>
+        _draftGags ??= LoadDraft("gags.json", new GagEngine(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, gags: draft));
 
-    private ShuntEngine GetDraftShunts()
-    {
-        if (_draftShunts is not null) return _draftShunts;
-        _draftShunts = new ShuntEngine();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, shunts: _draftShunts); }
-        catch { }
-        return _draftShunts;
-    }
+    private ShuntEngine GetDraftShunts() =>
+        _draftShunts ??= LoadDraft("shunts.json", new ShuntEngine(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, shunts: draft));
 
-    private AliasEngine GetDraftAliases()
-    {
-        if (_draftAliases is not null) return _draftAliases;
-        _draftAliases = new AliasEngine();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, aliases: _draftAliases); }
-        catch { }
-        return _draftAliases;
-    }
+    private AliasEngine GetDraftAliases() =>
+        _draftAliases ??= LoadDraft("aliases.json", new AliasEngine(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, aliases: draft));
 
-    private MacroEngine GetDraftMacros()
-    {
-        if (_draftMacros is not null) return _draftMacros;
-        _draftMacros = new MacroEngine();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, macros: _draftMacros); }
-        catch { }
-        return _draftMacros;
-    }
+    private MacroEngine GetDraftMacros() =>
+        _draftMacros ??= LoadDraft("macros.json", new MacroEngine(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, macros: draft));
 
-    private ClassEngine GetDraftClasses()
-    {
-        if (_draftClasses is not null) return _draftClasses;
-        _draftClasses = new ClassEngine();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, classes: _draftClasses); }
-        catch { }
-        return _draftClasses;
-    }
+    private ClassEngine GetDraftClasses() =>
+        _draftClasses ??= LoadDraft("classes.json", new ClassEngine(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, classes: draft));
 
     private Genie.Core.Dialogs.ServerDialogMappings GetDraftDialogMappings()
     {
@@ -888,12 +862,7 @@ public class ConfigurationViewModel : ReactiveObject
         return _draftDialogMappings;
     }
 
-    private VariableStore GetDraftVariables()
-    {
-        if (_draftVariables is not null) return _draftVariables;
-        _draftVariables = new VariableStore();
-        try { var (g, c) = DraftScopes(); LayeredRuleLoad.ApplyLayered(g, c, variables: _draftVariables); }
-        catch { }
-        return _draftVariables;
-    }
+    private VariableStore GetDraftVariables() =>
+        _draftVariables ??= LoadDraft("variables.json", new VariableStore(),
+            (g, c, draft) => LayeredRuleLoad.ApplyLayered(g, c, variables: draft));
 }

@@ -1,6 +1,10 @@
 # Genie 5 — next release
 
 ## 🐛 Fixes
+- **Configuration protects saved rules when a draft cannot load them.**
+  If a rule file such as `triggers.json` is locked or damaged, the affected
+  tab shows a message. Reopen Configuration after fixing the file to edit
+  the original rules.
 - **The layout on screen follows a rename in Manage Layouts** — rename the
   profile's default from `Hunting` to `Camp` in the same window and **Save
   Default Layout** now saves to `Camp` instead of creating `Default`. **Save
