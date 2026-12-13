@@ -40,7 +40,7 @@ names and other players' speech — trim anything you don't want public.
 ## Game context
 
 - **Verb / action that produced it:** <!-- e.g. `look`, `inventory`, a whisper received, entering a room -->
-- **Connection mode:** <!-- Direct SGE / Lich Proxy / Dev-replay -->
+- **Connection mode:** <!-- Direct SGE / Headless Lich (detachable client) / Lich proxy (Genie 4 style) / Dev-replay -->
 - **Genie 5 version:** <!-- Help → About, or release filename -->
 
 ## Anything else

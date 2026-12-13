@@ -423,7 +423,8 @@ public static class LichHostsFile
 /// The Lich hosts on other machines the player has agreed to send the login to,
 /// in the Lich proxy mode. A Lich proxy connect to such a host sends the game key
 /// and the whole session there unencrypted, and <c>#config lichserver</c> can be
-/// changed by a script, a trigger or an import. So the first connect to each
+/// set by an import (a script, trigger or alias can't: it is a typed-only key, see
+/// <see cref="Config.GenieConfig.IsPlayerOnly"/>). So the first connect to each
 /// host waits for the player to confirm it, and a Yes is kept here.
 /// <para>
 /// Each line is one host, sealed with the same AES-GCM key as saved passwords

@@ -115,7 +115,7 @@ thanks @dylb0t for the macOS validation).
 Highlights of what works today:
 
 - **Connection** — SGE direct auth (TLS on 7910 by default, plaintext 7900
-  fallback), Lich 5 proxy (with owned-Lich auto-launch and `#config lichdebug`
+  fallback), Lich 5 (headless Lich and Lich proxy modes, with owned-Lich auto-launch and `#config lichdebug`
   diagnostics), and dev-replay from recorded XML sessions.
 - **Parser** — stateful StormFront XML + bare-text parser with a large typed
   event vocabulary; handles the merge-seam, preset, hand-body, and stream-

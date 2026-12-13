@@ -39,7 +39,7 @@ The following classes of bug are *especially* important to report privately rath
 
 - Anything that lets a malicious server inject commands that get sent back to DR as the user
 - Anything in the XML parser that crashes on hostile input, allows uncontrolled allocation, or otherwise turns into a denial-of-service
-- Anything in `LichProxy` mode that lets a man-in-the-middle on `127.0.0.1` alter game traffic
+- Anything in either Lich mode (`LichHeadless`, the headless Lich's detachable client, or `LichProxy`, the Lich proxy Genie logs in through) that lets a man-in-the-middle on `127.0.0.1` alter game traffic
 
 ### AI pipeline
 

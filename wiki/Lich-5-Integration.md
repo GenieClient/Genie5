@@ -125,6 +125,8 @@ All of these are `#config` keys, saved in `settings.cfg`. A headless Lich's host
 | `lichport` | `0` | Lich proxy | Its port. `0` means the instance's game port: 11024 Prime, 11124 Platinum, 11324 The Fallen, 11624 Test. |
 | `lichdebug` | `off` | both | Mirror the debug log of a Lich that Genie started into the game window (see [Lich's logs](#lichs-logs)). |
 
+`lichruby`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver` and `lichport` start a program or decide where your login goes, so only you can set them, by typing `#config` on the command line. From a script, trigger, alias, macro, link or button the change is refused with `[config] KEY was not changed: …`, and the script carries on. Reading them works from anywhere. See the [settings reference](https://github.com/GenieClient/Genie5/blob/main/docs/SETTINGS_REFERENCE.md).
+
 `#ls` prints them all. With the defaults:
 
 ```text
@@ -174,7 +176,8 @@ Lich writes a debug log for each session to `temp/debug-*.log`. That's the `temp
 | `Startup: not connecting. --mode=proxy is the Lich proxy (Genie 4 style), which listens on the instance's game port (11024), but --port is 8000. …` | A startup shortcut from before the modes took Lich's names, when `--mode=proxy` meant attaching to a headless Lich. Change it to `--mode=headless`. For a Lich proxy on another port, use `--mode=genie4`. |
 | `Startup: --mode=proxy is the Lich proxy, which logs in with Genie, so it needs --profile=NAME for a direct profile with a saved password. …` | The Lich proxy needs a login: add `--profile=` naming a Direct profile with a saved password, or use `--mode=headless` to attach to a headless Lich. |
 | `Startup: profile 'NAME' logs in with Genie and plays through Lich, so it needs a saved password` | The profile is saved as **Lich proxy** with no password. Save its password in the Connect dialog. |
-| `[lich] not connecting: lichserver is another machine (HOST) and sending the login there wasn't confirmed.` | You answered No, or nothing was there to answer (a script running `#lc`). To play through a Lich on this machine, run `#config lichserver 127.0.0.1`. |
+| `[lich] not connecting: lichserver is another machine (HOST) and sending the login there wasn't confirmed.` | You answered No, or nothing was there to answer (a script running `#lc`). To play through a Lich on this machine, run `#config lichserver 127.0.0.1`. If this came during an auto-reconnect, reconnecting stops here: Genie doesn't try again until you connect yourself. |
+| `[config] lichargs was not changed: it starts a program, … so only you can set it, by typing #config lichargs on the command line.` (or another Lich key) | A script, trigger, alias, macro, link or button tried to set a Lich setting. Type the `#config` line yourself. |
 | `[lich] #config lichserver is HOST, which is not this machine, so Genie can't start Lich there.` | Auto-launch only starts a Lich on this machine. Start that Lich yourself, or set `#config lichserver 127.0.0.1`. |
 | `[lich] … Fix #config lichargs.` | An argument Genie can't use: an unclosed quote, or for the Lich proxy an argument that makes Lich log in. The message names it. |
 | `[lich] waiting for Lich… (n/N s)`, then `[lich] Lich did not open HOST:PORT within Ns.` | Either Lich is slow to start, or it's listening on another port. Check [Lich's logs](#lichs-logs). If Lich is still loading, raise `#config lichstartpause`. If it's listening on a port other than HOST:PORT, fix the port. For a headless Lich the profile's port must match `--headless N` (use `{port}` in `lichargs`). For the Lich proxy leave `lichport` at `0` and use the right instance flags. |
