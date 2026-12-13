@@ -1,4 +1,14 @@
-# Genie 5 — next release
+# Genie 5 — v5.1.0-beta.5
+
+The fifth test build of 5.1.0, for the Lich follow-ups. It is v5.1.0-beta.4 plus the
+Lich changes below: the Lich modes use Lich's own names, a Lich on another machine is
+confirmed before Genie sends it your login, and a step-by-step Lich guide is on the
+wiki. Installs on the **beta** channel are offered it (**Help ▸ Check for Updates**,
+**Channel** set to **beta**); installs on the stable channel are not. 5.1.0 is still
+due on Saturday 19 December.
+
+Everything in v5.1.0-beta.4, v5.1.0-beta.3, v5.1.0-beta.2 and v5.1.0-beta.1 is in this
+build as well; see those builds' notes for it.
 
 ## ✨ New
 - **The Lich modes use Lich's own names** — the Connect dialog's **Lich proxy (local)**

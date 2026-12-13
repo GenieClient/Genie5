@@ -1,8 +1,8 @@
-# Live Walk — 5.1.0-beta.4
+# Live Walk — 5.1.0-beta.5
 
 A live walk is one sitting with a test build, logged in to the game, following the steps in order. Each step says what to do and what to expect. It takes about 30 minutes and is the quickest way to help test a pre-release.
 
-This page always holds the walk for the pre-release that is out for testing. This one is for **5.1.0-beta.4**, the fourth and last test build of 5.1.0, which is due on **Saturday 19 December**.
+This page always holds the walk for the pre-release that is out for testing. This one is for **5.1.0-beta.5**, the fifth test build of 5.1.0, which is due on **Saturday 19 December**.
 
 **You need:** a character you can log in, and five minutes somewhere safe to stand. Part 6 needs a plugin in your Plugins folder; skip it if you have none.
 
@@ -11,7 +11,7 @@ This page always holds the walk for the pre-release that is out for testing. Thi
 ## 1. Get the build (2 min)
 
 1. **Help ▸ Check for Updates**, set **Channel** to **beta**, and update. **Expect:** Genie restarts. (Installs on the stable channel are not offered a test build.)
-2. **Help ▸ About Genie 5**. **Expect:** `5.1.0-beta.4`.
+2. **Help ▸ About Genie 5**. **Expect:** `5.1.0-beta.5`.
 3. Look at your windows. **Expect:** your layout, profiles and settings as you left them. The vitals bars have the colours they had.
 
 ## 2. Connect (2 min)
@@ -52,9 +52,9 @@ A rule switched off in the Configuration window came back switched on once `#sav
 20. Connect. Drag over a few words in the game window and let go. **Expect:** a `copied N chars to clipboard` notice in the corner of the window, and the words paste into another program. (`#config copyonselect off` turns this off; Ctrl+C still copies.)
 21. **Layout ▸ Save Layout As…**, type `walktest`, **OK**. Then **Layout ▸ Save Layout As…** again. **Expect:** the name box already says `walktest`. Press **OK**. **Expect:** a question asks whether to replace it. Answer **No**. **Expect:** back at the dialog, name unchanged. **Cancel**.
 22. Note which layout is your default in **Layout ▸ Manage Layouts…**, then close it and pick **Layout ▸ Save Default Layout**. **Expect:** a line in the game window says `walktest` was saved as this profile's default, with no dialog. (If you connected without a saved profile, it asks first and sets the global default instead.) Afterwards, set your old default back in **Manage Layouts…** and delete `walktest` there.
-23. Look at the title bar. **Expect:** `Connected` and your character. (Step 34 looks at it again after the logout.)
+23. Look at the title bar. **Expect:** `Connected` and your character. (Step 35 looks at it again after the logout.)
 
-## 8. New in beta.2, beta.3 and beta.4 (10 min)
+## 8. New in beta.2 to beta.5 (11 min)
 
 24. Type `look`, then `l`, then `l` again, each with Enter. Press **Up-arrow** once. **Expect:** `look`. The one-letter commands were sent but are not in the history. Press **Down-arrow** to clear the box.
 25. Type `#layout load default.layout`. **Expect:** a line starting `[layout] loaded` that names your default layout, and the windows arranged as that layout. Before this build it answered `not found`.
@@ -82,19 +82,21 @@ A rule switched off in the Configuration window came back switched on once `#sav
 
     Type `.configtest`. **Expect:** a `[config] editor was not changed` line that says only you can set it, then `AFTER CONFIG`. A script can no longer change the settings that start a program. (If your editor did change, set it back with `#config editor`.)
 
+33. New in beta.5. **File ▸ Connect…** and open the **Mode** list. **Expect:** **Headless Lich (detachable client)** and **Lich proxy (Genie 4 style)**, and no **Lich proxy (local)** or **Direct login through Lich**. If you have a profile saved for Lich, pick it: **Expect:** it keeps the mode it had. Close the dialog without connecting.
+
 ## 9. A script that logs out (3 min)
 
 This step logs your character out. Do it last.
 
-33. Type `#edit quittest`, paste these four lines and save:
+34. Type `#edit quittest`, paste these four lines and save:
 
         put quit
         put exit
         pause 2
         put #echo AFTER QUIT
 
-34. Type `.quittest`. **Expect:** your character logs out, and `AFTER QUIT` is printed about two seconds later. Before this build the script stopped at `put exit` and never printed it. The title bar now reads `Disconnected` followed by your character and account.
+35. Type `.quittest`. **Expect:** your character logs out, and `AFTER QUIT` is printed about two seconds later. Before this build the script stopped at `put exit` and never printed it. The title bar now reads `Disconnected` followed by your character and account.
 
 ## Done
 
-Thank you. If every step matched, say so on the pinned **Test v5.1.0-beta.4** issue; it helps to know what was walked and on which system.
+Thank you. If every step matched, say so on the pinned **Test v5.1.0-beta.5** issue; it helps to know what was walked and on which system.

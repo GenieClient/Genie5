@@ -4,13 +4,19 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 > Genie 5 is **stable** as of v5.0.0. Stable releases are tagged like `v5.0.1` or `v5.1.0`; test builds of the next stable release are published as pre-releases, tagged like `v5.1.0-beta.1` (builds before 5.0.0 were `v5.0.0-alpha.N` and `v5.0.0-beta.N`). **Windows** release binaries are **EV code-signed** under **Shadow Realms LLC**, the project's support partner; **macOS and Linux** builds are unsigned for now and show a first-launch warning — see [Installation](Installation#platform-first-launch-notes).
 
-## Test build: v5.1.0-beta.4
+## Test build: v5.1.0-beta.5
 
-**The fourth and last pre-release of 5.1.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.1.0 is due on Saturday 19 December. The quickest way to help is the [Live Walk](Live-Walk), about 30 minutes in one sitting.
+**The fifth pre-release of 5.1.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.1.0 is due on Saturday 19 December. The quickest way to help is the [Live Walk](Live-Walk), about 30 minutes in one sitting.
 
-> **⚠ Some things behave differently, most of them to match Genie 4.** A script holds one action per trigger, so two different commands on the same trigger no longer both run. Loading a map turns Record off. A typed `#` command no longer sets off a trigger. Dragging over text in the game window now copies it, replacing what was on the clipboard (`#config copyonselect off` turns that off). A vitals preset's background colours the bar's label, and the track has a preset of its own (`health.track` and the like); saved colours move over by themselves. A script, trigger, alias or macro can no longer change the settings that start a program (`lichargs`, `lichpath`, `editor` and the like); type them instead.
+> **⚠ Some things behave differently, most of them to match Genie 4.** A script holds one action per trigger, so two different commands on the same trigger no longer both run. Loading a map turns Record off. A typed `#` command no longer sets off a trigger. Dragging over text in the game window now copies it, replacing what was on the clipboard (`#config copyonselect off` turns that off). A vitals preset's background colours the bar's label, and the track has a preset of its own (`health.track` and the like); saved colours move over by themselves. A script, trigger, alias or macro can no longer change the settings that start a program (`lichargs`, `lichpath`, `editor` and the like); type them instead. The Lich modes use Lich's names: the old **Lich proxy (local)** is now **Headless Lich (detachable client)**, and a startup shortcut's `--mode=proxy` now means the **Lich proxy (Genie 4 style)**; use `--mode=headless` for the headless attach.
 
-**New since beta.3:**
+**New since beta.4:**
+
+- **The Lich modes use Lich's own names** — **Headless Lich (detachable client)** attaches to a Lich that logged in itself; **Lich proxy (Genie 4 style)** is Genie 4's `#lc`. Saved profiles keep their mode. A shortcut whose `--mode=proxy` points at a port other than the game's now stops with a message instead of sending your login there.
+- **A Lich on another machine is confirmed before Genie sends it your login** — the first Lich proxy connect to a remote `#config lichserver` asks first, with No as the default, and remembers a Yes for that machine. `--host=127.0.0.1` now wins over `#config lichserver` ([#539](https://github.com/GenieClient/Genie5/issues/539)).
+- **A step-by-step Lich guide** — [Lich 5 Integration](Lich-5-Integration) now walks through installing Lich, both modes, the settings, `#lc`, Lich's logs and what to check when it doesn't connect ([#451](https://github.com/GenieClient/Genie5/issues/451)).
+
+**From beta.4:**
 
 - **Scripts can't change the settings that start a program** — `lichruby`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir` and `configdir` are set only from a line you type; from a script, trigger, alias or macro the change is refused with a line saying why ([#538](https://github.com/GenieClient/Genie5/issues/538)).
 - **A word with a period in it is text in a script condition** — with `%magicloop` holding `.cax`, `if (%magicloop != 0)` is now true; plain decimals such as `1.5` are still numbers ([#561](https://github.com/GenieClient/Genie5/issues/561)).
@@ -54,7 +60,7 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 Thanks @syntaki, @dylb0t, @mrhoribu and @Azothy for the reports and fixes in these builds.
 
-[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.1.0-beta.4)
+[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.1.0-beta.5)
 
 ## Latest: v5.0.1 — Safe Keeping
 
