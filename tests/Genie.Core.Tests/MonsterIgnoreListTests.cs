@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using Genie.Core.Config;
 using Genie.Core.Events;
 using Genie.Core.Parser;
 using Genie.Core.Runtime;
+using Genie.Core.Scripting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -23,7 +26,7 @@ public class MonsterIgnoreListTests
     [Fact]
     public void Split_DefaultList_YieldsBothAlternatives()
     {
-        Assert.Equal(new[] { "appears dead", "(dead)" },
+        Assert.Equal(new[] { "appears dead", @"\(dead\)" },
             GenieConfig.SplitTopLevelAlternatives(GenieConfig.DefaultIgnoreMonsterList));
     }
 
@@ -95,6 +98,65 @@ public class MonsterIgnoreListTests
         var cfg = new GenieConfig(new LocalDirectoryService("Genie5Test", AppContext.BaseDirectory));
         engine.Config = cfg;
         return (parser, engine, state, cfg);
+    }
+
+    private const string LivingAndDead =
+        "<component id='room objs'>You also see <pushBold/>an Elpalzi deadeye<popBold/>, " +
+        "<pushBold/>an undead gerbil<popBold/>, <pushBold/>a rat<popBold/> (dead) and " +
+        "<pushBold/>a cat<popBold/> that appears dead.</component>";
+
+    [Theory]
+    [InlineData(null)]                         // fresh settings
+    [InlineData("appears dead|(dead)")]         // old settings
+    [InlineData("appears dead|(dead)|lynx")]    // a script appends its own patterns
+    public void DeathMarkers_DoNotExcludeLivingNames(string? list)
+    {
+        var (parser, engine, state, cfg) = MakeStack();
+        using var _ = engine;
+        var globals = new Dictionary<string, string>();
+        using var sync = new ScriptGlobalsSync(state, globals, parser.GameEvents);
+        if (list is not null) cfg.SetSetting("monstercountignorelist", list);
+
+        parser.Feed(LivingAndDead);
+
+        Assert.Equal(new[] { "an Elpalzi deadeye", "an undead gerbil" }, state.Room.Creatures);
+        Assert.Equal("2", globals["monstercount"]);
+        Assert.Equal("an Elpalzi deadeye, an undead gerbil", globals["monsterlist"]);
+    }
+
+    [Fact]
+    public void SavedLegacyList_PreservesAppendedRegexAndCaptureNumbers()
+    {
+        var (parser, engine, state, cfg) = MakeStack();
+        using var _ = engine;
+        const string list = @"appears dead|(dead)|(ha)\2";
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "#config {monstercountignorelist} {" + list + "}");
+            Assert.True(cfg.Load(path));
+            Assert.Equal(list, cfg.IgnoreMonsterList);
+        }
+        finally { File.Delete(path); }
+
+        parser.Feed("<component id='room objs'>You also see <pushBold/>a haha bird<popBold/> and " +
+                    "<pushBold/>a deadwood dryad<popBold/>.</component>");
+        Assert.Equal(new[] { "a deadwood dryad" }, state.Room.Creatures);
+    }
+
+    [Theory]
+    [InlineData("appears dead|(dead)eye", "an undead gerbil", "a rat (dead)")]
+    [InlineData("gerbil|(dead)eye", "a rat (dead)", "a cat that appears dead")]
+    [InlineData(@"appears dead|\(dead\)|gerbil", "an Elpalzi deadeye")]
+    public void EditingList_RespectsCustomExpressions(string list, params string[] kept)
+    {
+        var (parser, engine, state, cfg) = MakeStack();
+        using var _ = engine;
+        parser.Feed(LivingAndDead);
+        cfg.SetSetting("monstercountignorelist", list);
+        engine.RecomputeCreatures();
+
+        Assert.Equal(kept, state.Room.Creatures);
     }
 
     [Fact]

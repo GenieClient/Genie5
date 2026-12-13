@@ -82,7 +82,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 | `promptbreak` | `True` | Break the line at a prompt. |
 | `promptforce` | `True` | Force a prompt display. |
 | `condensed` | `False` | Condensed output mode. |
-| `monstercountignorelist` | `appears dead\|(dead)` | Pipe-joined regex of creature text excluded from `$monstercount` (dead creatures don't count). |
+| `monstercountignorelist` | `appears dead\|\(dead\)` | Pipe-joined regex of creature text excluded from the Mobs panel, `$monstercount` and `$monsterlist`. The default matches the literal marker `(dead)`, so a living deadeye still counts. Older lists that start with the two entries `appears dead\|(dead)` get the same treatment. |
 | `parsegameonly` | `False` | Only parse game output (skip processing of non-game text). |
 | `roundtimeoffset` | `0` | Seconds added to server roundtime to compensate for latency. |
 | `showlinks` | `True` | Render clickable links in game text. |
