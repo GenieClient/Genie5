@@ -60,6 +60,10 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
     public ReactiveCommand<Unit, Unit> SetDefaultCommand { get; }
     public ReactiveCommand<Unit, Unit> DeleteCommand     { get; }
 
+    // Identify the file before moving it, but update the window only on success.
+    internal Func<LayoutStore, string, bool>? IsLoaded { get; init; }
+    internal event Action<string>? LoadedLayoutRenamed;
+
     /// <summary>Designer ctor.</summary>
     public ManageLayoutsViewModel()
         : this(new LayoutStore(Path.GetTempPath()), null, null,
@@ -245,8 +249,10 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
         var wasDefault = Selected.IsDefault;
         var oldName    = Selected.Name;
 
+        bool loaded;
         try
         {
+            loaded = IsLoaded?.Invoke(store, oldName) == true;
             if (!store.TryRename(oldName, newName, out newName))
             {
                 Status = $"A layout named '{newName}' already exists.";
@@ -258,6 +264,8 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
             Status = $"Could not rename '{oldName}': {ex.Message}";
             return;
         }
+
+        if (loaded) LoadedLayoutRenamed?.Invoke(newName);
 
         if (wasDefault)
         {

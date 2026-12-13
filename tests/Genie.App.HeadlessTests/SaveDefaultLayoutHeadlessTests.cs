@@ -107,6 +107,222 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         return store.Profiles.Single(p => p.Name == name);
     }
 
+    [AvaloniaTheory]
+    [InlineData("Camp", "Camp")]
+    [InlineData("HUNTING", "HUNTING")]
+    [InlineData("Camp/Home", "Camp_Home")]
+    public void Renaming_the_loaded_default_keeps_the_new_name_through_save_and_reconnect(string rename, string stored)
+    {
+        var vm = NewVm();
+        Connect(vm);
+        vm.Display.ShowStatusBar = false;
+        vm.HandleLayoutCommand("save profile Hunting");
+        vm.HandleLayoutCommand("default Hunting");
+
+        var next = NextConnect("AlphaDR", statusBar: true, out var profile);
+        Assert.False(next.Display.ShowStatusBar);
+        Assert.Equal("Hunting", SaveAsSuggests(next));
+        ManageLayouts(next, manage =>
+        {
+            Select(manage, "Hunting");
+            manage.Rename(rename);
+        });
+        Assert.Equal(stored, ProfileOnDisk("AlphaDR").DefaultLayoutName);
+        var suggested = SaveAsSuggests(next);
+        next.Display.ShowStatusBar = true;
+        SaveDefault(next);
+
+        Assert.Equal($"[layout] saved '{stored}' as this profile's default.", LastLine(next));
+        Assert.Equal(stored, suggested);
+        Assert.Equal(stored, Assert.Single(OwnLayouts(next, profile).List()));
+        var reopened = NextConnect("AlphaDR", statusBar: false, out var again);
+        Assert.Equal(stored, again.DefaultLayoutName);
+        Assert.True(reopened.Display.ShowStatusBar);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(LayoutScope.Profile, LayoutScope.Profile, "Camp")]
+    [InlineData(LayoutScope.Profile, LayoutScope.Global, "Hunting")]
+    [InlineData(LayoutScope.Global, LayoutScope.Profile, "Hunting")]
+    [InlineData(LayoutScope.Global, LayoutScope.Global, "Camp")]
+    public void Only_a_rename_in_the_loaded_layouts_own_store_changes_the_name(LayoutScope loaded, LayoutScope renamed, string expected)
+    {
+        var vm = NewVm();
+        TwoLayoutsNamedHunting(vm, out var profile);
+        LoadFromMenu(vm, "Hunting", loaded);
+        DeleteOrRename(vm, "Hunting", renamed, rename: true);
+        Assert.Equal(expected, SaveAsSuggests(vm));
+
+        vm.HandleLayoutCommand("savedefault");
+
+        Assert.Equal(expected, profile.DefaultLayoutName);
+        Assert.Equal(loaded == LayoutScope.Global, OwnLayouts(vm, profile).Load(expected)!.ShowStatusBar);
+        Assert.True(GlobalLayouts().Load(renamed == LayoutScope.Global ? "Camp" : "Hunting")!.ShowStatusBar);
+    }
+
+    [AvaloniaFact]
+    public void Two_renames_in_one_dialog_follow_the_stored_name_and_a_refused_rename_changes_nothing()
+    {
+        var vm = NewVm();
+        vm.HandleLayoutCommand("save global Taken");
+        vm.HandleLayoutCommand("save global A/B");
+        ManageLayouts(vm, manage =>
+        {
+            Select(manage, "Taken");
+            manage.Rename("Elsewhere");
+            Select(manage, "A_B");
+            manage.Rename("Camp");
+            Select(manage, "Camp");
+            manage.Rename("Town");
+            Select(manage, "Town");
+            manage.Rename("Elsewhere");
+            Assert.Contains("already exists", manage.Status);
+        });
+        Assert.Equal("Town", SaveAsSuggests(vm));
+        SaveDefault(vm);
+        Assert.Equal("Town", vm.Display.GlobalDefaultLayout);
+        Assert.Equal(new[] { "Elsewhere", "Town" }, GlobalLayouts().List().ToArray());
+    }
+
+    [AvaloniaFact]
+    public void A_rename_in_another_window_still_leaves_the_renamed_file_alone()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.Display.ShowStatusBar = false;
+        vm.HandleLayoutCommand("save profile Hunting");
+        vm.SaveProfiles();
+        DeleteOrRename(OtherWindow(profile), "Hunting", LayoutScope.Profile, rename: true);
+        vm.Display.ShowStatusBar = true;
+        SaveDefault(vm);
+
+        Assert.Equal("Default", profile.DefaultLayoutName);
+        Assert.False(OwnLayouts(vm, profile).Load("Camp")!.ShowStatusBar);
+        Assert.True(OwnLayouts(vm, profile).Load("Default")!.ShowStatusBar);
+    }
+
+    [AvaloniaFact]
+    public void Renaming_a_shared_layout_to_a_profile_name_preserves_the_profiles_file()
+    {
+        var vm = NewVm();
+        vm.HandleLayoutCommand("save global Hunting");
+        var profile = Connect(vm);
+        vm.HandleLayoutCommand("save profile Camp");
+        var file = Path.Combine(OwnLayouts(vm, profile).Folder, "Camp.json");
+        var before = File.ReadAllText(file);
+        LoadFromMenu(vm, "Hunting", LayoutScope.Global);
+        DeleteOrRename(vm, "Hunting", LayoutScope.Global, rename: true);
+        SaveDefault(vm);
+
+        Assert.Equal("Camp 2", profile.DefaultLayoutName);
+        Assert.Equal(before, File.ReadAllText(file));
+    }
+
+    [AvaloniaFact]
+    public void Renaming_a_different_file_in_the_same_folder_keeps_the_loaded_name()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.HandleLayoutCommand("save profile Hunting");
+        vm.HandleLayoutCommand("save profile Town");
+        DeleteOrRename(vm, "Hunting", LayoutScope.Profile, rename: true);
+        Assert.Equal("Town", SaveAsSuggests(vm));
+        SaveDefault(vm);
+        Assert.Equal("Town", profile.DefaultLayoutName);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_profile_layout_with_a_shipped_name_does_not_overwrite_another_default(bool rename)
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.Display.ShowStatusBar = false;
+        vm.HandleLayoutCommand("save profile Town");
+        vm.HandleLayoutCommand("default Town");
+        var own = OwnLayouts(vm, profile);
+        var town = Path.Combine(own.Folder, "Town.json");
+        var before = File.ReadAllText(town);
+        if (rename)
+        {
+            vm.HandleLayoutCommand("save profile Hunting");
+            ManageLayouts(vm, manage =>
+            {
+                Select(manage, "Hunting");
+                manage.Rename("Shadowveil");
+            });
+        }
+        else
+        {
+            vm.HandleLayoutCommand("save profile Shadowveil");
+        }
+        Assert.False(own.Load("Shadowveil")!.ShowStatusBar);
+        vm.Display.ShowStatusBar = true;
+        SaveDefault(vm);
+
+        Assert.Equal(before, File.ReadAllText(town));
+        Assert.Equal("Shadowveil", profile.DefaultLayoutName);
+        Assert.True(own.Load("Shadowveil")!.ShowStatusBar);
+    }
+
+    [Fact]
+    public void A_different_spelling_must_open_the_same_file()
+    {
+        // Exercise both sorts of folder even on a machine with only one.
+        Assert.True(LayoutStore.MatchesUserFile("hunting", "Hunting", true, ["Hunting"]));
+        Assert.False(LayoutStore.MatchesUserFile("hunting", "Hunting", false, ["Hunting"]));
+        Assert.False(LayoutStore.MatchesUserFile("hunting", "Hunting", true, ["Hunting", "hunting"]));
+        Assert.False(LayoutStore.MatchesUserFile("Town", "Hunting", true, ["Hunting"]));
+        Assert.True(LayoutStore.MatchesUserFile("Hunting", "Hunting", true, ["Hunting", "hunting"]));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("load hunting")]
+    [InlineData("save profile hunting")]
+    public void A_typed_name_in_another_case_follows_the_file_where_case_is_ignored(string command)
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        var own = OwnLayouts(vm, profile);
+        vm.HandleLayoutCommand("save profile Hunting");
+        if (!own.HasUserCopy("hunting")) return;
+        vm.HandleLayoutCommand("save profile Town");
+        vm.HandleLayoutCommand(command);
+        DeleteOrRename(vm, "Hunting", LayoutScope.Profile, rename: true);
+
+        Assert.Equal("Camp", SaveAsSuggests(vm));
+        SaveDefault(vm);
+        Assert.Equal("Camp", profile.DefaultLayoutName);
+    }
+
+    [AvaloniaFact]
+    public void Files_that_differ_only_in_case_stay_distinct_where_the_folder_allows_both()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        var own = OwnLayouts(vm, profile);
+        vm.HandleLayoutCommand("save profile Hunting");
+        if (own.HasUserCopy("hunting")) return;
+        vm.HandleLayoutCommand("save profile hunting");
+        DeleteOrRename(vm, "Hunting", LayoutScope.Profile, rename: true);
+
+        Assert.Equal("hunting", SaveAsSuggests(vm));
+        SaveDefault(vm);
+        Assert.Equal("hunting", profile.DefaultLayoutName);
+    }
+
+    [AvaloniaFact]
+    public void A_shipped_layout_on_its_own_does_not_gain_a_user_copy_on_global_save()
+    {
+        var vm = NewVm();
+        vm.HandleLayoutCommand("load Shadowveil");
+        SaveDefault(vm);
+
+        Assert.Equal("Default", vm.Display.GlobalDefaultLayout);
+        Assert.False(GlobalLayouts().HasUserCopy("Shadowveil"));
+    }
+
     // ── a connected profile ──────────────────────────────────────────────────
 
     [AvaloniaFact]
@@ -1020,7 +1236,7 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
     }
 
     // ── the layout on screen has left its store ──────────────────────────────
-    // Deleted or renamed while it was on screen, it is no stored layout any
+    // Deleted or renamed elsewhere, it is no stored layout any
     // more. That is not "none loaded": what is on screen did not come from the
     // current default, so the save must not go over that one either.
 
@@ -1078,8 +1294,8 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         SaveDefault(vm);
 
         Assert.Equal(own, File.ReadAllText(ownFile));
-        Assert.Equal("Default", profile.DefaultLayoutName);
-        Assert.True(OwnLayouts(vm, profile).Load("Default")!.ShowStatusBar);      // the shared arrangement
+        Assert.Equal(rename ? "Camp" : "Default", profile.DefaultLayoutName);
+        Assert.True(OwnLayouts(vm, profile).Load(profile.DefaultLayoutName)!.ShowStatusBar);      // the shared arrangement
     }
 
     [AvaloniaFact]
@@ -1262,7 +1478,7 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
     [InlineData("Save Layout As", true)]
     [InlineData("#layout load", false)]
     [InlineData("#layout load", true)]
-    public void A_profile_layout_that_leaves_the_profile_after_it_came_on_screen_does_not_go_over_the_default(string route, bool rename)
+    public void Deleting_or_renaming_the_loaded_profile_layout_does_not_overwrite_another_default(string route, bool rename)
     {
         var vm = NewVm();
         var profile = Connect(vm);
@@ -1283,7 +1499,7 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
 
         SaveDefault(vm);
 
-        Assert.Equal("Default", profile.DefaultLayoutName);
+        Assert.Equal(rename ? "Camp" : "Default", profile.DefaultLayoutName);
         Assert.Equal(town, File.ReadAllText(townFile));
         Assert.Null(OwnLayouts(vm, profile).Load("Hunting"));
     }
@@ -1293,7 +1509,7 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
     [InlineData("the profile's", true)]
     [InlineData("the global", false)]
     [InlineData("the global", true)]
-    public void A_shared_default_that_leaves_the_shared_set_after_the_connect_is_not_written_to_the_profile(string whose, bool rename)
+    public void Saving_a_deleted_or_renamed_shared_default_does_not_restore_its_old_name(string whose, bool rename)
     {
         var vm = NewVm();
         vm.HandleLayoutCommand("save global Hunting");
@@ -1310,7 +1526,7 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         DeleteOrRename(next, "Hunting", LayoutScope.Global, rename);
         SaveDefault(next);
 
-        Assert.Equal("Default", profile.DefaultLayoutName);
+        Assert.Equal(rename ? "Camp" : "Default", profile.DefaultLayoutName);
         Assert.Null(OwnLayouts(next, profile).Load("Hunting"));
     }
 
