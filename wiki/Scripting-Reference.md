@@ -253,7 +253,7 @@ These are the globals Genie itself publishes. Type `#var` at the command bar to 
 | --- | --- |
 | `$north`, `$northeast`, … `$up`, `$down`, `$out` | compass exits (`1`/`0`) |
 | `$roomname`, `$roomdesc`, `$roomexits`, `$roomobjs`, `$roomplayers`, `$gameroomid` | room info from the game (`$gameroomid` is the game's own room number) |
-| `$monstercount`, `$monsterlist` | creatures in the room — a count, and their names joined with `, ` — after your monster-ignore list is applied |
+| `$monstercount`, `$monsterlist` | creature count and names joined with `, ` after your monster-ignore list is applied. Names exclude trailing scenery. For the full line, use `$roomobjs`. |
 | `$roomid`, `$zoneid`, `$zonename`, `$roomnote` | where the [Mapper](Mapper) places you: map room number, zone id, zone name, and the room's map note. `$roomid` / `$zoneid` read `0` (and the other two empty) when the mapper can't place you; they hold their last value while you're browsing another map. |
 | `$northid`, `$northeastid`, `$eastid`, `$southeastid`, `$southid`, `$southwestid`, `$westid`, `$northwestid`, `$upid`, `$downid` | the map room number each compass exit of the current room leads to; `-1` when the room has no exit that way, and all `-1` when the mapper can't place you |
 | `$roomcolor` | the current room's map colour (`#rrggbb`, or a colour name), or the `automapper.node` preset's background when the room has none |

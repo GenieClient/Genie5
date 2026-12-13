@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Genie.Core.Events;
 using Genie.Core.Parser;
+using Genie.Core.Scripting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -14,8 +15,9 @@ namespace Genie.Core.Tests;
 /// were collapsed: the comma/period phrase scan in <c>ExtractBoldPhrases</c>
 /// ran past " and " and swallowed the following creature, so "a giant viper and
 /// a giant viper" became one entry and the monster count was wrong. The fix caps
-/// each bold phrase at the next bold creature. These cases are verbatim
-/// <c>room objs</c> components from recorded sessions (test_results/*.xml).
+/// each bold phrase at the next bold creature. The original #118 cases
+/// use recorded room components. For #566 the following item
+/// is scenery, so there is no second bold span to mark the end of the name.
 /// </summary>
 public class CreatureBoldSplitTests
 {
@@ -95,6 +97,52 @@ public class CreatureBoldSplitTests
         var names = BoldNames(
             "You also see <pushBold/>a kobold<popBold/> that appears dead and <pushBold/>a giant rat<popBold/>.");
         Assert.Equal(new[] { "a kobold that appears dead", "a giant rat" }, names);
+    }
+
+    [Fact]
+    public void ObjectAfterAnd_StaysInRoomObjectsButOutOfMonsterList()
+    {
+        using var parser = new DrXmlParser(NullLogger<DrXmlParser>.Instance);
+        var state = new Models.GameState();
+        var globals = new Dictionary<string, string>();
+        using var engine = new GameState.GameStateEngine(
+            parser.GameEvents, state, NullLogger<GameState.GameStateEngine>.Instance);
+        using var sync = new ScriptGlobalsSync(state, globals, parser.GameEvents);
+
+        // Clanthew Boulevard, #566.
+        parser.Feed("<component id='room objs'>You also see <pushBold/>a town guard<popBold/> and a city meeting hall.</component>");
+
+        Assert.Equal("You also see a town guard and a city meeting hall.", globals["roomobjs"]);
+        Assert.Equal("1", globals["monstercount"]);
+        Assert.Equal("a town guard", globals["monsterlist"]);
+    }
+
+    [Fact]
+    public void TwoCreaturesBeforeScenery_KeepTheirOwnNames()
+    {
+        // Champions' Square, #566.
+        var names = BoldNames(
+            "You also see <pushBold/>a town guard<popBold/>, <pushBold/>a shaggy mutt<popBold/> and a sturdy stone structure.");
+        Assert.Equal(new[] { "a town guard", "a shaggy mutt" }, names);
+    }
+
+    [Fact]
+    public void AndInsideBoldName_AndDescriptorBeforeScenery_AreKept()
+    {
+        // Synthetic name and description to exercise both sides of the bold boundary.
+        var names = BoldNames(
+            "You also see <pushBold/>a black and white cat<popBold/> that appears dead and a bench.");
+        Assert.Equal(new[] { "a black and white cat that appears dead" }, names);
+    }
+
+    [Fact]
+    public void MissingSpaceAfterAnd_NextBoldSpanStillEndsTheName()
+    {
+        // Synthetic missing space. The next bold span caps the first name
+        // and the dangling connector is trimmed even without an exact " and ".
+        var names = BoldNames(
+            "You also see <pushBold/>a kobold<popBold/> and<pushBold/>a giant rat<popBold/>.");
+        Assert.Equal(new[] { "a kobold", "a giant rat" }, names);
     }
 
     [Fact]

@@ -2205,11 +2205,8 @@ public sealed partial class DrXmlParser : IDisposable
                 var raw      = _componentBuffer.ToString();
                 var content  = System.Net.WebUtility.HtmlDecode(StripBasicXml(raw)).Trim();
                 var id       = _pendingComponentId ?? "";
-                // Bold names (creatures) → each phrase runs from the bold start
-                // to the next comma/period in the raw buffer (Genie 4 captures
-                // the trailing descriptor, e.g. "a kobold that appears dead", so
-                // the ignore list can match it). Decoded; positions index the
-                // same raw buffer the spans were recorded against.
+                // Creature names include trailing descriptions for the ignore
+                // list. Display spans cover only the text the game bolded.
                 IReadOnlyList<string>? boldNames = ExtractBoldPhrases(raw);
                 IReadOnlyList<BoldSpan>? boldSpans = ExtractComponentBoldSpans(raw, content);
                 _events.OnNext(new ComponentEvent(id, content, boldNames, boldSpans));
@@ -2479,24 +2476,22 @@ public sealed partial class DrXmlParser : IDisposable
 
     // ── Utility ──────────────────────────────────────────────────────────────
 
-    // Matches ANSI escape sequences like ESC[1m, ESC[0m, ESC[31m, etc.
-    /// <summary>Where a bold creature's phrase ends in a room-objects line (#285: built once).</summary>
-    private static readonly System.Buffers.SearchValues<char> PhraseEndChars = System.Buffers.SearchValues.Create(",.");
+    // DR joins the final pair with " and " even when the last item is scenery
+    // and there is no next bold span to stop the creature's name (#566).
+    private static readonly System.Buffers.SearchValues<string> PhraseEnds =
+        System.Buffers.SearchValues.Create([",", ".", " and "], StringComparison.Ordinal);
 
+    // Matches ANSI escape sequences like ESC[1m, ESC[0m, ESC[31m, etc.
     private static readonly System.Text.RegularExpressions.Regex _ansiRe = AnsiRegex();
     [System.Text.RegularExpressions.GeneratedRegex(@"\x1B\[[0-9;]*[A-Za-z]", System.Text.RegularExpressions.RegexOptions.None)]
     private static partial System.Text.RegularExpressions.Regex AnsiRegex();
 
     /// <summary>
-    /// Strips XML formatting tags and ANSI escape codes from text,
-    /// leaving only human-readable content.
-    /// </summary>
-    /// <summary>
     /// Build the bold "creature" phrases for the just-closed component from the
     /// recorded <see cref="_componentBoldSpans"/> (positions into <paramref name="raw"/>,
-    /// the un-stripped component buffer). Each phrase runs from the bold start to
-    /// the next comma/period — capturing the trailing descriptor ("a kobold that
-    /// appears dead") so a consumer's ignore list can match it. Returns null when
+    /// the un-stripped component buffer). Search for separators only after the
+    /// bold text so a name can contain " and ". Keep trailing descriptions like
+    /// "that appears dead" for the monster ignore list. Returns null when
     /// the component had no bold (the common case), so non-creature components
     /// stay allocation-free.
     /// </summary>
@@ -2508,18 +2503,11 @@ public sealed partial class DrXmlParser : IDisposable
         {
             var start = Math.Clamp(span.Start, 0, raw.Length);
             var from  = Math.Clamp(span.Start + span.Length, start, raw.Length);
-            var end   = raw.AsSpan(from).IndexOfAny(PhraseEndChars);
+            var end   = raw.AsSpan(from).IndexOfAny(PhraseEnds);
             if (end >= 0) end += from;
             if (end < 0) end = raw.Length;
 
-            // Cap the phrase at the START of the next bold creature. DR separates
-            // list items with a comma EXCEPT the final pair, joined by " and "
-            // with no comma ("a viper and a viper.", and the only separator in a
-            // two-mob list). Without this cap the comma/period scan runs past
-            // " and " and swallows the following creature, so two same-type mobs
-            // show as one entry "a viper and a viper" and the count is off
-            // (#118). The trailing descriptor ("a kobold that appears dead")
-            // still survives — it sits before the next bold span, not after it.
+            // Never run into the next creature, even without a separator (#118).
             foreach (var other in _componentBoldSpans)
                 if (other.Start > span.Start && other.Start < end) end = other.Start;
 
@@ -2534,8 +2522,7 @@ public sealed partial class DrXmlParser : IDisposable
     /// Bold ranges for a component's DISPLAY text (#131 Room-panel MonsterBold),
     /// as character offsets into <paramref name="content"/> (the decoded/stripped
     /// text the ComponentEvent carries). Unlike <see cref="ExtractBoldPhrases"/>
-    /// — which extends each phrase to the next comma/period for creature-counting
-    /// and so over-reaches ("a ship's rat and a poster") — this returns the EXACT
+    /// — which includes trailing descriptions for creature-counting — this returns the EXACT
     /// &lt;pushBold&gt; span. Each recorded bold range is a range in the raw
     /// buffer; we decode that slice to the text as it appears in Content and find
     /// it there (scanning forward so duplicate creatures map in order and any
@@ -2618,6 +2605,7 @@ public sealed partial class DrXmlParser : IDisposable
         return (sb.ToString(), spans.Count > 0 ? spans : null);
     }
 
+    /// <summary>Strips XML formatting tags and ANSI escape codes from text.</summary>
     private static string StripBasicXml(string input)
     {
         if (input.Contains('\x1B'))
