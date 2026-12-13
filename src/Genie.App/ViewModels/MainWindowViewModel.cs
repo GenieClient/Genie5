@@ -2222,6 +2222,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         {
             Display.ShowDisconnectPopup = !Display.ShowDisconnectPopup;
             Display.Save(_displayPath);
+            // Mirror into settings.cfg so #config disconnectpopup / #config list
+            // report the menu's state (public #555).
+            if (_core?.Config is { } cfg && cfg.DisconnectPopup != Display.ShowDisconnectPopup)
+            {
+                cfg.DisconnectPopup = Display.ShowDisconnectPopup;
+                cfg.Save();
+            }
         });
 
         ToggleAlwaysOnTopCommand = ReactiveCommand.Create(() =>
@@ -6326,6 +6333,22 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             });
         };
         _core.Config.AlwaysShowScrollbars = Display.AlwaysShowScrollbars;
+
+        // Disconnect popup (public #555) — the same two-store shape: display.json
+        // (Layout ▸ Disconnect Popup) is the authority, settings.cfg's
+        // `disconnectpopup` is the #config alias a script can set.
+        _core.Config.ConfigChanged += field =>
+        {
+            if (field != Genie.Core.Config.ConfigFieldUpdated.DisconnectPopup) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (_core is null || Display.ShowDisconnectPopup == _core.Config.DisconnectPopup) return;
+                Display.ShowDisconnectPopup = _core.Config.DisconnectPopup;
+                Display.Save(_displayPath);
+                GameText.AddSystemLine($"[layout] disconnect popup {(Display.ShowDisconnectPopup ? "on" : "off")}");
+            });
+        };
+        _core.Config.DisconnectPopup = Display.ShowDisconnectPopup;
 
         // #goto / #go2 … from the command bar or a script — resolve the room
         // against the active zone and start an attended walk. UI-thread-bound

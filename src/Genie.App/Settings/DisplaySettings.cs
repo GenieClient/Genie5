@@ -480,9 +480,12 @@ public sealed class DisplaySettings : ReactiveObject
     /// or a dead link that won't recover) — Genie 4 parity for unmissable
     /// leave-game feedback (#114). The timestamped <c>disconnected</c> line in
     /// the Game window is always emitted regardless of this flag; this only
-    /// gates the extra popup. Default on; toggle via Window → Disconnect Popup.
+    /// gates the extra popup. Off by default (public #555): Genie 4 had no popup,
+    /// and the line already says it. Toggle via Layout → Disconnect Popup or
+    /// <c>#config disconnectpopup on|off</c> (<c>GenieConfig.DisconnectPopup</c>,
+    /// kept in step). A display.json saved before #555 keeps its value.
     /// </summary>
-    [Reactive] public bool ShowDisconnectPopup { get; set; } = true;
+    [Reactive] public bool ShowDisconnectPopup { get; set; }
 
     // ── Wiring: push into Application.Resources whenever anything changes ────
 

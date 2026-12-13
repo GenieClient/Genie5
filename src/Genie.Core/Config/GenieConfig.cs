@@ -386,6 +386,14 @@ public sealed class GenieConfig
     /// <c>#config alwaysshowscrollbars on|off</c> applies live via
     /// <see cref="ConfigFieldUpdated.AlwaysShowScrollbars"/>.</summary>
     public bool AlwaysShowScrollbars { get; set; }
+    /// <summary>Open the "Disconnected" popup when a session ends (public #555).
+    /// Genie 5 key mirroring <c>DisplaySettings.ShowDisconnectPopup</c> (Layout ▸
+    /// Disconnect Popup) the way <see cref="AlwaysShowScrollbars"/> does:
+    /// display.json wins at core build, and <c>#config disconnectpopup on|off</c>
+    /// applies live via <see cref="ConfigFieldUpdated.DisconnectPopup"/>. Off by
+    /// default, as Genie 4 had no popup; the timestamped <c>disconnected</c>
+    /// line is printed either way.</summary>
+    public bool DisconnectPopup { get; set; }
     public bool CheckForUpdates { get; set; } = true;
     public bool AutoUpdate { get; set; }
     public string ScriptExtension { get; set; } = "cmd";
@@ -796,6 +804,7 @@ public sealed class GenieConfig
     {
         ("alwaysontop", AlwaysOnTop.ToString()),
         ("alwaysshowscrollbars", AlwaysShowScrollbars.ToString()),
+        ("disconnectpopup", DisconnectPopup.ToString()),
         ("classicconnect", ClassicConnect.ToString()),
         ("scriptchar", ScriptChar.ToString()),
         ("separatorchar", SeparatorChar.ToString()),
@@ -1051,7 +1060,7 @@ public sealed class GenieConfig
     {
         ("Connection",       new[] { "activitytimeout", "classicconnect", "conndebug", "connectscript", "flagscheck", "frontend", "reconnect" }),
         ("Lich",             new[] { "lichautolaunch", "lichruby", "lichpath", "lichargs", "lichstartpause", "lichserver", "lichport", "lichdebug" }),
-        ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "copyonselect", "historyminlength", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
+        ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "disconnectpopup", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "copyonselect", "historyminlength", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
         ("Display / Parser", new[] { "spelltimer", "showexperience", "experiencedensity", "experiencetrackgain", "experienceg4layout", "experienceconfigbar", "experiencesort", "experiencesortorder", "experienceecho", "experienceechoparse", "experiencerested", "showtimetracker", "prompt", "promptbreak", "promptforce", "condensed", "monstercountignorelist", "monsterbold", "parsegameonly", "roundtimeoffset", "showlinks", "showimages", "weblinksafety", "injurieslayout", "objectscreatures", "objectsconfigbar" }),
         ("Master Toggles",   new[] { "highlights", "triggers", "substitutes", "gags", "aliases", "serverdialogs" }),
         ("Scripting",        new[] { "scriptchar", "separatorchar", "commandchar", "mycommandchar", "triggeroninput", "warnrawvars", "tracesends", "scripttimeout", "maxgosubdepth", "abortdupescript", "ignorescriptwarnings", "scriptextension", "editor", "externaleditor", "scriptdebugwindow", "gamethread" }),
@@ -1253,6 +1262,7 @@ public sealed class GenieConfig
                 case "updatemapperscripts": UpdateMapperScripts = ToBool(value); Notify(ConfigFieldUpdated.UpdateMapperScripts); break;
                 case "alwaysontop": AlwaysOnTop = ToBool(value); Notify(ConfigFieldUpdated.AlwaysOnTop); break;
                 case "alwaysshowscrollbars": AlwaysShowScrollbars = ToBool(value); Notify(ConfigFieldUpdated.AlwaysShowScrollbars); break;
+                case "disconnectpopup": DisconnectPopup = ToBool(value); Notify(ConfigFieldUpdated.DisconnectPopup); break;
                 case "weblinksafety": WebLinkSafety = ToBool(value); break;
                 case "autowalkpauseonunfocus": AutoWalkPauseOnUnfocus = ToBool(value); break;
                 case "autowalkunfocusseconds":
