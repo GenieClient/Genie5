@@ -1953,6 +1953,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 Display,
                 () => Display.Save(_displayPath),
                 SaveProfiles);
+            vm.Renamed += OnLayoutRenamed;
             await ShowManageLayoutsDialog.Handle(vm);
             RefreshSavedLayoutList();
         });
@@ -7923,7 +7924,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     /// <summary>The layout on screen keeps its name; with none loaded, the
     /// current default is saved over; with neither, a new one is made. A
-    /// layout deleted or renamed while it was on screen is not "none loaded":
+    /// layout deleted or renamed elsewhere is not "none loaded":
     /// what is on screen came from it and not from the current default, so a
     /// new one is made and the default's file is left alone. A shipped
     /// layout's name is passed over, so the save never hides a built-in
@@ -7964,8 +7965,17 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _loadedLayoutFolder = store?.Folder;
     }
 
+    private void OnLayoutRenamed(Settings.LayoutStore store, string oldName, string newName)
+    {
+        // The name typed at save may contain characters replaced in the file name.
+        // Match the exact entry so two files differing only in case stay distinct.
+        if (store.Folder == _loadedLayoutFolder && _loadedLayoutName is { } loaded
+            && Settings.LayoutStore.Sanitize(loaded) == oldName)
+            _loadedLayoutName = newName;
+    }
+
     /// <summary>True when the store the loaded layout was in no longer holds
-    /// it: deleted or renamed here, in Manage Layouts or by another window, or
+    /// it: deleted here, deleted or renamed by another window, or
     /// the store was another profile's. A layout of that name in another store
     /// does not count. Asked at each use and changes nothing: a layout saved
     /// again under its name is the loaded one again.</summary>

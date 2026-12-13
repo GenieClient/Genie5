@@ -26,6 +26,10 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **The layout on screen follows a rename in Manage Layouts** — rename the
+  profile's default from `Hunting` to `Camp` in the same window and **Save
+  Default Layout** now saves to `Camp` instead of creating `Default`. **Save
+  Layout As** offers the new name, even for a change of capitalization.
 - **A word with a period in it is text in a script condition** — with
   `%magicloop` holding `.cax`, `if (%magicloop != 0)` printed `bad condition …
   The input string '.' was not in a correct format` and was treated as false: a
