@@ -33,6 +33,15 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **Side tabs come back with a saved layout.**
+  A window pinned to the edge of the main window, so it slides out when you
+  click its tab, was missing after a restart even though the layout was saved.
+  The layout now keeps it on the same edge, with the same slide-out size.
+  Layouts saved before this fix have no side tabs to restore; pin the window
+  again and save.
+  The **Window** menu now shows a side tab as open. Choosing it there closes it
+  instead of docking a second copy of the same window.
+  ([#578](https://github.com/GenieClient/Genie5/issues/578))
 - **Configuration drafts check that the JSON list loaded before editing.**
   If a file such as `triggers.json` is locked or damaged when the draft opens,
   the tab shows a message. Reopen Configuration after fixing the file.

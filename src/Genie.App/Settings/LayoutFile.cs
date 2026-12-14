@@ -89,6 +89,10 @@ public static class LayoutFile
         if (layout.FloatingWindows is { } floats
             && floats.Any(f => f?.ToolIds is { } ids && ids.Any(Known)))
             return true;
+        // Pinned side tabs are restored with a dock tree only.
+        if (!layout.WindowedMode && layout.DockTree is not null
+            && layout.PinnedPanels is { } pinned && pinned.Any(p => Known(p?.Id)))
+            return true;
         var listed = layout.VisibleTools is { } tools && tools.Any(Known);
         var inTree = Docking.GenieDockFactory.NamesAWindow(layout.DockTree, windows);
         // Positions, when there are any, are the windows that open.
@@ -136,6 +140,15 @@ public static class LayoutFile
             const int most = Docking.GenieDockFactory.MaxTreeWindows;
             if (floats.Sum(f => (long)f.ToolIds.Count) > most)
                 return $"its floating windows list more than {most} windows";
+        }
+
+        if (layout.PinnedPanels is { } pinnedPanels)
+        {
+            if (pinnedPanels.Any(p => p?.Id is null))
+                return "a pinned window has no name";
+            const int most = Docking.GenieDockFactory.MaxTreeWindows;
+            if (pinnedPanels.Count > most)
+                return $"it pins more than {most} windows";
         }
         return null;
     }

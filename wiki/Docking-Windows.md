@@ -55,6 +55,10 @@ When a docked window is the **only** tab in its section, the title bar above it 
 - To undo it, right-click the window and choose **Show Title Bar**. Float and Close stay in the same right-click menu, so hiding the bar doesn't take them away.
 - **Layout ▸ Window Banners** still hides every docked group's name bar at once. This item is the per-window version.
 
+## Side tabs
+
+The pin button on a docked group's title bar tucks that window into a tab along the edge of the main window. Click the tab to slide the window out over the layout when you need it; its pin button puts it back in a group on that edge. The **Window** menu shows a side tab as open; choosing it there closes the window, and choosing it again brings it back docked on the same edge. Side tabs are saved with a layout, and so is the size the window slides out to.
+
 ## Closing and getting windows back
 
 The **✕** on a tab or title bar closes that window. To bring it back, open the **Window** menu and toggle it on again — it returns to the spot it occupied before it was closed, even if closing it collapsed the pane it lived in.

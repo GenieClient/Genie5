@@ -999,6 +999,106 @@ public class GenieDockFactory : Factory
         return list;
     }
 
+    // ── Pinned side tabs (public #578) ────────────────────────────────────
+    // Pinning a panel moves it out of its ToolDock into one of the root's four
+    // pinned lists, outside the tree CaptureLayout walks. Saved separately,
+    // like floats.
+
+    /// <summary>The root's pinned lists, one per edge, in a fixed order.</summary>
+    private static IEnumerable<(Alignment Side, IList<IDockable>? List)> PinnedLists(IRootDock root) => new[]
+    {
+        (Alignment.Left,   root.LeftPinnedDockables),
+        (Alignment.Right,  root.RightPinnedDockables),
+        (Alignment.Top,    root.TopPinnedDockables),
+        (Alignment.Bottom, root.BottomPinnedDockables),
+    };
+
+    /// <summary>Snapshot every panel pinned to an edge of the main window: its
+    /// id, the edge, and the size its slide-out opens at.</summary>
+    public List<PinnedPanelSnapshot> CapturePinnedPanels()
+    {
+        var list = new List<PinnedPanelSnapshot>();
+        if (_root is null) return list;
+        foreach (var (side, pinned) in PinnedLists(_root))
+        {
+            if (pinned is null) continue;
+            foreach (var d in pinned)
+            {
+                if (d.Id is not { Length: > 0 } id) continue;
+                d.GetPinnedBounds(out _, out _, out var w, out var h);
+                bool sized = double.IsFinite(w) && w > 0 && double.IsFinite(h) && h > 0;
+                list.Add(new PinnedPanelSnapshot
+                {
+                    Id     = id,
+                    Side   = side.ToString(),
+                    Width  = sized ? w : double.NaN,
+                    Height = sized ? h : double.NaN,
+                    Title  = IsPluginWindowId(id) || IsServerDialogId(id) ? d.Title : null,
+                });
+            }
+        }
+        return list;
+    }
+
+    /// <summary>Is this panel pinned to an edge of the live root?</summary>
+    public bool IsToolPinned(string id) => FindPinned(id) is not null;
+
+    /// <summary>The panel with this id if it is pinned to an edge of the live
+    /// root, else null.</summary>
+    private IDockable? FindPinned(string id) =>
+        _root is null ? null
+            : PinnedLists(_root).SelectMany(p => p.List ?? (IEnumerable<IDockable>)Array.Empty<IDockable>())
+                                .FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Pin the panels recorded by <see cref="CapturePinnedPanels"/> back to
+    /// their edges of the freshly built root. Run right after
+    /// <see cref="BuildLayout"/>: pinning is a model change, so unlike floats it
+    /// needs no realized window. A panel that the tree already shows, or that
+    /// is already pinned, is left where it is; an unknown id is skipped.
+    ///
+    /// <para>Each panel goes through Dock's own <c>PinDockable</c>, from a
+    /// group of its own aligned to the saved edge. That group is not part of
+    /// the tree, so unpinning later finds (or makes) a group on that edge —
+    /// the same thing Dock does when the panel's old group has gone.</para>
+    /// </summary>
+    public void RestorePinnedPanels(IEnumerable<PinnedPanelSnapshot> pinned)
+    {
+        if (_root is null) return;
+        foreach (var p in pinned)
+        {
+            if (p?.Id is not { Length: > 0 } id) continue;
+            if (FindByIdInTree(_root, id) is not null || IsToolPinned(id)) continue;
+            if (!Enum.TryParse<Alignment>(p.Side, ignoreCase: true, out var side)
+                || side is not (Alignment.Left or Alignment.Right or Alignment.Top or Alignment.Bottom))
+                side = Alignment.Left;   // Dock pins an unaligned group's panel to the left too
+
+            if (BuildNode(new DockNodeSnapshot { Kind = "leaf", Id = id, Title = p.Title }) is not { } dockable
+                || dockable is IDock)
+                continue;
+
+            var group = new ToolDock { Id = $"pinned-{id}", Alignment = side };
+            group.VisibleDockables = CreateList(dockable);
+            group.ActiveDockable   = dockable;
+            InitDockable(group, _root);
+            InitDockable(dockable, group);
+            dockable.OriginalOwner = null;
+
+            PinDockable(dockable);
+            if (!IsToolPinned(id))
+            {
+                // Pinning refused (a panel that can't be pinned): show it docked
+                // rather than leave it in a group nobody can see.
+                RemoveVisibleDockable(group, dockable);
+                SetToolVisibility(id, true);
+                continue;
+            }
+
+            if (double.IsFinite(p.Width) && p.Width > 0 && double.IsFinite(p.Height) && p.Height > 0)
+                dockable.SetPinnedBounds(0, 0, p.Width, p.Height);
+        }
+    }
+
     /// <summary>
     /// Rebuild a full dock tree from a snapshot, re-using the live leaf tool
     /// instances from the registry (so view-models stay wired). Returns a new
@@ -1634,7 +1734,9 @@ public class GenieDockFactory : Factory
     public bool IsToolVisible(string id)
     {
         if (_root is null) return false;
-        return FindByIdInTree(_root, id) is not null;
+        // A side tab pinned to an edge is open too, though it sits outside
+        // the tree (#578): the Window menu shows it ticked.
+        return FindByIdInTree(_root, id) is not null || IsToolPinned(id);
     }
 
     /// <summary>
@@ -1646,6 +1748,19 @@ public class GenieDockFactory : Factory
     {
         if (!_tools.TryGetValue(id, out var entry)) return;
         var (dockable, parentId) = entry;
+
+        // A side tab pinned to an edge (#578). Showing it is a no-op: it is
+        // already open, and a plugin re-showing its window on every render
+        // must not slide it out each time. Hiding it unpins it into a group on
+        // its edge first, then closes it from there like any docked panel, so
+        // the Window menu brings it back on that edge — never a second copy
+        // docked while the side tab still holds the first.
+        if (FindPinned(id) is { } pinned)
+        {
+            if (visible) return;
+            PinDockable(pinned);   // toggles: unpin
+            if (_root is null || FindByIdInTree(_root, id) is null) return;
+        }
 
         var current = _root is null ? null : FindByIdInTree(_root, id);
         var currentlyVisible = current is not null;
@@ -2613,6 +2728,7 @@ public class GenieDockFactory : Factory
         // route the panel would be shown nowhere.
         if (IsWindowedLayout) { SetToolVisibility(id, true); return; }
         if (FindByIdInTree(_root, id) is not null) return;   // already shown
+        if (IsToolPinned(id)) return;                        // shown as a side tab (#578)
         if (!_tools.TryGetValue(id, out var entry)) return;
 
         var dockable = entry.Dockable;

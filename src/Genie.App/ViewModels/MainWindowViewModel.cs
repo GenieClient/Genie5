@@ -6999,6 +6999,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // drops every floated panel (field report, 2026-07-16).
             layout.FloatingWindows = factory.CaptureFloatingWindows();
 
+            // Side tabs pinned to an edge are outside the tree too (#578).
+            layout.PinnedPanels = factory.CapturePinnedPanels();
+
             // In windowed mode the tree snapshot isn't the arrangement — the
             // per-window MDI geometry is. Capture it so the layout reopens with
             // each floating window where it was.
@@ -7103,6 +7106,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 // and swap it into the bound DockControl. Restores proportions,
                 // alignments, active tabs — the full arrangement.
                 DockLayout = factory.BuildLayout(layout.DockTree);
+                // Then pin its side tabs back to their edges (#578).
+                if (layout.PinnedPanels is { Count: > 0 } pinned)
+                    factory.RestorePinnedPanels(pinned);
             }
             else
             {
