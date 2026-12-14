@@ -115,11 +115,12 @@ Note: anything that constrains how a player runs the client (e.g. the optional a
 ## Pull request workflow
 
 1. **Open an issue first** for anything beyond a trivial fix. Saves both of us from a "this isn't quite what we wanted" PR rejection.
-2. **Branch from `main`** — `feature/short-description` or `fix/short-description`.
-3. **Write a focused PR** — one feature, one fix. Multi-feature PRs are hard to review.
-4. **Include a test plan** in the PR description — what you did, what you verified, what regressions are possible.
-5. **Update docs** if you change user-visible behaviour. README, CONTRIBUTING, and any relevant file under `docs/` should reflect the new state.
-6. **Run the build and tests** before pushing — `dotnet build -c Release` must succeed cleanly (warnings are fine; errors aren't), and `dotnet test` over `tests/Genie.Core.Tests`, `tests/Genie.App.Tests`, and `tests/Genie.App.HeadlessTests` must pass for the subsystems you touched (CI runs all three).
+2. **Say you're taking an issue before you start.** Comment on it, even just "I'll take this", so nobody else starts the same fix. Check first: an issue that's assigned, or that an open PR links to, is already being worked on.
+3. **Branch from `main`** — `feature/short-description` or `fix/short-description`.
+4. **Write a focused PR** — one feature, one fix. Multi-feature PRs are hard to review.
+5. **Include a test plan** in the PR description — what you did, what you verified, what regressions are possible.
+6. **Update docs** if you change user-visible behaviour. README, CONTRIBUTING, and any relevant file under `docs/` should reflect the new state.
+7. **Run the build and tests** before pushing — `dotnet build -c Release` must succeed cleanly (warnings are fine; errors aren't), and `dotnet test` over `tests/Genie.Core.Tests`, `tests/Genie.App.Tests`, and `tests/Genie.App.HeadlessTests` must pass for the subsystems you touched (CI runs all three).
 
 PRs that touch parser / scripting / mapper subsystems may want a smoke-test against one or more real recordings; the test harness REPLAY mode is the easiest path.
 
