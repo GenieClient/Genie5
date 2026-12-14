@@ -170,6 +170,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public ReactiveCommand<Unit, Unit>                    ZoneConnectionsCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    SaveLayoutAsCommand      { get; }
     public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutCommand { get; }
+    /// <summary>Layout ▸ Save Default Layout ▸ For &lt;Character&gt; (public #506).</summary>
+    public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutForCharacterCommand { get; }
+    /// <summary>Layout ▸ Save Default Layout ▸ For All Characters (public #506).</summary>
+    public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutForAllCommand { get; }
     public ReactiveCommand<LayoutMenuItem, Unit>          LoadLayoutCommand        { get; }
     /// <summary>Load Layout ▸ Browse for Layout: pick a layout file anywhere
     /// on disk. Takes the menu entry like its neighbours; it is not used.</summary>
@@ -1797,6 +1801,19 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             SaveDefaultLayout();
         });
         SaveDefaultLayoutCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutCommand", ex));
+
+        // The submenu's two items (public #506) name where the layout goes, so
+        // neither asks first: For All Characters is the global default even
+        // while a profile is connected, as Genie 4's one default layout was.
+        SaveDefaultLayoutForCharacterCommand = ReactiveCommand.Create(() => SaveDefaultLayout(LayoutScope.Profile));
+        SaveDefaultLayoutForCharacterCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutForCharacterCommand", ex));
+        SaveDefaultLayoutForAllCommand = ReactiveCommand.Create(() => SaveDefaultLayout(LayoutScope.Global));
+        SaveDefaultLayoutForAllCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutForAllCommand", ex));
+        this.WhenAnyValue(x => x.ConnectedProfile).Subscribe(_ =>
+        {
+            this.RaisePropertyChanged(nameof(CanSaveDefaultForCharacter));
+            this.RaisePropertyChanged(nameof(SaveDefaultForCharacterHeader));
+        });
 
         // ── Edit → Theme commands (#20) ───────────────────────────────────
         // Apply is instant + persisted; the whole UI repaints live via the
@@ -7267,6 +7284,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     private void RefreshSavedLayoutList()
     {
         SavedLayouts.Clear();
+        this.RaisePropertyChanged(nameof(CanSaveDefaultForCharacter));
+        this.RaisePropertyChanged(nameof(SaveDefaultForCharacterHeader));
 
         // Profile layouts first (the character's own), then global presets
         // suffixed "(Global)" so duplicate names across scopes stay distinct.
@@ -7741,14 +7760,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             case "load":
             case "apply":   LayoutCmdLoad(rest);          break;
             case "save":    LayoutCmdSave(rest);          break;
-            case "savedefault": SaveDefaultLayout();      break;
+            case "savedefault": LayoutCmdSaveDefault(rest); break;
             case "default": LayoutCmdSetDefault(rest);    break;
             case "delete":
             case "remove":  LayoutCmdDelete(rest);        break;
             case "reset":   ResetLayoutCommand.Execute().Subscribe(); break;
             default:
                 GameText.AddSystemLine(
-                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | savedefault | default <name> | delete <name> | reset]");
+                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | savedefault [global|profile] | default <name> | delete <name> | reset]");
                 break;
         }
     }
@@ -7892,11 +7911,19 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// the connected profile, or to the global set when no saved profile is
     /// connected, and is marked as that one's default.
     /// </summary>
-    internal void SaveDefaultLayout()
+    internal void SaveDefaultLayout(LayoutScope? scope = null)
     {
+        if (scope == LayoutScope.Profile && !DefaultLayoutGoesToProfile)
+        {
+            GameText.AddSystemLine(
+                "[layout] no saved profile is connected, so there is no character default to save. " +
+                "#layout savedefault global saves the default for all characters.");
+            return;
+        }
+
         var layout = CaptureCurrentLayout();
 
-        if (ConnectedProfile is { } profile && _profileLayouts is { } own)
+        if (scope != LayoutScope.Global && ConnectedProfile is { } profile && _profileLayouts is { } own)
         {
             // Another window may have moved this profile's default, or deleted
             // the profile. Read first: the name is chosen from what is on
@@ -7916,7 +7943,19 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             Display.GlobalDefaultLayout = layout.Name;
             Display.Save(_displayPath);
             RememberLoadedLayout(layout.Name, _globalLayouts);
-            GameText.AddSystemLine($"[layout] no profile connected — saved '{layout.Name}' as the global default.");
+            if (DefaultLayoutGoesToProfile)
+            {
+                // Read first, as above: another window may have changed the
+                // profile's own default, which wins over the global one.
+                RefreshProfiles();
+                var ownDefault = ConnectedProfile?.DefaultLayoutName;
+                GameText.AddSystemLine(string.IsNullOrWhiteSpace(ownDefault)
+                    ? $"[layout] saved '{layout.Name}' as the default for all characters."
+                    : $"[layout] saved '{layout.Name}' as the default for all characters. " +
+                      $"This character keeps its own default, '{ownDefault}'.");
+            }
+            else
+                GameText.AddSystemLine($"[layout] no profile connected — saved '{layout.Name}' as the global default.");
         }
 
         RefreshSavedLayoutList();
@@ -7925,6 +7964,38 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <summary>True when Save Default Layout writes to the connected profile,
     /// false when it writes the global default.</summary>
     private bool DefaultLayoutGoesToProfile => ConnectedProfile is not null && _profileLayouts is not null;
+
+    /// <summary>Show Save Default Layout ▸ For &lt;Character&gt;: only with a
+    /// saved profile connected (public #506).</summary>
+    public bool CanSaveDefaultForCharacter => DefaultLayoutGoesToProfile;
+
+    /// <summary>That item's header, "For Renucci". An underscore in the name is
+    /// doubled so the menu shows it instead of taking it as an access key.</summary>
+    public string SaveDefaultForCharacterHeader
+    {
+        get
+        {
+            var p = ConnectedProfile;
+            var name = !string.IsNullOrWhiteSpace(p?.CharacterName) ? p!.CharacterName : p?.Name;
+            return string.IsNullOrWhiteSpace(name) ? "For This _Character" : $"For {name!.Replace("_", "__")}";
+        }
+    }
+
+    /// <summary><c>#layout savedefault [global|profile]</c>: with no word it
+    /// saves where the menu's single item used to, the connected profile, else
+    /// the global default.</summary>
+    private void LayoutCmdSaveDefault(string rest)
+    {
+        switch (rest.Trim().ToLowerInvariant())
+        {
+            case "":        SaveDefaultLayout();                     break;
+            case "global":  SaveDefaultLayout(LayoutScope.Global);   break;
+            case "profile": SaveDefaultLayout(LayoutScope.Profile);  break;
+            default:
+                GameText.AddSystemLine("[layout] usage: #layout savedefault [global|profile]");
+                break;
+        }
+    }
 
     /// <summary>The layout on screen keeps its name; with none loaded, the
     /// current default is saved over; with neither, a new one is made. A

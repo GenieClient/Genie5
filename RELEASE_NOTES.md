@@ -1,6 +1,13 @@
 # Genie 5 — next release
 
 ## ✨ New
+- **Save Default Layout chooses who it's for** — **Layout ▸ Save Default Layout**
+  now opens **For <Character>** (the connected profile's startup layout, as
+  before) and **For All Characters** (the global default every character without
+  its own starts with, Genie 4's one default layout), so the shared default no
+  longer takes Save Layout As and Manage Layouts. Typed:
+  `#layout savedefault global` or `#layout savedefault profile`; `savedefault` on
+  its own does what it did ([#506](https://github.com/GenieClient/Genie5/issues/506)).
 - **Scripts can't change the settings that start a program** — `lichruby` /
   `rubypath`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`,
   `editor`, `plugindir` and `configdir` are set only from a line you type. From a script,
