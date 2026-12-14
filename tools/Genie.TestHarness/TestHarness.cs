@@ -9,7 +9,7 @@
 //       Run this in a second terminal alongside DR to capture ground-truth plain text.
 //
 //   dotnet run -- LICH - - -
-//       Connect to Lich5 proxy on localhost:8000.
+//       Attach to a headless Lich 5 (--login … --headless 8000) on localhost:8000.
 //
 //   dotnet run -- REPLAY <session-file> [speed]
 //       Start a local replay server and stream the recorded file.

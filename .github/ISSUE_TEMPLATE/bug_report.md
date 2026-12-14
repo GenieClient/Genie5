@@ -33,7 +33,7 @@ privately. Wrong parser output / untyped XML has its own template
 - **Genie 5 version:** <!-- Help → About, or the release filename you downloaded -->
 - **Install type:** <!-- Setup.exe / .pkg / AppImage / Portable .zip / built from source -->
 - **.NET version (source builds only):** <!-- `dotnet --version` -->
-- **Connection mode:** <!-- Direct SGE / Lich Proxy / Dev-replay -->
+- **Connection mode:** <!-- Direct SGE / Headless Lich (detachable client) / Lich proxy (Genie 4 style) / Dev-replay -->
 
 ## Logs / session capture
 

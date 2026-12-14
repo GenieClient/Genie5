@@ -20,8 +20,11 @@ Genie 5 makes network connections **only** to:
 - **Simutronics' official servers** (`eaccess.play.net`, `*.play.net`,
   `*.simutronics.net`) — for account authentication and live gameplay. This is the
   same destination the official client uses.
-- **A local [Lich 5](https://github.com/elanthia-online/lich-5) proxy** (`127.0.0.1`)
-  — only if you explicitly select the **Lich proxy (local)** connection mode.
+- **[Lich 5](https://github.com/elanthia-online/lich-5)** (`127.0.0.1` by default)
+  — only if you select one of the Lich connection modes: **Headless Lich (detachable
+  client)** or **Lich proxy (Genie 4 style)**. In the Lich proxy mode, `#config lichserver`
+  can name another machine; Genie then sends your login and the whole session there
+  unencrypted, and asks you to confirm each such machine before the first connect.
 - **GitHub** (`api.github.com`, `raw.githubusercontent.com`,
   `github.com/GenieClient/*` release assets, and `github.com/k2-fsa/sherpa-onnx`
   release assets for voices) — for the built-in updater: checking for new app

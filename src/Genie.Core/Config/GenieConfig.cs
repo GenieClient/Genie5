@@ -1000,7 +1000,7 @@ public sealed class GenieConfig
     /// Settings only the player may change: they name a program Genie starts
     /// (<c>lichruby</c>, <c>lichpath</c>, <c>editor</c>) or its arguments
     /// (<c>lichargs</c>), decide whether Genie starts it (<c>lichautolaunch</c>),
-    /// say where the Lich relay sends the login (<c>lichserver</c>,
+    /// say where the Lich proxy sends the login (<c>lichserver</c>,
     /// <c>lichport</c>), or which code and settings Genie loads
     /// (<c>plugindir</c>: plugin DLLs; <c>configdir</c>: where settings are read).
     /// <c>#config</c> sets them only from a line typed on the command line, not
