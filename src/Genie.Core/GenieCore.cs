@@ -784,6 +784,16 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                                // and auto-create wrote a phantom up/down arc pair
                                // between the two rooms.
                                AutoMapper.OnCommandSent(cmd);
+                               // Genie 4 $lastcommand is set in Game.SendText, which
+                               // every outgoing line goes through, script `put`
+                               // included (public #577). This sink bypasses
+                               // SendToGame, so set it here too: `#send 5
+                               // $lastcommand` after a web must retry what the
+                               // script sent, not the player's last typed line.
+                               // Lines that never reach the game (directives above,
+                               // mycommandchar lines the engine keeps local) don't
+                               // get this far.
+                               if (Scripts is { } engine) engine.Globals["lastcommand"] = cmd;
                                // Offline (no live connection) the game-bound send is
                                // dropped — a script can still run, set variables,
                                // toggle trigger classes and #connect (issue #88).

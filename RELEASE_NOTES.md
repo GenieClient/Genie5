@@ -33,6 +33,11 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **`$lastcommand` includes commands a script sends.**
+  A script `put` left `$lastcommand` at the last command you typed, so a
+  trigger like `#send 5 $lastcommand` after getting webbed repeated the wrong
+  command. It now holds the last command sent to the game by anything, as in
+  Genie 4. ([#577](https://github.com/GenieClient/Genie5/issues/577))
 - **Side tabs come back with a saved layout.**
   A window pinned to the edge of the main window, so it slides out when you
   click its tab, was missing after a restart even though the layout was saved.
