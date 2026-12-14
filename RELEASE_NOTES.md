@@ -1,18 +1,53 @@
-# Genie 5 — next release
+# Genie 5 — v5.1.0-beta.6
+
+The sixth test build of 5.1.0. It is v5.1.0-beta.5 plus what testing found this
+weekend: Configuration no longer saves over a rule file it could not read, Save
+Default Layout follows a rename, living creatures with "dead" in their names count
+again, and the flags check at login is a short table. Installs on the **beta**
+channel are offered it (**Help ▸ Check for Updates**, **Channel** set to **beta**);
+installs on the stable channel are not. 5.1.0 is still due on Saturday 19 December.
+
+Everything in v5.1.0-beta.5 and the builds before it is in this build as well; see
+those builds' notes for it.
+
+## ✨ New
+- **The flags check at login is a short table now** — it was one long line that named
+  each flag with its state and the recorded one. Now each flag that differs has a row
+  of its own, with its state and what that state does, followed by how to change a flag
+  and how to hide the notice. It is printed in the mono font, so the columns line up
+  ([#562](https://github.com/GenieClient/Genie5/issues/562)):
+
+  ```
+  [genie] flags check: these flag settings may not be supported
+
+    StatusPrompt     OFF   Scripts that read $prompt see no status letters.
+    HidePostStrings   ON   Text after a name is shortened, e.g. "(dead)".
+    ShowRoomID       OFF   Room titles in the game window omit the room number.
+
+    To change a flag type: flag StatusPrompt <on|off>
+    (To hide this notice type: #config flagscheck off)
+  ```
 
 ## 🐛 Fixes
 - **Configuration drafts check that the JSON list loaded before editing.**
   If a file such as `triggers.json` is locked or damaged when the draft opens,
   the tab shows a message. Reopen Configuration after fixing the file.
   This covers triggers, string highlights, substitutes, gags, shunts, aliases,
-  macros, classes and variables.
+  macros, classes and variables. Thanks @syntaki
+  ([#575](https://github.com/GenieClient/Genie5/issues/575)).
 - **The layout on screen follows a rename in Manage Layouts** — rename the
   profile's default from `Hunting` to `Camp` in the same window and **Save
   Default Layout** now saves to `Camp` instead of creating `Default`. **Save
   Layout As** offers the new name, even for a change of capitalization.
   If a profile layout has a shipped name such as `Shadowveil`, saving it
   as the default updates the profile's own copy and leaves any previous
-  default alone.
+  default alone ([#571](https://github.com/GenieClient/Genie5/issues/571)).
+- **Living creatures with “dead” in their names count again** — an Elpalzi
+  deadeye or an undead gerbil now shows up in the Mobs panel, `$monstercount`
+  and `$monsterlist`. The default ignore list still leaves out creatures marked
+  `(dead)` or described as appearing dead. This also works with saved lists and
+  scripts that start with the old two entries
+  ([#568](https://github.com/GenieClient/Genie5/issues/568)).
 
 # Genie 5 — v5.1.0-beta.5
 
@@ -80,12 +115,6 @@ see those builds' notes for it.
     `#config lichargs --login $mychar` is refused. Type the value itself.
 
 ## 🐛 Fixes
-- **Living creatures with “dead” in their names count again** — an Elpalzi
-  deadeye or an undead gerbil now shows up in the Mobs panel, `$monstercount`
-  and `$monsterlist`. The default ignore list still leaves out creatures marked
-  `(dead)` or described as appearing dead. This also works with saved lists and
-  scripts that start with the old two entries
-  ([#568](https://github.com/GenieClient/Genie5/issues/568)).
 - **A word with a period in it is text in a script condition** — with
   `%magicloop` holding `.cax`, `if (%magicloop != 0)` printed `bad condition …
   The input string '.' was not in a correct format` and was treated as false: a
@@ -106,22 +135,6 @@ see those builds' notes for it.
   `$prompt` is a bare `>`, and a script that looks there for a status letter finds none
   ([#564](https://github.com/GenieClient/Genie5/issues/564))
   ([#562](https://github.com/GenieClient/Genie5/issues/562)).
-- **The flags check at login is a short table now** — it was one long line that named
-  each flag with its state and the recorded one. Now each flag that differs has a row
-  of its own, with its state and what that state does, followed by how to change a flag
-  and how to hide the notice. It is printed in the mono font, so the columns line up
-  ([#562](https://github.com/GenieClient/Genie5/issues/562)):
-
-  ```
-  [genie] flags check: these flag settings may not be supported
-
-    StatusPrompt     OFF   Scripts that read $prompt see no status letters.
-    HidePostStrings   ON   Text after a name is shortened, e.g. "(dead)".
-    ShowRoomID       OFF   Room titles in the game window omit the room number.
-
-    To change a flag type: flag StatusPrompt <on|off>
-    (To hide this notice type: #config flagscheck off)
-  ```
 
 # Genie 5 — v5.1.0-beta.3
 
