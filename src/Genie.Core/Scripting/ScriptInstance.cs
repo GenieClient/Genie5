@@ -54,6 +54,16 @@ public sealed class ScriptInstance
     // When a closing '}' terminates a `while`'s body, control returns to
     // the while-line so the condition is re-evaluated.
     public Dictionary<int, int> WhileBackJump = new();
+    // An `elseif` line reached by falling off the end of the branch above it
+    // (an indent-block body, which has no '}' to jump from) must skip the rest
+    // of the chain, not test its own condition (public #579). Keyed on the
+    // elseif line idx; value is the first line past the whole chain. The
+    // false-jump of the branch above lands ON the elseif line to test it, so
+    // that arrival is told apart by ElseIfEnteredBy.
+    public Dictionary<int, int> ElseIfFallThroughJump = new();
+    // The elseif line a failed condition just jumped to, or -1. Read and
+    // cleared by that elseif.
+    public int ElseIfEnteredBy = -1;
 
     public int  Pc;
     public bool Running = true;

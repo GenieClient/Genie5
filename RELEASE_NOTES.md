@@ -33,6 +33,15 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **`} else {` and `else if` work in scripts.**
+  A `}` with more on its line, such as `} else {`, was sent to the game as a
+  command, and the braces after it were paired wrongly. `else if` chains could
+  run the final `else` after an earlier branch had matched. Both now work as
+  in Genie 4. So does the line after a bare `else` or a `then` with nothing
+  after it: that line is the body even when it isn't indented. Before, it ran
+  every time; some community scripts depend on this, such as `mm_train`
+  (`if %no.tele = 1 then` followed by `return`).
+  ([#579](https://github.com/GenieClient/Genie5/issues/579))
 - **`$lastcommand` includes commands a script sends.**
   A script `put` left `$lastcommand` at the last command you typed, so a
   trigger like `#send 5 $lastcommand` after getting webbed repeated the wrong

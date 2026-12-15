@@ -39,7 +39,7 @@ When a script loads, it's transformed in a few passes: `include foo` is expanded
 | `gosub label [args]` | Push a return point and a fresh `$0..$9` arg frame, then jump. `gosub clear` wipes the stacks without jumping. |
 | `return` | Pop back to the caller; with no caller, the script ends. |
 | `exit` | Stop immediately. |
-| `if X then …` / `… { } elseif … else { }` | Inline form is normalized to block form; uses pre-built jump tables. `X` is an [expression](#expressions). |
+| `if X then …` / `… { } elseif … else { }` | Inline form is normalized to block form; uses pre-built jump tables. `X` is an [expression](#expressions). As in Genie 4, `else if` works the same as `elseif`, a `}` can share its line with what follows (`} else {`, `} else if X then {`), and the statement on the line after a bare `else` or a `then` is its body even when it isn't indented. |
 | `if_1` … `if_9` | Genie 4's argument test: `if_2 put wave %2` (or `if_2 then …`) runs when the script got **at least** 2 arguments (`%argcount >= 2`), with the same inline and block forms as `if`. |
 | `begin` / `end` | Aliases for `{` / `}` when the word is alone on its line. |
 | `while X { … }` | Tests on entry; the closing brace loops back to re-test. |

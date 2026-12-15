@@ -1043,6 +1043,8 @@ public sealed class ScriptEngine
         inst.ElseJump      = fresh.ElseJump;
         inst.BraceEndJump  = fresh.BraceEndJump;
         inst.WhileBackJump = fresh.WhileBackJump;
+        inst.ElseIfFallThroughJump = fresh.ElseIfFallThroughJump;
+        inst.ElseIfEnteredBy = -1;
         inst.PendingReload = false;
         inst.Trace.Add($"hot reload → {label}");
         _echo($"[script] {inst.Name} reloaded from disk (continuing at '{label}')");
@@ -1948,6 +1950,20 @@ public sealed class ScriptEngine
             case "elseif":
             case "while":
             {
+                // An elseif reached by falling off the end of the branch above
+                // it: that branch ran, so the rest of the chain is skipped
+                // (#579). Only a failed condition's jump lands here to test it.
+                if (lower == "elseif")
+                {
+                    bool tested = inst.ElseIfEnteredBy == currentIdx;
+                    inst.ElseIfEnteredBy = -1;
+                    if (!tested && inst.ElseIfFallThroughJump.TryGetValue(currentIdx, out var chainEnd))
+                    {
+                        inst.Pc = chainEnd;
+                        return true;
+                    }
+                }
+
                 int thenIdx = ScriptParser.FindThenKeyword(rest);
                 if (thenIdx < 0)
                 {
@@ -3033,7 +3049,12 @@ public sealed class ScriptEngine
 
         // block form
         if (cond) return true; // fall through into the block
-        if (inst.IfFalseJump.TryGetValue(currentIdx, out var j)) inst.Pc = j;
+        if (inst.IfFalseJump.TryGetValue(currentIdx, out var j))
+        {
+            inst.Pc = j;
+            // Tell the elseif there it was jumped to, to be tested (#579).
+            inst.ElseIfEnteredBy = j;
+        }
         return true;
     }
 
