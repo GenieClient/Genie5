@@ -1005,6 +1005,9 @@ public sealed class CommandEngine
             case "windowlogs":
                 HandleWindowLog(command);
                 break;
+            case "math":
+                HandleMath(parts);
+                break;
             case "eval":
             case "evalmath":
             {
@@ -1943,6 +1946,67 @@ public sealed class CommandEngine
         SetVarValue(implicitName, implicitValue);
         if (_processInputDepth == 1 && _interactive)
             EchoRule($"Variable set: {implicitName}={implicitValue}");
+    }
+
+    /// <summary>
+    /// <c>#math &lt;variable&gt; &lt;operation&gt; &lt;number&gt;</c> — change a
+    /// <c>$</c> variable in place (public #580; Genie 4 Core/Command.cs
+    /// <c>case "math"</c> + Utility.MathCalc). The current value is read the
+    /// way <c>$name</c> resolves (live global, then the <c>#var</c> store); a
+    /// missing or non-numeric value counts as 0, and a missing, non-numeric or
+    /// negative number counts as 0, as in Genie 4. The result is written with
+    /// <see cref="SetVarValue"/>, so it lands exactly where <c>#var</c> would put
+    /// it. Variables in the arguments are already expanded upstream.
+    /// Genie 5 refuses a division or modulus by 0 and leaves the variable as
+    /// it was; Genie 4 stored Infinity or NaN there.
+    /// </summary>
+    private void HandleMath(IReadOnlyList<string> parts)
+    {
+        if (Variables is null) { _host.Echo("#math is unavailable."); return; }
+        if (parts.Count < 2)
+        {
+            _host.Echo("Usage: #math <variable> <add|subtract|set|multiply|divide|modulus> <number>");
+            return;
+        }
+
+        var name = parts[1];
+        var invalid = "Invalid #math expression: " + string.Join(" ", parts.Skip(1));
+        if (parts.Count < 3) { _host.Echo(invalid); return; }
+
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        const System.Globalization.NumberStyles Num =
+            System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands;
+
+        var current = _host.GetGlobalVariables().TryGetValue(name, out var g) ? g : Variables.Store.Get(name);
+        if (!double.TryParse(current, Num, inv, out var value)) value = 0;
+
+        var numberText = parts.Count > 3 ? string.Join(" ", parts.Skip(3)) : "";
+        if (!double.TryParse(numberText, Num, inv, out var number) || number < 0) number = 0;
+
+        switch (parts[2].ToLowerInvariant())
+        {
+            case "add": case "+":
+                value += number; break;
+            case "subtract": case "sub": case "substract": case "-":
+                value -= number; break;
+            case "set": case "=":
+                value = number; break;
+            case "multiply": case "*":
+                value *= number; break;
+            case "divide": case "/":
+                if (number == 0) { _host.Echo(invalid + " (division by 0)"); return; }
+                value /= number; break;
+            case "modulus": case "mod": case "%":
+                if (value == 0) break;                 // Genie 4: 0 mod n stays 0
+                if (number == 0) { _host.Echo(invalid + " (division by 0)"); return; }
+                value %= number; break;
+            default:
+                _host.Echo(invalid); return;
+        }
+
+        // G15 matches Genie 4's .NET Framework double.ToString(): 0.1 + 0.2
+        // reads "0.3", not "0.30000000000000004"; whole numbers carry no ".0".
+        SetVarValue(name, value.ToString("G15", inv));
     }
 
     /// <summary>

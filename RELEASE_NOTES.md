@@ -33,6 +33,15 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **`#math` works.**
+  `#math <variable> <operation> <number>` showed "Unknown command: math", so
+  `put #math kills add 1` left the variable unchanged. It now adds,
+  subtracts, sets, multiplies, divides and takes the modulus, with Genie 4's
+  spellings (`add`/`+`, `sub`/`-`, `set`/`=`, `*`, `/`, `mod`/`%`). As in
+  Genie 4, a missing variable counts as 0 and a negative number counts as 0.
+  Dividing by 0 now shows an error and leaves the variable alone, where
+  Genie 4 stored Infinity.
+  ([#580](https://github.com/GenieClient/Genie5/issues/580))
 - **`} else {` and `else if` work in scripts.**
   A `}` with more on its line, such as `} else {`, was sent to the game as a
   command, and the braces after it were paired wrongly. `else if` chains could
