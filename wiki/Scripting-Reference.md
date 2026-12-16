@@ -98,9 +98,18 @@ When a game line satisfies a `matchwait` or `waitfor`, the script carries on onl
 | Statement | Notes |
 | --- | --- |
 | `action body when pattern` / `whenre pattern` | Register a reaction; on a matching line, run `body` (captures land in a pushed `$`-frame). Both forms are regexes (Genie 4 parity); variables in the pattern are filled in when the action is registered. An optional `add` or `instant` keyword after `action` is accepted for Genie 4 compatibility. |
+| `action multiline body when pattern` | New in Genie 5. The pattern is matched against the last few game lines joined with `\n`, newest last, so one action can catch a block the game sends over several lines. It is on only while **Multi-line Rules** is on (`#config multiline on`, off by default). While it is off, the action matches one line at a time and the script says so once. `^` and `$` mean the start and end of each line. A match has to reach the newest line, so the action fires once and not again on later lines. A capture that runs across lines reads with spaces. `#config multilinedepth` (default 20) sets how many lines it can see. The keyword can go before or after `add`/`instant`, and after a `(label)`. |
 | `action body when eval expr` | Fires on the rising edge of `expr` becoming true. |
 | `action (label) on` / `off` / `remove`; `action on` / `off` / `clear` | Enable/disable/drop actions by label or globally. |
 | `action remove pattern` | Drop the action(s) registered with exactly that pattern. Removing one that isn't there is silently ignored, so remove-then-re-register is safe. |
+
+A multi-line action, catching a two-line message in one go:
+
+```
+action multiline echo Trap: $1 when ^You hear a click\.\n^A (\w+) flies
+```
+
+`.` never matches a line break, so to capture text that runs across lines write `[\s\S]` instead, for example `^Begin ([\s\S]+?) end$`.
 
 A `goto` run from an action body redirects the whole script, Genie 4 style — it abandons whatever the script is blocked on (`pause`, `matchwait`), clears the armed match patterns, and resumes at the target label. (A normal in-line `goto` clears nothing — the register-matches-then-goto-to-a-shared-`matchwait` idiom depends on that asymmetry.)
 

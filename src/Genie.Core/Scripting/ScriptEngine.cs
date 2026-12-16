@@ -215,6 +215,13 @@ public sealed class ScriptEngine
     public GenieConfig? Config { get; set; }
 
     private int    ScriptTimeoutMs => Config?.ScriptTimeout   ?? 5000;
+    private bool   MultiLineActions => Config?.MultiLine       ?? false;
+
+    /// <summary>The recent game lines, for <c>action multiline … when</c> (public #22).
+    /// One ring for the engine, not one per script: every script is fed the same
+    /// lines, so a script started a moment ago can still match a block that began
+    /// before it did. Only touched under <c>_exec</c>.</summary>
+    private readonly Rules.LineRing _actionLines = new();
     private int    GoSubDepthLimit  => Config?.MaxGoSubDepth   ?? 50;
     private bool   AbortDupeScript  => Config?.AbortDupeScript ?? true;
     private string DefaultScriptExt => Config?.ScriptExtension ?? "cmd";
@@ -1155,7 +1162,22 @@ public sealed class ScriptEngine
         // scripts are active.
         _js.OnGameLine(line);
 
+        // Keep the recent lines for `action multiline` even with no script
+        // running, so a script started next has the lines before it to match.
+        // Pushing is one reference store; the join below is built only while the
+        // master toggle is on AND some script holds a multiline action.
+        var depth = Config?.MultiLineDepth ?? Rules.LineRing.DefaultDepth;
+        if (_actionLines.Depth != depth) _actionLines.Depth = depth;
+        _actionLines.Push(line);
+
         if (_instances.Count == 0) return;
+
+        // Joined once, here, and handed to every script: an action's body can
+        // feed a line back in (an extension echo, #parse), which pushes onto the
+        // ring mid-loop, so it must not be read again until the next line.
+        string? joined = null; int tailStart = 0;
+        if (MultiLineActions && AnyMultiLineAction())
+            joined = _actionLines.Join(out tailStart);
 
         bool isMoveFailure = IsMovementFailure(line);
 
@@ -1189,7 +1211,7 @@ public sealed class ScriptEngine
                 }
             }
 
-            FireActions(inst, line);
+            FireActions(inst, line, joined, tailStart);
 
             // match / matchre + matchwait
             if (inst.InMatchWait)
@@ -1578,7 +1600,7 @@ public sealed class ScriptEngine
     /// <summary>Run registered actions against either a game line (regex/literal
     /// patterns) or, when <paramref name="line"/> is null, against eval-form
     /// actions only. Eval actions fire on rising edge (false → true).</summary>
-    private void FireActions(ScriptInstance inst, string? line)
+    private void FireActions(ScriptInstance inst, string? line, string? joined = null, int tailStart = 0)
     {
         if (!inst.ActionsEnabled || inst.Actions.Count == 0) return;
         var snapshot = inst.Actions.ToArray();
@@ -1614,8 +1636,12 @@ public sealed class ScriptEngine
                     if (rx is null) { fire = false; }
                     else
                     {
+                        // `action multiline` (public #22) searches the joined
+                        // recent lines; joined is null while the master toggle
+                        // is off, and the action then matches this line alone.
+                        bool multi = act.MultiLine && joined is not null;
                         Match m;
-                        try { m = Diagnostics.RegexSafety.Match(rx, line); }
+                        try { m = multi ? MatchTouchingTail(rx, joined!, tailStart) : Diagnostics.RegexSafety.Match(rx, line); }
                         catch (RegexMatchTimeoutException)
                         {
                             Diagnostics.RegexSafety.ReportTimeout(Diagnostics.PipelineStage.Scripts);
@@ -1628,7 +1654,16 @@ public sealed class ScriptEngine
                             captures[0] = m.Value;
                             for (int i = 1; i < m.Groups.Count && i <= 9; i++)
                                 captures[i] = m.Groups[i].Value;
-                            for (int i = 0; i < 10; i++) captures[i] ??= string.Empty;
+                            for (int i = 0; i < 10; i++)
+                            {
+                                captures[i] ??= string.Empty;
+                                // A capture may run across lines. A newline inside
+                                // a variable would split the command it is put
+                                // into, so it reads as a space (same rule as the
+                                // #trigger engine).
+                                if (multi && captures[i].IndexOf('\n') >= 0)
+                                    captures[i] = captures[i].Replace("\r\n", " ").Replace('\n', ' ');
+                            }
                         }
                     }
                 }
@@ -1686,6 +1721,30 @@ public sealed class ScriptEngine
                 }
             }
         }
+    }
+
+    /// <summary>The first match of <paramref name="rx"/> in the joined recent lines
+    /// that reaches into the newest line (public #22). A match lying wholly in
+    /// earlier lines already had its turn when its own last line arrived, so it
+    /// does not fire the action again. Returns <see cref="Match.Empty"/> on none.</summary>
+    private static Match MatchTouchingTail(Regex rx, string joined, int tailStart)
+    {
+        for (var m = Diagnostics.RegexSafety.Match(rx, joined); m.Success; m = m.NextMatch())
+            if (Rules.LineRing.IntersectsTail(m.Index, m.Length, tailStart)) return m;
+        return Match.Empty;
+    }
+
+    /// <summary>Does any running script hold an enabled <c>action multiline</c>?
+    /// Asked only while the master toggle is on.</summary>
+    private bool AnyMultiLineAction()
+    {
+        foreach (var inst in _instances)
+        {
+            if (!inst.ActionsEnabled) continue;
+            foreach (var a in inst.Actions)
+                if (a.MultiLine && a.Enabled && a.IsRegex) return true;
+        }
+        return false;
     }
 
     // ── Statement dispatch ──────────────────────────────────────────────────
@@ -3271,10 +3330,23 @@ public sealed class ScriptEngine
         //                                        we still parse + strip the
         //                                        keyword so the body doesn't
         //                                        absorb it.
-        if (trimmed.StartsWith("add ", StringComparison.OrdinalIgnoreCase))
-            trimmed = trimmed[4..].TrimStart();
-        else if (trimmed.StartsWith("instant ", StringComparison.OrdinalIgnoreCase))
-            trimmed = trimmed[8..].TrimStart();
+        //   action multiline <body> when <pat> — (public #22, a Genie 5
+        //                                        addition) match the pattern
+        //                                        against the recent game lines
+        //                                        joined with newlines, so one
+        //                                        regex can span a block. The
+        //                                        keywords may come in any order.
+        bool multiLine = false;
+        for (bool more = true; more; )
+        {
+            more = false;
+            if (trimmed.StartsWith("add ", StringComparison.OrdinalIgnoreCase))
+            { trimmed = trimmed[4..].TrimStart(); more = true; }
+            else if (trimmed.StartsWith("instant ", StringComparison.OrdinalIgnoreCase))
+            { trimmed = trimmed[8..].TrimStart(); more = true; }
+            else if (trimmed.StartsWith("multiline ", StringComparison.OrdinalIgnoreCase))
+            { trimmed = trimmed[10..].TrimStart(); multiLine = true; more = true; }
+        }
 
         // Locate " when " or " whenre " outside of quoted strings.
         int whenIdx = FindKeywordOutsideQuotes(trimmed, "when");
@@ -3312,6 +3384,17 @@ public sealed class ScriptEngine
             pattern = SubstituteVars(pattern, inst);
         }
         bool isRegex = !isEval;
+        if (multiLine && isEval)
+        {
+            // An eval action reads variables, not lines: nothing to span.
+            DbgEcho(inst, 1, $"action multiline: no effect on a 'when eval' action (line {lineNo})");
+            multiLine = false;
+        }
+        else if (multiLine && !MultiLineActions && !inst.WarnedMultiLineOff)
+        {
+            inst.WarnedMultiLineOff = true;
+            _echo($"[script] {inst.Name}: 'action multiline' matches one line at a time while multi-line rules are off. Turn them on with #config multiline on.");
+        }
 
         // One action per trigger, as in Genie 4. There a script's actions live
         // in a list keyed by the trigger (ClassActionList : SortedList in
@@ -3333,14 +3416,20 @@ public sealed class ScriptEngine
         {
             // The same trigger text is the same regex: keep the one already
             // compiled rather than compiling it again on every re-registration.
-            if (existing >= 0 && inst.Actions[existing] is { IsRegex: true, CompiledRegex: not null } old)
+            // (Multiline changes how ^ and $ compile, so the flag must match too.)
+            if (existing >= 0 && inst.Actions[existing] is { IsRegex: true, CompiledRegex: not null } old
+                && old.MultiLine == multiLine)
                 compiled = old.CompiledRegex;
             else
             {
                 // Built with the RegexSafety match-timeout (deep-dive Phase 0): a
                 // catastrophic-backtracking action pattern must throw (caught at the
                 // match site) instead of wedging the pipeline for good.
-                try { compiled = Diagnostics.RegexSafety.Build(pattern, RegexOptions.Compiled, safe: true); }
+                // Multiline makes ^ and $ mean the start and end of each line
+                // in the joined buffer, so `^You` still means a line that starts
+                // with "You", as it does for a one-line action.
+                var opts = RegexOptions.Compiled | (multiLine ? RegexOptions.Multiline : RegexOptions.None);
+                try { compiled = Diagnostics.RegexSafety.Build(pattern, opts, safe: true); }
                 catch (ArgumentException) { /* bad regex — TryMatch will return false */ }
             }
         }
@@ -3354,6 +3443,7 @@ public sealed class ScriptEngine
             IsEval        = isEval,
             Enabled       = true,
             CompiledRegex = compiled,
+            MultiLine     = multiLine,
         };
         // Replaced where it stands, so the order in which actions are tried
         // stays the order in which their triggers were first registered.
@@ -3361,7 +3451,7 @@ public sealed class ScriptEngine
         else               inst.Actions.Add(action);
         DbgEcho(inst, 5, $"action {(existing >= 0 ? "replaced" : "registered")}: cmd=\"{cmd}\" " +
             (isEval ? "when eval" : isRegex ? "whenre" : "when") +
-            $" \"{pattern}\"" + (label.Length > 0 ? $" label=({label})" : ""));
+            $" \"{pattern}\"" + (label.Length > 0 ? $" label=({label})" : "") + (multiLine ? " multiline" : ""));
     }
 
     private static bool LabelMatch(ScriptAction a, string label)

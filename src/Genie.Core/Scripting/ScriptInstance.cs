@@ -216,6 +216,11 @@ public sealed class ScriptInstance
 
     // Shared RNG for the 'random' command.
     public Random Rng = new();
+
+    // Set once this script has been told that its `action multiline` lines are
+    // matching one line at a time because `#config multiline` is off (public #22),
+    // so a script that re-registers its actions in a loop says it only once.
+    public bool WarnedMultiLineOff;
 }
 
 public sealed class ScriptAction
@@ -232,4 +237,9 @@ public sealed class ScriptAction
     /// (with dozens of registered actions, that's a 30x+ savings per line).
     /// Null for substring/eval actions and on compile failure.</summary>
     public System.Text.RegularExpressions.Regex? CompiledRegex;
+    /// <summary><c>action multiline … when</c> (public #22): the pattern is tried
+    /// against the recent game lines joined with newlines, not just the current
+    /// line. Takes effect only while <c>#config multiline</c> is on; off, the
+    /// action matches one line at a time like any other.</summary>
+    public bool   MultiLine;
 }

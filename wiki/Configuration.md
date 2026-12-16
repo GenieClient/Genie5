@@ -144,6 +144,7 @@ How it behaves:
 - **`#config multilinedepth N`** (default 20, 2–50) is how many lines a pattern can see, the current one included — the same number for every engine.
 - Triggers see game text as it arrives (before substitutes); gags and substitutes see the text as displayed; highlights are main-window only for now. Trigger captures (`$1`…) that span a line break have the break turned into a space.
 - Multi-line highlights need the **Regex** match type. A `multiline` rule saved to a `.cfg` and read by Genie 4 is a Genie 5 extension Genie 4 does not understand.
+- Scripts get the same thing with `action multiline … when …` — see [Actions](Scripting-Reference#actions-background-reactions). It follows the same switch and depth.
 
 ### Shunts — sending lines to another window
 
