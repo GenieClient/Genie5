@@ -12,7 +12,7 @@ public sealed class TriggerRule
     public TriggerRule(string pattern, string action, bool caseSensitive = false,
                        bool isEnabled = true, string className = "", bool safe = true,
                        string soundFile = "", string speak = "", bool eval = false,
-                       bool matchAll = false)
+                       bool matchAll = false, bool multiLine = false)
     {
         Pattern       = pattern;
         Action        = action;
@@ -23,6 +23,7 @@ public sealed class TriggerRule
         Speak         = speak;
         Eval          = eval;
         MatchAll      = matchAll;
+        MultiLine     = multiLine;
         _cmp          = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         Rebuild(safe);
     }
@@ -44,6 +45,12 @@ public sealed class TriggerRule
     /// match on the line (each with its own <c>$0..$n</c> captures) instead of
     /// once for the first match. Off = fire once per line (current behaviour).</summary>
     public bool   MatchAll      { get; set; }
+    /// <summary>Opt-in multi-line matching (public #22). When true — and the
+    /// engine's master toggle is on — the pattern runs against the last N lines
+    /// joined with newlines (<c>^</c>/<c>$</c> anchor per line) and counts only
+    /// a match that touches the current line. Fixed at construction because it
+    /// changes how the regex is compiled. Off = plain single-line matching.</summary>
+    public bool   MultiLine     { get; }
     /// <summary>Optional sound played when this trigger fires (resolved against
     /// SoundDir). Empty = silent.</summary>
     public string SoundFile     { get; set; }
@@ -87,11 +94,46 @@ public sealed class TriggerRule
         catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Triggers); return Array.Empty<Match>(); }
     }
 
+    /// <summary>
+    /// Multi-line variant of <see cref="SafeMatch"/> (public #22): match against
+    /// the engine's joined line buffer and return the first match that touches
+    /// the tail (current) line, or null. Matches lying wholly in earlier lines
+    /// are skipped — they already had their turn when their own line arrived.
+    /// </summary>
+    public Match? SafeMatchIn(string joined, int tailStart)
+    {
+        if (_safe && _hint is not null && !joined.Contains(_hint, _cmp)) return null;
+        try
+        {
+            for (var m = Regex.Match(joined); m.Success; m = m.NextMatch())
+                if (Rules.LineRing.IntersectsTail(m.Index, m.Length, tailStart)) return m;
+            return null;
+        }
+        catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Triggers); return null; }
+    }
+
+    /// <summary>Multi-line variant of <see cref="SafeMatchAll"/> (public #22):
+    /// every non-empty match in the joined buffer that touches the tail line.</summary>
+    public IReadOnlyList<Match> SafeMatchAllIn(string joined, int tailStart)
+    {
+        if (_safe && _hint is not null && !joined.Contains(_hint, _cmp)) return Array.Empty<Match>();
+        try
+        {
+            List<Match>? matches = null;
+            foreach (Match m in Regex.Matches(joined))
+                if (m.Success && m.Length > 0 && Rules.LineRing.IntersectsTail(m.Index, m.Length, tailStart))
+                    (matches ??= new()).Add(m);
+            return (IReadOnlyList<Match>?)matches ?? Array.Empty<Match>();
+        }
+        catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Triggers); return Array.Empty<Match>(); }
+    }
+
     /// <summary>(Re)build the regex with or without the safety match-timeout.</summary>
     internal void Rebuild(bool safe)
     {
         _safe = safe;
-        var opts = RegexOptions.Compiled | (CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
+        var opts = RegexOptions.Compiled | (CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase)
+                 | (MultiLine ? RegexOptions.Multiline : RegexOptions.None);
         Regex = RegexSafety.Build(Pattern, opts, safe);
         _hint = safe ? RegexSafety.LiteralHint(Pattern) : null;
     }

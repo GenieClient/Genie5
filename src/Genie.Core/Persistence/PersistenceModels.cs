@@ -23,6 +23,9 @@ public sealed class TriggerPersistenceModel
     /// <summary>Opt-in "match all" (#23): fire the action once per match on the
     /// line instead of once per line. Default off preserves existing triggers.</summary>
     public bool MatchAll { get; set; }
+    /// <summary>Opt-in multi-line matching (public #22): match against the last
+    /// N lines instead of the current one. Absent in older files → false.</summary>
+    public bool MultiLine { get; set; }
 }
 
 public sealed class VariablePersistenceModel
@@ -89,6 +92,8 @@ public sealed class GagPersistenceModel
     public bool   CaseSensitive { get; set; }
     public bool   IsEnabled     { get; set; } = true;
     public string ClassName     { get; set; } = string.Empty;
+    /// <summary>Opt-in multi-line matching (public #22). Absent in older files → false.</summary>
+    public bool   MultiLine     { get; set; }
 }
 
 /// <summary>A <c>#shunt</c> rule (public #248).</summary>

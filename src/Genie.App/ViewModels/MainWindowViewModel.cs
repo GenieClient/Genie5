@@ -947,6 +947,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     private bool _substitutesEnabled = true;
     private bool _gagsEnabled        = true;
     private bool _aliasesEnabled     = true;
+    private bool _multiLineEnabled   = false;
     private bool _imagesEnabled      = true;
     private bool _syncingMasterToggles;
 
@@ -979,6 +980,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         get => _aliasesEnabled;
         set { this.RaiseAndSetIfChanged(ref _aliasesEnabled, value); WriteMasterToggle("aliases", value); }
+    }
+    /// <summary>Master enable for multi-line rule matching (public #22, settings.cfg
+    /// key <c>multiline</c>, default off). Off = rules flagged multiline evaluate
+    /// as ordinary single-line rules; nothing is buffered.</summary>
+    public bool MultiLineEnabled
+    {
+        get => _multiLineEnabled;
+        set { this.RaiseAndSetIfChanged(ref _multiLineEnabled, value); WriteMasterToggle("multiline", value); }
     }
     /// <summary>Master enable for room/scene artwork (settings.cfg key
     /// <c>showimages</c>). SceneViewModel reacts to the resulting
@@ -1013,6 +1022,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             SubstitutesEnabled = _core.Config.EnableSubstitutes;
             GagsEnabled        = _core.Config.EnableGags;
             AliasesEnabled     = _core.Config.EnableAliases;
+            MultiLineEnabled   = _core.Config.MultiLine;
             ImagesEnabled      = _core.Config.ShowImages;
         }
         finally { _syncingMasterToggles = false; }

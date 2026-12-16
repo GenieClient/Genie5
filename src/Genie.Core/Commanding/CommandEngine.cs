@@ -3006,7 +3006,7 @@ public sealed class CommandEngine
 
         if (sub == "add")
         {
-            if (parts.Count < 4) { _host.Echo("Usage: #trigger add {pattern} {action} [{class}] [{sound}] [{speak: * = line, or text}] [eval] [matchall]"); return; }
+            if (parts.Count < 4) { _host.Echo("Usage: #trigger add {pattern} {action} [{class}] [{sound}] [{speak: * = line, or text}] [eval] [matchall] [multiline]"); return; }
             AddTriggerFromArgs(parts.Skip(2).ToList());
             return;
         }
@@ -3040,16 +3040,17 @@ public sealed class CommandEngine
             Triggers.RemoveTrigger(whenPattern);
             try
             {
-                Triggers.AddTrigger(whenPattern, whenAction, false, true, "", "", "", false, false);
+                Triggers.AddTrigger(whenPattern, whenAction, false, true, "", "", "", false, false, false);
                 EchoRule($"Trigger added: {whenPattern} → {whenAction}");
             }
             catch (ArgumentException) { _host.Echo($"Invalid regexp in trigger: {whenPattern}"); }
             return;
         }
 
-        var eval     = ExtractFlag(args, "eval");
-        var matchAll = ExtractFlag(args, "matchall");
-        var pattern  = args[0];
+        var eval      = ExtractFlag(args, "eval");
+        var matchAll  = ExtractFlag(args, "matchall");
+        var multiLine = ExtractFlag(args, "multiline");
+        var pattern   = args[0];
         var action   = args[1];
 
         // Genie 4 dialect: `e/…/` is an EVALUATED trigger — it fires when the
@@ -3076,22 +3077,33 @@ public sealed class CommandEngine
         Triggers.RemoveTrigger(pattern);
         try
         {
-            Triggers.AddTrigger(pattern, action, false, true, cls, sound, speak, eval, matchAll);
-            var flags = (eval ? " (eval)" : "") + (matchAll ? " (matchall)" : "");
+            Triggers.AddTrigger(pattern, action, false, true, cls, sound, speak, eval, matchAll, multiLine);
+            var flags = (eval ? " (eval)" : "") + (matchAll ? " (matchall)" : "") + (multiLine ? " (multiline)" : "");
             EchoRule($"Trigger added: {pattern} → {action}{flags}");
+            if (multiLine) EchoMultiLineHint();
         }
         catch (ArgumentException) { _host.Echo($"Invalid regexp in trigger: {pattern}"); }
     }
 
-    /// <summary>Remove and report a bare keyword flag (<c>eval</c> / <c>matchall</c>)
-    /// among the post-action args so it doesn't shift the positional class/sound/
-    /// speak slots. Braced values (a literal class/sound named that) are unaffected
-    /// — only a plain token matches.</summary>
+    /// <summary>Remove and report a bare keyword flag (<c>eval</c> / <c>matchall</c> /
+    /// <c>multiline</c>) among the args from index 2 on, so it doesn't shift the
+    /// positional class/sound/speak slots. Note the argument parser strips outer
+    /// braces before this runs, so <c>{matchall}</c> reads as the flag too — a
+    /// class literally named after a flag keyword is not supported.</summary>
     private static bool ExtractFlag(List<string> args, string flag)
     {
         for (int i = 2; i < args.Count; i++)
             if (args[i].Equals(flag, StringComparison.OrdinalIgnoreCase)) { args.RemoveAt(i); return true; }
         return false;
+    }
+
+    /// <summary>Public #22: the multi-line master toggle defaults OFF, so a rule
+    /// flagged <c>multiline</c> would otherwise fail silently on a fresh config.
+    /// Quiet during a .cfg replay like every other rule echo.</summary>
+    private void EchoMultiLineHint()
+    {
+        if (!_config.MultiLine)
+            EchoRule("Multi-line matching is off — `#config multiline on` to enable it.");
     }
 
     private void ListTriggers(string? filter)
@@ -3107,7 +3119,7 @@ public sealed class CommandEngine
                 t.Pattern.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
             var flag = t.IsEnabled ? "" : " (disabled)";
             var cls  = string.IsNullOrEmpty(t.ClassName) ? "" : $" [{t.ClassName}]";
-            var ev   = (t.Eval ? " (eval)" : "") + (t.MatchAll ? " (matchall)" : "");
+            var ev   = (t.Eval ? " (eval)" : "") + (t.MatchAll ? " (matchall)" : "") + (t.MultiLine ? " (multiline)" : "");
             _host.Echo($"{t.Pattern} → {t.Action}{cls}{ev}{flag}");
             shown++;
         }
@@ -3143,7 +3155,7 @@ public sealed class CommandEngine
             }
             foreach (var m in models)
                 Triggers.AddTrigger(m.Pattern, m.Action, m.CaseSensitive, m.IsEnabled,
-                                    m.ClassName, m.SoundFile, m.Speak, m.Eval, m.MatchAll);
+                                    m.ClassName, m.SoundFile, m.Speak, m.Eval, m.MatchAll, m.MultiLine);
             SaveTriggers();
             EchoJsonHealed("triggers.cfg", models.Count);
             return;
@@ -3319,23 +3331,31 @@ public sealed class CommandEngine
             return;
         }
 
+        // Bare `multiline` keyword (public #22) — pulled out before the positional
+        // read so it never lands in the class slot (`#gag {p} multiline`).
+        var gagArgs   = parts.ToList();
+        var multiLine = ExtractFlag(gagArgs, "multiline");
+        parts = gagArgs;
+
         if (sub == "add")
         {
-            if (parts.Count < 3) { _host.Echo("Usage: #gag add {pattern} [{class}]"); return; }
+            if (parts.Count < 3) { _host.Echo("Usage: #gag add {pattern} [{class}] [multiline]"); return; }
             var pattern = parts[2];
             var cls     = parts.Count > 3 ? parts[3] : "";
             Gags.RemoveRule(pattern);
-            Gags.AddRule(pattern, false, true, cls);
-            EchoRule($"Gag added: {pattern}");
+            Gags.AddRule(pattern, false, true, cls, multiLine);
+            EchoRule($"Gag added: {pattern}{(multiLine ? " (multiline)" : "")}");
+            if (multiLine) EchoMultiLineHint();
             return;
         }
 
-        // Implicit: #gag {pattern} {class}
+        // Implicit: #gag {pattern} [{class}] [multiline]
         var pImp   = parts[1];
-        var clsImp = parts[2];
+        var clsImp = parts.Count > 2 ? parts[2] : "";
         Gags.RemoveRule(pImp);
-        Gags.AddRule(pImp, false, true, clsImp);
-        EchoRule($"Gag added: {pImp}");
+        Gags.AddRule(pImp, false, true, clsImp, multiLine);
+        EchoRule($"Gag added: {pImp}{(multiLine ? " (multiline)" : "")}");
+        if (multiLine) EchoMultiLineHint();
     }
 
     private void ListGags(string? filter)
@@ -3351,7 +3371,8 @@ public sealed class CommandEngine
                 r.Pattern.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
             var flag = r.IsEnabled ? "" : " (disabled)";
             var cls  = string.IsNullOrEmpty(r.ClassName) ? "" : $" [{r.ClassName}]";
-            _host.Echo($"{r.Pattern}{cls}{flag}");
+            var ml   = r.MultiLine ? " (multiline)" : "";
+            _host.Echo($"{r.Pattern}{cls}{ml}{flag}");
             shown++;
         }
         if (shown == 0) _host.Echo("None.");
@@ -3384,7 +3405,7 @@ public sealed class CommandEngine
                 return;
             }
             foreach (var m in models)
-                Gags.AddRule(m.Pattern, m.CaseSensitive, m.IsEnabled, m.ClassName);
+                Gags.AddRule(m.Pattern, m.CaseSensitive, m.IsEnabled, m.ClassName, m.MultiLine);
             SaveGags();
             EchoJsonHealed("gags.cfg", models.Count);
             return;

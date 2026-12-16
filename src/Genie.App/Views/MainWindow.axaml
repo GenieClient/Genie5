@@ -100,6 +100,8 @@
                     ToolTip.Tip="Gag rules — nothing is hidden while off."/>
           <MenuItem Header="_Aliases"     ToggleType="CheckBox" IsChecked="{Binding AliasesEnabled, Mode=TwoWay}"
                     ToolTip.Tip="Alias expansion — typed commands go to the game exactly as typed while off."/>
+          <MenuItem Header="_Multi-line Rules" ToggleType="CheckBox" IsChecked="{Binding MultiLineEnabled, Mode=TwoWay}"
+                    ToolTip.Tip="Rules flagged multi-line match across the last few lines (`#config multilinedepth`) instead of one line at a time. Off by default: while off those rules behave as ordinary single-line rules. Same as `#config multiline`."/>
           <Separator/>
           <MenuItem Header="_Images"      ToggleType="CheckBox" IsChecked="{Binding ImagesEnabled, Mode=TwoWay}"
                     ToolTip.Tip="Room/scene artwork in the Portrait panel — same as `#config showimages`. Off clears the current picture immediately; on re-fetches it."/>

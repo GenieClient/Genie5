@@ -158,7 +158,7 @@ public static class LayeredRuleLoad
         {
             s.Triggers.RemoveTrigger(m.Pattern);
             s.Triggers.AddTrigger(m.Pattern, m.Action, m.CaseSensitive, m.IsEnabled, m.ClassName,
-                                  m.SoundFile, m.Speak, m.Eval, m.MatchAll);
+                                  m.SoundFile, m.Speak, m.Eval, m.MatchAll, m.MultiLine);
         });
         Load<SubstitutePersistenceModel>("substitutes.json", m =>
         {
@@ -168,7 +168,7 @@ public static class LayeredRuleLoad
         Load<GagPersistenceModel>("gags.json", m =>
         {
             s.Gags.RemoveRule(m.Pattern);
-            s.Gags.AddRule(m.Pattern, m.CaseSensitive, m.IsEnabled, m.ClassName);
+            s.Gags.AddRule(m.Pattern, m.CaseSensitive, m.IsEnabled, m.ClassName, m.MultiLine);
         });
         Load<AliasPersistenceModel>("aliases.json", m =>
         {
@@ -252,7 +252,7 @@ public static class LayeredRuleLoad
             {
                 triggers.RemoveTrigger(r.Pattern);
                 triggers.AddTrigger(r.Pattern, r.Action, r.CaseSensitive, r.IsEnabled, r.ClassName,
-                                    r.SoundFile, r.Speak, r.Eval, r.MatchAll).Scope = scope;
+                                    r.SoundFile, r.Speak, r.Eval, r.MatchAll, r.MultiLine).Scope = scope;
             }
 
         if (substitutes is not null)
@@ -270,7 +270,7 @@ public static class LayeredRuleLoad
                 global.Gags.Rules, x => x.Pattern))
             {
                 gags.RemoveRule(r.Pattern);
-                gags.AddRule(r.Pattern, r.CaseSensitive, r.IsEnabled, r.ClassName).Scope = scope;
+                gags.AddRule(r.Pattern, r.CaseSensitive, r.IsEnabled, r.ClassName, r.MultiLine).Scope = scope;
             }
 
         if (shunts is not null)
@@ -358,7 +358,7 @@ public static class LayeredRuleLoad
                 var r = global.Triggers.Triggers.FirstOrDefault(x => Same(x.Pattern));
                 if (r is null) return false;
                 triggers.AddTrigger(r.Pattern, r.Action, r.CaseSensitive, r.IsEnabled, r.ClassName,
-                                    r.SoundFile, r.Speak, r.Eval, r.MatchAll).Scope = RuleScope.Global;
+                                    r.SoundFile, r.Speak, r.Eval, r.MatchAll, r.MultiLine).Scope = RuleScope.Global;
                 return true;
             }
             case "substitutes.json":
@@ -375,7 +375,7 @@ public static class LayeredRuleLoad
                 if (gags is null || gags.Rules.Any(r => Same(r.Pattern))) return false;
                 var r = global.Gags.Rules.FirstOrDefault(x => Same(x.Pattern));
                 if (r is null) return false;
-                gags.AddRule(r.Pattern, r.CaseSensitive, r.IsEnabled, r.ClassName).Scope = RuleScope.Global;
+                gags.AddRule(r.Pattern, r.CaseSensitive, r.IsEnabled, r.ClassName, r.MultiLine).Scope = RuleScope.Global;
                 return true;
             }
             case "shunts.json":

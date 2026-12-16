@@ -61,6 +61,16 @@ public sealed class GenieConfig
     public bool EnableSubstitutes { get; set; } = true;
     /// <inheritdoc cref="EnableHighlights"/>
     public bool EnableGags { get; set; } = true;
+    /// <summary>Master toggle for multi-line rule matching (public #22). Off
+    /// (the default) = every <c>multiline</c>-flagged trigger / highlight /
+    /// substitute / gag is evaluated as an ordinary single-line rule and no
+    /// engine buffers or joins lines. <c>#config multiline on|off</c>; also a
+    /// File ▸ Master Toggles checkbox.</summary>
+    public bool MultiLine { get; set; }
+    /// <summary>How many recent lines a <c>multiline</c> rule sees (public #22),
+    /// joined with newlines. Global for all four engines. <c>#config
+    /// multilinedepth N</c>, clamped 2–50.</summary>
+    public int MultiLineDepth { get; set; } = Rules.LineRing.DefaultDepth;
     /// <inheritdoc cref="EnableHighlights"/>
     public bool EnableAliases { get; set; } = true;
     /// <summary>Game-window scrollback cap — how many rendered lines to keep
@@ -818,6 +828,8 @@ public sealed class GenieConfig
         ("substitutes", EnableSubstitutes.ToString()),
         ("gags", EnableGags.ToString()),
         ("aliases", EnableAliases.ToString()),
+        ("multiline", MultiLine.ToString()),
+        ("multilinedepth", MultiLineDepth.ToString()),
         ("scrollbacklines", ScrollbackLines.ToString()),
         ("useeditorgamewindow", UseEditorGameWindow.ToString()),
         ("useeditorrawxmlwindow", UseEditorRawXmlWindow.ToString()),
@@ -1062,7 +1074,7 @@ public sealed class GenieConfig
         ("Lich",             new[] { "lichautolaunch", "lichruby", "lichpath", "lichargs", "lichstartpause", "lichserver", "lichport", "lichdebug" }),
         ("Window / Input",   new[] { "alwaysontop", "alwaysshowscrollbars", "disconnectpopup", "ignoreclosealert", "keepinputtext", "sizeinputtogame", "copyonselect", "historyminlength", "scrollbacklines", "useeditorgamewindow", "useeditorrawxmlwindow", "useeditorstreamwindow" }),
         ("Display / Parser", new[] { "spelltimer", "showexperience", "experiencedensity", "experiencetrackgain", "experienceg4layout", "experienceconfigbar", "experiencesort", "experiencesortorder", "experienceecho", "experienceechoparse", "experiencerested", "showtimetracker", "prompt", "promptbreak", "promptforce", "condensed", "monstercountignorelist", "monsterbold", "parsegameonly", "roundtimeoffset", "showlinks", "showimages", "weblinksafety", "injurieslayout", "objectscreatures", "objectsconfigbar" }),
-        ("Master Toggles",   new[] { "highlights", "triggers", "substitutes", "gags", "aliases", "serverdialogs" }),
+        ("Master Toggles",   new[] { "highlights", "triggers", "substitutes", "gags", "aliases", "multiline", "multilinedepth", "serverdialogs" }),
         ("Scripting",        new[] { "scriptchar", "separatorchar", "commandchar", "mycommandchar", "triggeroninput", "warnrawvars", "tracesends", "scripttimeout", "maxgosubdepth", "abortdupescript", "ignorescriptwarnings", "scriptextension", "editor", "externaleditor", "scriptdebugwindow", "gamethread" }),
         ("Mapper",           new[] { "automapper", "automapperrecord", "automapperalpha", "automapperscript", "updatemapperscripts", "mapperdebug", "showmapspoilers", "avoidmapspoilers" }),
         ("Auto-Walk",        new[] { "autowalkpauseonunfocus", "autowalkunfocusseconds" }),
@@ -1150,6 +1162,8 @@ public sealed class GenieConfig
                 case "substitutes": EnableSubstitutes = ToBool(value); Notify(ConfigFieldUpdated.MasterToggles); break;
                 case "gags": EnableGags = ToBool(value); Notify(ConfigFieldUpdated.MasterToggles); break;
                 case "aliases": EnableAliases = ToBool(value); Notify(ConfigFieldUpdated.MasterToggles); break;
+                case "multiline": MultiLine = ToBool(value); Notify(ConfigFieldUpdated.MasterToggles); break;
+                case "multilinedepth": MultiLineDepth = Rules.LineRing.Clamp(UtilityCore.StringToInteger(value)); Notify(ConfigFieldUpdated.MasterToggles); break;
                 case "scrollbacklines": ScrollbackLines = Math.Clamp(UtilityCore.StringToInteger(value), 100, 100000); break;
                 case "useeditorgamewindow": UseEditorGameWindow = ToBool(value); break;
                 case "useeditorrawxmlwindow": UseEditorRawXmlWindow = ToBool(value); break;

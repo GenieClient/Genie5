@@ -1,6 +1,7 @@
 ﻿using System.Text.RegularExpressions;
 using Genie.Core.Classes;
 using Genie.Core.Commanding;
+using Genie.Core.Rules;
 
 namespace Genie.Core.Triggers;
 
@@ -26,7 +27,41 @@ public sealed class TriggerEngineFinal
     // the line arrives, which is the only reading that stays stable while the
     // list is being rewritten underneath.
     private volatile TriggerRule[] _snapshot = Array.Empty<TriggerRule>();
-    private void Resnap() => _snapshot = _triggers.ToArray();
+    private void Resnap()
+    {
+        _snapshot = _triggers.ToArray();
+        _multiLineCount = _snapshot.Count(t => t.MultiLine);
+    }
+
+    // ── Multi-line matching (public #22) ───────────────────────────────────
+    // The ring is mutated ONLY inside ProcessLine (one evaluation thread), so
+    // cross-thread requests — master toggle, depth, session reset — are staged
+    // in volatile fields and applied at the top of the next ProcessLine.
+    private readonly LineRing _ring = new();
+    private volatile int  _multiLineCount;
+    private volatile int  _depth = LineRing.DefaultDepth;
+    private volatile bool _resetHistory;
+    private bool _multiLineEnabled;
+
+    /// <summary>Master toggle (<c>#config multiline</c>). Off = multiline rules
+    /// match single-line only and no join is built. Turning it on resets the
+    /// history so pre-toggle lines cannot complete a match.</summary>
+    public bool MultiLineEnabled
+    {
+        get => _multiLineEnabled;
+        set { if (_multiLineEnabled == value) return; _multiLineEnabled = value; if (value) ResetHistory(); }
+    }
+
+    /// <summary>Lines a multiline rule sees (<c>#config multilinedepth</c>), clamped 2–50.</summary>
+    public int MultiLineDepth { get => _depth; set => _depth = LineRing.Clamp(value); }
+
+    /// <summary>Forget buffered lines (connect / disconnect) — applied on the
+    /// next <see cref="ProcessLine"/>.</summary>
+    public void ResetHistory() => _resetHistory = true;
+
+    /// <summary>Diagnostic: how many times a joined buffer was built. Stays 0
+    /// while no multiline rule exists or the master toggle is off.</summary>
+    public long MultiLineJoins { get; private set; }
 
     private readonly ICommandHost?     _host;
     private readonly CommandEngine?    _commandEngine;
@@ -58,9 +93,10 @@ public sealed class TriggerEngineFinal
 
     public TriggerRule AddTrigger(string pattern, string action, bool caseSensitive = false,
                                   bool isEnabled = true, string className = "", string soundFile = "",
-                                  string speak = "", bool eval = false, bool matchAll = false)
+                                  string speak = "", bool eval = false, bool matchAll = false,
+                                  bool multiLine = false)
     {
-        var trigger = new TriggerRule(pattern, action, caseSensitive, isEnabled, className, _safetyEnabled, soundFile, speak, eval, matchAll);
+        var trigger = new TriggerRule(pattern, action, caseSensitive, isEnabled, className, _safetyEnabled, soundFile, speak, eval, matchAll, multiLine);
         _triggers.Add(trigger);
         Resnap();
         if (!string.IsNullOrEmpty(className)) Classes?.Ensure(className);
@@ -86,16 +122,30 @@ public sealed class TriggerEngineFinal
 
     public void ProcessLine(string line, bool echoTriggerDebug = true)
     {
+        // Ring upkeep runs even while the master enable is off so that
+        // re-enabling triggers has context — a push is one reference store.
+        if (_resetHistory) { _resetHistory = false; _ring.Clear(); }
+        if (_ring.Depth != _depth) _ring.Depth = _depth;
+        _ring.Push(line);
+
         if (!Enabled) return;
+        // The joined buffer is built lazily, once per line, and only when at
+        // least one multiline rule exists AND the master toggle is on.
+        var multi = _multiLineEnabled && _multiLineCount > 0;
+        string? joined = null; int tailStart = 0;
+
         foreach (var trigger in _snapshot)
         {
             if (!trigger.IsEnabled) continue;
             if (Classes is not null && !Classes.IsActive(trigger.ClassName)) continue;
 
+            var useMulti = multi && trigger.MultiLine;
+            if (useMulti && joined is null) { joined = _ring.Join(out tailStart); MultiLineJoins++; }
+
             if (trigger.MatchAll)
             {
                 // #23 — fire the action once per match, each with its own $0..$n.
-                var matches = trigger.SafeMatchAll(line);
+                var matches = useMulti ? trigger.SafeMatchAllIn(joined!, tailStart) : trigger.SafeMatchAll(line);
                 if (matches.Count == 0) continue;
                 // Alerts (sound + speak) are line-level notifications, so they
                 // fire ONCE per line (on the first match); only the action repeats.
@@ -104,7 +154,8 @@ public sealed class TriggerEngineFinal
             }
             else
             {
-                if (trigger.SafeMatch(line) is not { } match) continue;
+                var match = useMulti ? trigger.SafeMatchIn(joined!, tailStart) : trigger.SafeMatch(line);
+                if (match is null) continue;
                 FireAlerts(trigger, line, match);
                 FireAction(trigger, match);
             }
@@ -119,7 +170,7 @@ public sealed class TriggerEngineFinal
         if (!string.IsNullOrEmpty(trigger.SoundFile))
             _host?.PlaySound(trigger.SoundFile);
         if (!string.IsNullOrEmpty(trigger.Speak))
-            _host?.Speak(trigger.Speak == "*" ? line : ExpandAction(trigger.Speak, match), urgent: true);
+            _host?.Speak(trigger.Speak == "*" ? line : ExpandAction(trigger.Speak, match, trigger.MultiLine), urgent: true);
     }
 
     /// <summary>Expand $0..$n (and, opt-in #150, evaluate {…} blocks), then
@@ -127,7 +178,7 @@ public sealed class TriggerEngineFinal
     /// action sets silently instead of echoing "Variable set:".</summary>
     private void FireAction(TriggerRule trigger, Match match)
     {
-        var expandedAction = ExpandAction(trigger.Action, match);
+        var expandedAction = ExpandAction(trigger.Action, match, trigger.MultiLine);
         if (trigger.Eval) expandedAction = EvalBraces(expandedAction);
         if (_commandEngine is null) return;
         // Name the origin so `#config tracesends` can attribute the send (#306).
@@ -135,11 +186,20 @@ public sealed class TriggerEngineFinal
         _commandEngine.ProcessInput(expandedAction, interactive: false);
     }
 
-    private static string ExpandAction(string action, Match match)
+    /// <summary>Substitute <c>$0..$n</c>. For a multiline rule (public #22) a
+    /// capture may span the join, so embedded newlines are flattened to a single
+    /// space — otherwise a capture could smuggle a second command into the
+    /// dispatched action.</summary>
+    private static string ExpandAction(string action, Match match, bool flattenNewlines = false)
     {
         var result = action;
         for (var i = match.Groups.Count - 1; i >= 0; i--)
-            result = result.Replace("$" + i, match.Groups[i].Value);
+        {
+            var value = match.Groups[i].Value;
+            if (flattenNewlines && value.IndexOf('\n') >= 0)
+                value = value.Replace("\r\n", " ").Replace('\n', ' ');
+            result = result.Replace("$" + i, value);
+        }
         return result;
     }
 

@@ -84,6 +84,7 @@ public partial class GagsPanel : UserControl
         ClassBox.Text                = rule.ClassName;
         CaseSensitiveCheck.IsChecked = rule.CaseSensitive;
         EnabledCheck.IsChecked       = rule.IsEnabled;
+        MultiLineCheck.IsChecked     = rule.MultiLine;
         ScopeBox.SelectedIndex       = ScopeEditing.ToIndex(rule.Scope);
         StatusText.Text              = string.Empty;
     }
@@ -95,6 +96,7 @@ public partial class GagsPanel : UserControl
         var className     = ClassBox.Text?.Trim() ?? string.Empty;
         var caseSensitive = CaseSensitiveCheck.IsChecked == true;
         var enabled       = EnabledCheck.IsChecked == true;
+        var multiLine     = MultiLineCheck.IsChecked == true;
 
         if (string.IsNullOrEmpty(pattern)) { StatusText.Text = "Pattern is required."; return; }
 
@@ -103,13 +105,17 @@ public partial class GagsPanel : UserControl
 
         var existing = _engine.Rules.FirstOrDefault(r => r.Pattern == pattern);
         _engine.RemoveRule(pattern);
-        var added = _engine.AddRule(pattern, caseSensitive, enabled, className);
+        var added = _engine.AddRule(pattern, caseSensitive, enabled, className, multiLine);
         added.Scope = _scopeCtx?.TwoLayers == true
             ? ScopeEditing.FromIndex(ScopeBox.SelectedIndex)
             : existing?.Scope ?? RuleScope.Character;
         Refresh();
         _onChanged?.Invoke();
-        StatusText.Text = "Saved.";
+        // Public #22: the master toggle defaults off — say so rather than let a
+        // freshly flagged rule fail silently.
+        StatusText.Text = multiLine && !_engine.MultiLineEnabled
+            ? "Saved. Multi-line matching is off — `#config multiline on` (File ▸ Master Toggles) to enable it."
+            : "Saved.";
     }
 
     private async void OnDelete(object? sender, RoutedEventArgs e)
@@ -174,7 +180,7 @@ public partial class GagsPanel : UserControl
         if (_engine is null) return;
         _engine.RemoveRule(rule.Pattern);
         _engine.AddRule(rule.Pattern, rule.CaseSensitive, isEnabled: false,
-                        rule.ClassName).Scope = RuleScope.Character;
+                        rule.ClassName, rule.MultiLine).Scope = RuleScope.Character;
         ClearForm();
         Refresh();
         _onChanged?.Invoke();
@@ -238,6 +244,7 @@ public partial class GagsPanel : UserControl
         ClassBox.Text                = string.Empty;
         CaseSensitiveCheck.IsChecked = false;
         EnabledCheck.IsChecked       = true;
+        MultiLineCheck.IsChecked     = false;
         ScopeBox.SelectedIndex       = 0;   // new rules default to This character
         StatusText.Text              = string.Empty;
     }

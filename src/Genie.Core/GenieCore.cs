@@ -1972,6 +1972,14 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         Substitutes.Enabled = Config.EnableSubstitutes;
         Gags.Enabled        = Config.EnableGags;
         Aliases.Enabled     = Config.EnableAliases;
+        // Multi-line rule matching (public #22): one master toggle + one depth
+        // for every engine that supports it. Rides the same MasterToggles
+        // notification as the engine enables (`#config multiline` /
+        // `#config multilinedepth` / File ▸ Master Toggles).
+        Triggers.MultiLineEnabled = Config.MultiLine;
+        Triggers.MultiLineDepth   = Config.MultiLineDepth;
+        Gags.MultiLineEnabled     = Config.MultiLine;
+        Gags.MultiLineDepth       = Config.MultiLineDepth;
     }
 
     void ICommandHost.StopScript(string? name)
@@ -2510,6 +2518,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// system variables survive. A same-character reconnect skips this reset.</summary>
     public void ResetRuleEngines()
     {
+        ResetMultiLineHistory();
         Classes.Clear();
         Variables.Store.ClearUserVariables();
         Aliases.Clear();
@@ -2529,8 +2538,17 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// ScriptEngine, AutoMapper, Plugins and the relay subjects are left intact. A
     /// no-op when no connection has been built yet (cold start / offline).
     /// </summary>
+    /// <summary>Forget the multi-line ring buffers (public #22) so a pattern can
+    /// never span two sessions. Called on teardown and on a full engine reset.</summary>
+    private void ResetMultiLineHistory()
+    {
+        Triggers.ResetHistory();
+        Gags.ResetHistory();
+    }
+
     private async Task TeardownConnectionAsync()
     {
+        ResetMultiLineHistory();
         // Stop feeding the relays FIRST: a disposing parser/connection must never
         // complete/error the persistent relay subjects the App is subscribed to.
         _gameEventsRelaySub?.Dispose(); _gameEventsRelaySub = null;

@@ -88,6 +88,7 @@ public partial class TriggersPanel : UserControl
         EnabledCheck.IsChecked       = trigger.IsEnabled;
         EvalCheck.IsChecked          = trigger.Eval;
         MatchAllCheck.IsChecked      = trigger.MatchAll;
+        MultiLineCheck.IsChecked     = trigger.MultiLine;
         ScopeBox.SelectedIndex       = ScopeEditing.ToIndex(trigger.Scope);
         StatusText.Text              = string.Empty;
     }
@@ -102,6 +103,7 @@ public partial class TriggersPanel : UserControl
         var enabled       = EnabledCheck.IsChecked == true;
         var eval          = EvalCheck.IsChecked == true;
         var matchAll      = MatchAllCheck.IsChecked == true;
+        var multiLine     = MultiLineCheck.IsChecked == true;
 
         if (string.IsNullOrEmpty(pattern)) { StatusText.Text = "Pattern is required."; return; }
 
@@ -114,13 +116,17 @@ public partial class TriggersPanel : UserControl
         var existing = _engine.Triggers.FirstOrDefault(t => t.Pattern == pattern);
         _engine.RemoveTrigger(pattern);
         var added = _engine.AddTrigger(pattern, action, caseSensitive, enabled, className,
-                           existing?.SoundFile ?? "", existing?.Speak ?? "", eval, matchAll);
+                           existing?.SoundFile ?? "", existing?.Speak ?? "", eval, matchAll, multiLine);
         added.Scope = _scopeCtx?.TwoLayers == true
             ? ScopeEditing.FromIndex(ScopeBox.SelectedIndex)
             : existing?.Scope ?? RuleScope.Character;
         Refresh();
         _onChanged?.Invoke();
-        StatusText.Text = "Saved.";
+        // Public #22: the master toggle defaults off — say so rather than let a
+        // freshly flagged rule fail silently.
+        StatusText.Text = multiLine && !_engine.MultiLineEnabled
+            ? "Saved. Multi-line matching is off — `#config multiline on` (File ▸ Master Toggles) to enable it."
+            : "Saved.";
     }
 
     private async void OnDelete(object? sender, RoutedEventArgs e)
@@ -186,7 +192,7 @@ public partial class TriggersPanel : UserControl
         _engine.RemoveTrigger(rule.Pattern);
         _engine.AddTrigger(rule.Pattern, rule.Action, rule.CaseSensitive, isEnabled: false,
                            rule.ClassName, rule.SoundFile, rule.Speak, rule.Eval,
-                           rule.MatchAll).Scope = RuleScope.Character;
+                           rule.MatchAll, rule.MultiLine).Scope = RuleScope.Character;
         ClearForm();
         Refresh();
         _onChanged?.Invoke();
@@ -253,6 +259,7 @@ public partial class TriggersPanel : UserControl
         EnabledCheck.IsChecked       = true;
         EvalCheck.IsChecked          = false;
         MatchAllCheck.IsChecked      = false;
+        MultiLineCheck.IsChecked     = false;
         ScopeBox.SelectedIndex       = 0;   // new rules default to This character
         StatusText.Text              = string.Empty;
     }

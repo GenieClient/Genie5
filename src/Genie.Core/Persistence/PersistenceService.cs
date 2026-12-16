@@ -62,6 +62,7 @@ public sealed class PersistenceService
             Speak = t.Speak,
             Eval = t.Eval,
             MatchAll = t.MatchAll,
+            MultiLine = t.MultiLine,
         });
 
         File.WriteAllText(path, JsonSerializer.Serialize(data, _options));
@@ -200,6 +201,7 @@ public sealed class PersistenceService
             CaseSensitive = r.CaseSensitive,
             IsEnabled     = r.IsEnabled,
             ClassName     = r.ClassName,
+            MultiLine     = r.MultiLine,
         });
         File.WriteAllText(path, JsonSerializer.Serialize(data, _options));
     }

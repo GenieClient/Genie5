@@ -93,7 +93,7 @@ public static class RuleFileLiveReload
                 var global    = Global<TriggerPersistenceModel>();
                 static TriggerRule Add(TriggerEngineFinal e, TriggerPersistenceModel m) =>
                     e.AddTrigger(m.Pattern, m.Action, m.CaseSensitive, m.IsEnabled, m.ClassName,
-                                 m.SoundFile, m.Speak, m.Eval, m.MatchAll);
+                                 m.SoundFile, m.Speak, m.Eval, m.MatchAll, m.MultiLine);
                 triggers.Clear();
                 var layered = ScopedRuleLoader.Layer(character, global, x => x.Pattern);
                 foreach (var (m, scope) in layered) Add(triggers, m).Scope = scope;
@@ -125,7 +125,7 @@ public static class RuleFileLiveReload
                 var character = Character<GagPersistenceModel>();
                 var global    = Global<GagPersistenceModel>();
                 static GagRule Add(GagEngine e, GagPersistenceModel m) =>
-                    e.AddRule(m.Pattern, m.CaseSensitive, m.IsEnabled, m.ClassName);
+                    e.AddRule(m.Pattern, m.CaseSensitive, m.IsEnabled, m.ClassName, m.MultiLine);
                 gags.Clear();
                 var layered = ScopedRuleLoader.Layer(character, global, x => x.Pattern);
                 foreach (var (m, scope) in layered) Add(gags, m).Scope = scope;

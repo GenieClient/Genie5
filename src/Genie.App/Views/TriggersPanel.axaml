@@ -65,6 +65,8 @@
                     ToolTip.Tip="Evaluate {…} expression blocks in the action as script expressions before it runs (math / functions / variables)."/>
           <CheckBox Name="MatchAllCheck"      Content="Match all"
                     ToolTip.Tip="Fire the action once per match on the line (each with its own $1..$n) instead of once for the first match."/>
+          <CheckBox Name="MultiLineCheck"     Content="Multi-line"
+                    ToolTip.Tip="Match against the last few lines joined together (^ and $ anchor per line) instead of one line at a time. Needs the Multi-line Rules master toggle on."/>
           <Button   Content="Save"  Click="OnSave"/>
           <Button   Content="Clear" Click="OnClear"/>
         </StackPanel>

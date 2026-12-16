@@ -50,7 +50,7 @@ public static class CfgFormat
 
     public static IEnumerable<string> TriggerLines(IEnumerable<TriggerRule> triggers) =>
         triggers.Select(t =>
-            $"#trigger add {ConfigPersistence.FormatArg(t.Pattern)} {ConfigPersistence.FormatArg(t.Action)} {ConfigPersistence.FormatArg(t.ClassName)} {ConfigPersistence.FormatArg(t.SoundFile)} {ConfigPersistence.FormatArg(t.Speak)}{(t.Eval ? " eval" : "")}{(t.MatchAll ? " matchall" : "")}");
+            $"#trigger add {ConfigPersistence.FormatArg(t.Pattern)} {ConfigPersistence.FormatArg(t.Action)} {ConfigPersistence.FormatArg(t.ClassName)} {ConfigPersistence.FormatArg(t.SoundFile)} {ConfigPersistence.FormatArg(t.Speak)}{(t.Eval ? " eval" : "")}{(t.MatchAll ? " matchall" : "")}{(t.MultiLine ? " multiline" : "")}");
 
     public static IEnumerable<string> SubstituteLines(IEnumerable<SubstituteRule> rules) =>
         rules.Select(r =>
@@ -58,7 +58,7 @@ public static class CfgFormat
 
     public static IEnumerable<string> GagLines(IEnumerable<GagRule> rules) =>
         rules.Select(r =>
-            $"#gag add {ConfigPersistence.FormatArg(r.Pattern)} {ConfigPersistence.FormatArg(r.ClassName)}");
+            $"#gag add {ConfigPersistence.FormatArg(r.Pattern)} {ConfigPersistence.FormatArg(r.ClassName)}{(r.MultiLine ? " multiline" : "")}");
 
     /// <summary><c>#shunt add {pattern} {window} {class}[ copy]</c> (public #248).
     /// The class slot is always written so the trailing keyword can never be

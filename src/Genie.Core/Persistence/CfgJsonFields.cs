@@ -69,7 +69,7 @@ public static class CfgJsonFields
                 var m = Find(r);
                 engine.AddTrigger(r.Pattern, r.Action, m?.CaseSensitive ?? r.CaseSensitive,
                                   m?.IsEnabled ?? r.IsEnabled, r.ClassName, r.SoundFile, r.Speak,
-                                  r.Eval, r.MatchAll).Scope = r.Scope;
+                                  r.Eval, r.MatchAll, r.MultiLine).Scope = r.Scope;
             }
             return;
         }
@@ -165,7 +165,7 @@ public static class CfgJsonFields
             {
                 var m = Find(r);
                 engine.AddRule(r.Pattern, m?.CaseSensitive ?? r.CaseSensitive,
-                               m?.IsEnabled ?? r.IsEnabled, r.ClassName).Scope = r.Scope;
+                               m?.IsEnabled ?? r.IsEnabled, r.ClassName, r.MultiLine).Scope = r.Scope;
             }
             return;
         }
