@@ -33,6 +33,15 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **A hyphen next to a digit in a name is text in a script condition.**
+  `if (%bag != 0)` failed with a warning when `%bag` held `tier-2 pouch`, and
+  `3-stone ring` and `3-carat ring` compared as equal, because the hyphen was
+  read as subtraction. A word, a hyphen and a number followed by another word
+  (`tier-2 pouch`), digits that run into letters (`tier-2nd`), and a number
+  joined to a word (`3-stone ring`) are now read as text, as in Genie 4.
+  Subtraction is unchanged for `10-3`, `%count-1` and `abc-5`; a name that
+  ends in a number on its own, such as `mark-3`, still needs quotes.
+  ([#560](https://github.com/GenieClient/Genie5/issues/560))
 - **`#math` works.**
   `#math <variable> <operation> <number>` showed "Unknown command: math", so
   `put #math kills add 1` left the variable unchanged. It now adds,
