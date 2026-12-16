@@ -109,7 +109,7 @@ public static class RuleFileLiveReload
                 var character = Character<SubstitutePersistenceModel>();
                 var global    = Global<SubstitutePersistenceModel>();
                 static SubstituteRule Add(SubstituteEngine e, SubstitutePersistenceModel m) =>
-                    e.AddRule(m.Pattern, m.Replacement, m.CaseSensitive, m.IsEnabled, m.ClassName, m.WholeWord);
+                    e.AddRule(m.Pattern, m.Replacement, m.CaseSensitive, m.IsEnabled, m.ClassName, m.WholeWord, m.MultiLine);
                 substitutes.Clear();
                 var layered = ScopedRuleLoader.Layer(character, global, x => x.Pattern);
                 foreach (var (m, scope) in layered) Add(substitutes, m).Scope = scope;

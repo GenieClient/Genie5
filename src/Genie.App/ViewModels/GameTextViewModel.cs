@@ -414,14 +414,12 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
             if (_highlights is { MultiLineEnabled: true, HasMultiLineRules: true } hl)
             {
                 if (_highlightContext.Depth != hl.MultiLineDepth) _highlightContext.Depth = hl.MultiLineDepth;
-                if (_highlightContext.Count > 0)
-                {
-                    // Snapshot the PRECEDING lines (oldest first) before pushing
-                    // this one — the tail of the joined buffer is the line itself.
-                    var ctx = new string[_highlightContext.Count];
-                    for (int i = 0; i < ctx.Length; i++) ctx[i] = _highlightContext.At(i);
-                    context = ctx;
-                }
+                // Snapshot the PRECEDING lines (oldest first) before pushing
+                // this one — the tail of the joined buffer is the line itself.
+                // Depth - 1 of them, so depth means the same total reach here
+                // as it does for triggers, gags and substitutes.
+                var ctx = _highlightContext.NewestToArray(_highlightContext.Depth - 1);
+                if (ctx.Length > 0) context = ctx;
             }
             _highlightContext.Push(text);
         }

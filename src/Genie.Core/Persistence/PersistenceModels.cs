@@ -88,6 +88,8 @@ public sealed class SubstitutePersistenceModel
     /// written before it existed, which deserialize to false — the behaviour
     /// those rules already had.</summary>
     public bool   WholeWord     { get; set; }
+    /// <summary>Opt-in multi-line matching (public #22). Absent in older files → false.</summary>
+    public bool   MultiLine     { get; set; }
 }
 
 public sealed class GagPersistenceModel

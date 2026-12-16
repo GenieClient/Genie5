@@ -137,7 +137,7 @@ public static class CfgJsonFields
             {
                 var m = Find(r);
                 engine.AddRule(r.Pattern, r.Replacement, m?.CaseSensitive ?? r.CaseSensitive,
-                               m?.IsEnabled ?? r.IsEnabled, r.ClassName, r.WholeWord).Scope = r.Scope;
+                               m?.IsEnabled ?? r.IsEnabled, r.ClassName, r.WholeWord, r.MultiLine).Scope = r.Scope;
             }
             return;
         }

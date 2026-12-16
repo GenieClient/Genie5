@@ -57,6 +57,8 @@
           <CheckBox Name="CaseSensitiveCheck" Content="Case sensitive"/>
           <CheckBox Name="WholeWordCheck"     Content="Whole words only"
                     ToolTip.Tip="Match only at word boundaries, so a substitute for &quot;take&quot; does not rewrite the inside of &quot;mistake&quot;. Same as the wholeword keyword on #substitute add."/>
+          <CheckBox Name="MultiLineCheck"     Content="Multi-line"
+                    ToolTip.Tip="Match against the last few lines joined together (^ and $ anchor per line); only the part of the match on the current line is rewritten. Needs the Multi-line Rules master toggle on."/>
           <CheckBox Name="EnabledCheck"       Content="Enabled" IsChecked="True"/>
           <StackPanel Name="ScopeGroup" Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Scope:" VerticalAlignment="Center"/>

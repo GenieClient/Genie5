@@ -86,6 +86,7 @@ public partial class SubstitutesPanel : UserControl
         ClassBox.Text                = rule.ClassName;
         CaseSensitiveCheck.IsChecked = rule.CaseSensitive;
         WholeWordCheck.IsChecked     = rule.WholeWord;
+        MultiLineCheck.IsChecked     = rule.MultiLine;
         EnabledCheck.IsChecked       = rule.IsEnabled;
         ScopeBox.SelectedIndex       = ScopeEditing.ToIndex(rule.Scope);
         StatusText.Text              = string.Empty;
@@ -99,6 +100,7 @@ public partial class SubstitutesPanel : UserControl
         var className     = ClassBox.Text?.Trim() ?? string.Empty;
         var caseSensitive = CaseSensitiveCheck.IsChecked == true;
         var wholeWord     = WholeWordCheck.IsChecked == true;
+        var multiLine     = MultiLineCheck.IsChecked == true;
         var enabled       = EnabledCheck.IsChecked == true;
 
         if (string.IsNullOrEmpty(pattern)) { StatusText.Text = "Pattern is required."; return; }
@@ -108,13 +110,17 @@ public partial class SubstitutesPanel : UserControl
 
         var existing = _engine.Rules.FirstOrDefault(r => r.Pattern == pattern);
         _engine.RemoveRule(pattern);
-        var added = _engine.AddRule(pattern, replacement, caseSensitive, enabled, className, wholeWord);
+        var added = _engine.AddRule(pattern, replacement, caseSensitive, enabled, className, wholeWord, multiLine);
         added.Scope = _scopeCtx?.TwoLayers == true
             ? ScopeEditing.FromIndex(ScopeBox.SelectedIndex)
             : existing?.Scope ?? RuleScope.Character;
         Refresh();
         _onChanged?.Invoke();
-        StatusText.Text = "Saved.";
+        // Public #22: the master toggle defaults off — say so rather than let a
+        // freshly flagged rule fail silently.
+        StatusText.Text = multiLine && !_engine.MultiLineEnabled
+            ? "Saved. Multi-line matching is off — `#config multiline on` (File ▸ Master Toggles) to enable it."
+            : "Saved.";
     }
 
     private async void OnDelete(object? sender, RoutedEventArgs e)
@@ -179,7 +185,7 @@ public partial class SubstitutesPanel : UserControl
         if (_engine is null) return;
         _engine.RemoveRule(rule.Pattern);
         _engine.AddRule(rule.Pattern, rule.Replacement, rule.CaseSensitive,
-                        isEnabled: false, rule.ClassName, rule.WholeWord).Scope = RuleScope.Character;
+                        isEnabled: false, rule.ClassName, rule.WholeWord, rule.MultiLine).Scope = RuleScope.Character;
         ClearForm();
         Refresh();
         _onChanged?.Invoke();
@@ -244,6 +250,7 @@ public partial class SubstitutesPanel : UserControl
         ClassBox.Text                = string.Empty;
         CaseSensitiveCheck.IsChecked = false;
         WholeWordCheck.IsChecked     = false;
+        MultiLineCheck.IsChecked     = false;
         EnabledCheck.IsChecked       = true;
         ScopeBox.SelectedIndex       = 0;   // new rules default to This character
         StatusText.Text              = string.Empty;

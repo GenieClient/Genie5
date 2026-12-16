@@ -95,6 +95,38 @@ public sealed class LineRing
         return sb.ToString();
     }
 
+    /// <summary>
+    /// The newest <paramref name="count"/> lines joined with <c>'\n'</c>, oldest
+    /// first (fewer if the ring holds fewer). For an engine that evaluates a line
+    /// BEFORE pushing it (substitutes) and a consumer that stamps context before
+    /// the line is added (highlights): pass <c>Depth - 1</c> so "depth" means the
+    /// same thing everywhere — the total lines a pattern sees, current included.
+    /// </summary>
+    public string JoinNewest(int count)
+    {
+        count = Math.Min(count, _count);
+        if (count <= 0) return string.Empty;
+        if (count == 1) return At(_count - 1);
+        var sb = new System.Text.StringBuilder();
+        for (int i = _count - count; i < _count; i++)
+        {
+            if (i > _count - count) sb.Append('\n');
+            sb.Append(At(i));
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>The newest <paramref name="count"/> lines as a fresh array, oldest
+    /// first (fewer if the ring holds fewer); empty array when none.</summary>
+    public string[] NewestToArray(int count)
+    {
+        count = Math.Min(count, _count);
+        if (count <= 0) return Array.Empty<string>();
+        var arr = new string[count];
+        for (int i = 0; i < count; i++) arr[i] = At(_count - count + i);
+        return arr;
+    }
+
     /// <summary>Does <paramref name="matchIndex"/>..<paramref name="matchIndex"/>+<paramref name="matchLength"/>
     /// touch the tail line that starts at <paramref name="tailStart"/>? A zero-length
     /// match counts when it sits inside (or at the start of) the tail. This is the

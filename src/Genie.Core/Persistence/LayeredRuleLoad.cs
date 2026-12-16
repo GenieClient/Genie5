@@ -163,7 +163,7 @@ public static class LayeredRuleLoad
         Load<SubstitutePersistenceModel>("substitutes.json", m =>
         {
             s.Substitutes.RemoveRule(m.Pattern);
-            s.Substitutes.AddRule(m.Pattern, m.Replacement, m.CaseSensitive, m.IsEnabled, m.ClassName, m.WholeWord);
+            s.Substitutes.AddRule(m.Pattern, m.Replacement, m.CaseSensitive, m.IsEnabled, m.ClassName, m.WholeWord, m.MultiLine);
         });
         Load<GagPersistenceModel>("gags.json", m =>
         {
@@ -261,7 +261,7 @@ public static class LayeredRuleLoad
                 global.Substitutes.Rules, x => x.Pattern))
             {
                 substitutes.RemoveRule(r.Pattern);
-                substitutes.AddRule(r.Pattern, r.Replacement, r.CaseSensitive, r.IsEnabled, r.ClassName, r.WholeWord).Scope = scope;
+                substitutes.AddRule(r.Pattern, r.Replacement, r.CaseSensitive, r.IsEnabled, r.ClassName, r.WholeWord, r.MultiLine).Scope = scope;
             }
 
         if (gags is not null)
@@ -367,7 +367,7 @@ public static class LayeredRuleLoad
                 var r = global.Substitutes.Rules.FirstOrDefault(x => Same(x.Pattern));
                 if (r is null) return false;
                 substitutes.AddRule(r.Pattern, r.Replacement, r.CaseSensitive, r.IsEnabled, r.ClassName,
-                                    r.WholeWord).Scope = RuleScope.Global;
+                                    r.WholeWord, r.MultiLine).Scope = RuleScope.Global;
                 return true;
             }
             case "gags.json":

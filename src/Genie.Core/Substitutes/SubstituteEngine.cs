@@ -1,6 +1,7 @@
 ﻿using System.Text.RegularExpressions;
 using Genie.Core.Classes;
 using Genie.Core.Diagnostics;
+using Genie.Core.Rules;
 
 namespace Genie.Core.Substitutes;
 
@@ -11,10 +12,12 @@ public sealed class SubstituteRule
     private bool    _safe = true;
     private readonly StringComparison _cmp;
 
-    public SubstituteRule(string pattern, string replacement, bool caseSensitive = false, bool isEnabled = true, string className = "", bool safe = true, bool wholeWord = false)
+    public SubstituteRule(string pattern, string replacement, bool caseSensitive = false, bool isEnabled = true, string className = "", bool safe = true, bool wholeWord = false,
+                          bool multiLine = false)
     {
         Pattern = pattern; Replacement = replacement; CaseSensitive = caseSensitive; IsEnabled = isEnabled; ClassName = className;
         WholeWord = wholeWord;
+        MultiLine = multiLine;
         _cmp = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         _mayHaveVars = replacement.Contains('$');
         Rebuild(safe);
@@ -33,6 +36,17 @@ public sealed class SubstituteRule
     /// at all, and that <c>#</c>b is the thing to reach for.
     /// </summary>
     public bool WholeWord { get; }
+
+    /// <summary>
+    /// Opt-in multi-line matching (public #22). With the master toggle on, the
+    /// pattern runs against the preceding lines joined to the current one
+    /// (<c>^</c>/<c>$</c> per line). For every match that touches the current
+    /// line, ONLY the segment lying on the current line is replaced (with
+    /// <c>$1</c>-style group references honoured); earlier lines — already on
+    /// screen — are never rewritten. Fixed at construction because it changes
+    /// how the regex is compiled.
+    /// </summary>
+    public bool MultiLine { get; }
 
     /// <summary>Config layer this rule lives in (public #257) — which file it
     /// saves back to. Not serialized: scope IS the file it came from.</summary>
@@ -70,10 +84,50 @@ public sealed class SubstituteRule
         catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Substitutes); return line; }
     }
 
+    /// <summary>
+    /// Multi-line variant of <see cref="Apply(string, Func{string,string}?)"/>
+    /// (public #22). <paramref name="joined"/> is the preceding lines + newline +
+    /// <paramref name="line"/>, whose first character sits at <paramref name="tailStart"/>.
+    /// Returns the rewritten current line — or the very same <paramref name="line"/>
+    /// reference when nothing changed, so callers' <c>ReferenceEquals</c>
+    /// "unchanged" test keeps working.
+    /// </summary>
+    public string ApplyIn(string joined, int tailStart, string line, Func<string, string>? expandVariables)
+    {
+        if (_regex is null || !IsEnabled) return line;
+        if (_safe && _hint is not null && !joined.Contains(_hint, _cmp)) return line;
+
+        var replacement = _mayHaveVars && expandVariables is not null
+            ? expandVariables(Replacement)
+            : Replacement;
+
+        try
+        {
+            System.Text.StringBuilder? sb = null;
+            var cursor = tailStart;                       // next unconsumed index in `joined`
+            foreach (Match m in _regex.Matches(joined))
+            {
+                if (!m.Success || m.Length == 0) continue;
+                if (!LineRing.IntersectsTail(m.Index, m.Length, tailStart)) continue;
+                var segStart = Math.Max(m.Index, tailStart);
+                var segEnd   = m.Index + m.Length;
+                sb ??= new System.Text.StringBuilder(line.Length + replacement.Length);
+                sb.Append(joined, cursor, segStart - cursor);
+                sb.Append(m.Result(replacement));
+                cursor = segEnd;
+            }
+            if (sb is null) return line;
+            sb.Append(joined, cursor, joined.Length - cursor);
+            return sb.ToString();
+        }
+        catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Substitutes); return line; }
+    }
+
     internal void Rebuild(bool safe)
     {
         _safe = safe;
-        var opts = RegexOptions.Compiled | (CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
+        var opts = RegexOptions.Compiled | (CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase)
+                 | (MultiLine ? RegexOptions.Multiline : RegexOptions.None);
         // Whole-word wraps the WHOLE pattern in a non-capturing group before
         // anchoring it, so a pattern with alternation still means what it
         // looks like: "\b(?:cat|dog)\b", not "\bcat|dog\b" (which would anchor
@@ -95,7 +149,42 @@ public sealed class SubstituteEngine
     // mutation throws; the hot path iterates this stable array instead,
     // rebuilt after every mutation.
     private volatile SubstituteRule[] _snapshot = Array.Empty<SubstituteRule>();
-    private void Resnap() => _snapshot = _rules.ToArray();
+    private void Resnap()
+    {
+        _snapshot = _rules.ToArray();
+        _multiLineCount = _snapshot.Count(r => r.MultiLine);
+    }
+
+    // ── Multi-line matching (public #22) ───────────────────────────────────
+    // Same staging discipline as the trigger / gag engines: the ring is touched
+    // only inside Apply; toggle / depth / reset requests are applied there. The
+    // ring holds lines AS DISPLAYED (after every substitute ran), because that
+    // is the text the user is looking at when they write the pattern.
+    private readonly LineRing _ring = new();
+    private volatile int  _multiLineCount;
+    private volatile int  _depth = LineRing.DefaultDepth;
+    private volatile bool _resetHistory;
+    private bool _multiLineEnabled;
+
+    /// <summary>Master toggle (<c>#config multiline</c>). Off = multiline rules
+    /// rewrite single-line only and no join is built. Turning it on resets the
+    /// history so pre-toggle lines cannot complete a match.</summary>
+    public bool MultiLineEnabled
+    {
+        get => _multiLineEnabled;
+        set { if (_multiLineEnabled == value) return; _multiLineEnabled = value; if (value) ResetHistory(); }
+    }
+
+    /// <summary>Lines a multiline rule sees (<c>#config multilinedepth</c>), clamped 2–50.</summary>
+    public int MultiLineDepth { get => _depth; set => _depth = LineRing.Clamp(value); }
+
+    /// <summary>Forget buffered lines (connect / disconnect) — applied on the
+    /// next <see cref="Apply"/>.</summary>
+    public void ResetHistory() => _resetHistory = true;
+
+    /// <summary>Diagnostic: how many joined buffers were built (0 while no
+    /// multiline rule exists or the master toggle is off).</summary>
+    public long MultiLineJoins { get; private set; }
     public IReadOnlyList<SubstituteRule> Rules => _rules;
     public ClassEngine? Classes { get; set; }
 
@@ -119,9 +208,10 @@ public sealed class SubstituteEngine
         set { if (_safetyEnabled == value) return; _safetyEnabled = value; foreach (var r in _rules) r.Rebuild(value); }
     }
 
-    public SubstituteRule AddRule(string pattern, string replacement, bool caseSensitive = false, bool isEnabled = true, string className = "", bool wholeWord = false)
+    public SubstituteRule AddRule(string pattern, string replacement, bool caseSensitive = false, bool isEnabled = true, string className = "", bool wholeWord = false,
+                                  bool multiLine = false)
     {
-        var rule = new SubstituteRule(pattern, replacement, caseSensitive, isEnabled, className, _safetyEnabled, wholeWord);
+        var rule = new SubstituteRule(pattern, replacement, caseSensitive, isEnabled, className, _safetyEnabled, wholeWord, multiLine);
         _rules.Add(rule);
         Resnap();
         if (!string.IsNullOrEmpty(className)) Classes?.Ensure(className);
@@ -139,12 +229,38 @@ public sealed class SubstituteEngine
 
     public string Apply(string line)
     {
-        if (!Enabled) return line;
-        foreach (var rule in _snapshot)
+        if (_resetHistory) { _resetHistory = false; _ring.Clear(); }
+        if (_ring.Depth != _depth) _ring.Depth = _depth;
+
+        var result = line;
+        if (Enabled)
         {
-            if (Classes is not null && !Classes.IsActive(rule.ClassName)) continue;
-            line = rule.Apply(line, ExpandVariables);
+            // The prefix (earlier lines + newline) is built lazily, once per
+            // Apply, and only when a multiline rule exists AND the toggle is on.
+            // Each multiline rule then joins it to the line AS REWRITTEN SO FAR,
+            // so rules chain across the current line exactly as they do today.
+            var multi = _multiLineEnabled && _multiLineCount > 0;
+            string? prefix = null;
+            foreach (var rule in _snapshot)
+            {
+                if (Classes is not null && !Classes.IsActive(rule.ClassName)) continue;
+                if (multi && rule.MultiLine)
+                {
+                    if (prefix is null)
+                    {
+                        // Depth - 1 earlier lines + the current line = Depth lines,
+                        // the same reach a trigger or gag of the same depth has.
+                        prefix = _ring.Count == 0 ? string.Empty : _ring.JoinNewest(_ring.Depth - 1) + '\n';
+                        MultiLineJoins++;
+                    }
+                    result = rule.ApplyIn(prefix + result, prefix.Length, result, ExpandVariables);
+                }
+                else result = rule.Apply(result, ExpandVariables);
+            }
         }
-        return line;
+        // Buffer what the user will SEE — gagged-later lines included, since
+        // they still happened and later patterns may lean on them.
+        _ring.Push(result);
+        return result;
     }
 }

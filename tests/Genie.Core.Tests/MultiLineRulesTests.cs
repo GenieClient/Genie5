@@ -82,6 +82,20 @@ public class MultiLineRulesTests : IDisposable
     }
 
     [Fact]
+    public void JoinNewest_and_NewestToArray_take_from_the_tail()
+    {
+        var ring = new LineRing(4);
+        foreach (var l in new[] { "a", "b", "c", "d", "e" }) ring.Push(l);   // holds b c d e
+        Assert.Equal("d\ne", ring.JoinNewest(2));
+        Assert.Equal("e",    ring.JoinNewest(1));
+        Assert.Equal("b\nc\nd\ne", ring.JoinNewest(99));                    // clamped to Count
+        Assert.Equal("", ring.JoinNewest(0));
+        Assert.Equal(new[] { "c", "d", "e" }, ring.NewestToArray(3));
+        Assert.Empty(ring.NewestToArray(0));
+        Assert.Empty(new LineRing(3).NewestToArray(2));
+    }
+
+    [Fact]
     public void IntersectsTail_counts_only_matches_touching_the_current_line()
     {
         // joined = "abc\nxyz", tail starts at 4

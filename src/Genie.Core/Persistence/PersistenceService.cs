@@ -184,6 +184,7 @@ public sealed class PersistenceService
             IsEnabled     = r.IsEnabled,
             ClassName     = r.ClassName,
             WholeWord     = r.WholeWord,
+            MultiLine     = r.MultiLine,
         });
         File.WriteAllText(path, JsonSerializer.Serialize(data, _options));
     }

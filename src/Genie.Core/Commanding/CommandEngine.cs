@@ -3225,21 +3225,27 @@ public sealed class CommandEngine
             return;
         }
 
+        // Trailing keywords, same shape as #trigger add's eval/matchall, so they
+        // cannot shift the positional class slot (public #245 wholeword, public
+        // #22 multiline). Copied to a List because the caller hands this in
+        // read-only. Extracted for the implicit form too — it used to ignore
+        // `wholeword`.
+        var args      = parts.ToList();
+        var wholeWord = ExtractFlag(args, "wholeword");
+        var multiLine = ExtractFlag(args, "multiline");
+        parts         = args;
+        var subFlags  = (wholeWord ? " (whole word)" : "") + (multiLine ? " (multiline)" : "");
+
         if (sub == "add")
         {
-            // Trailing keyword, same shape as #trigger add's eval/matchall, so
-            // it cannot shift the positional class slot (public #245). Copied to
-            // a List because the caller hands this in read-only.
-            var args      = parts.ToList();
-            var wholeWord = ExtractFlag(args, "wholeword");
-            parts         = args;
-            if (parts.Count < 4) { _host.Echo("Usage: #substitute add {pattern} {replacement} [{class}] [wholeword]"); return; }
+            if (parts.Count < 4) { _host.Echo("Usage: #substitute add {pattern} {replacement} [{class}] [wholeword] [multiline]"); return; }
             var pattern     = parts[2];
             var replacement = parts[3];
             var cls         = parts.Count > 4 ? parts[4] : "";
             Substitutes.RemoveRule(pattern);
-            Substitutes.AddRule(pattern, replacement, false, true, cls, wholeWord);
-            EchoRule($"Substitute added: {pattern} → {replacement}{(wholeWord ? " (whole word)" : "")}");
+            Substitutes.AddRule(pattern, replacement, false, true, cls, wholeWord, multiLine);
+            EchoRule($"Substitute added: {pattern} → {replacement}{subFlags}");
+            if (multiLine) EchoMultiLineHint();
             return;
         }
 
@@ -3250,8 +3256,9 @@ public sealed class CommandEngine
             var replacement = parts[2];
             var cls         = parts.Count > 3 ? parts[3] : "";
             Substitutes.RemoveRule(pattern);
-            Substitutes.AddRule(pattern, replacement, false, true, cls);
-            EchoRule($"Substitute added: {pattern} → {replacement}");
+            Substitutes.AddRule(pattern, replacement, false, true, cls, wholeWord, multiLine);
+            EchoRule($"Substitute added: {pattern} → {replacement}{subFlags}");
+            if (multiLine) EchoMultiLineHint();
         }
     }
 
@@ -3268,7 +3275,8 @@ public sealed class CommandEngine
                 r.Pattern.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0) continue;
             var flag = r.IsEnabled ? "" : " (disabled)";
             var cls  = string.IsNullOrEmpty(r.ClassName) ? "" : $" [{r.ClassName}]";
-            _host.Echo($"{r.Pattern} → {r.Replacement}{cls}{flag}");
+            var opts = (r.WholeWord ? " (wholeword)" : "") + (r.MultiLine ? " (multiline)" : "");
+            _host.Echo($"{r.Pattern} → {r.Replacement}{cls}{opts}{flag}");
             shown++;
         }
         if (shown == 0) _host.Echo("None.");
@@ -3302,7 +3310,7 @@ public sealed class CommandEngine
                 return;
             }
             foreach (var m in models)
-                Substitutes.AddRule(m.Pattern, m.Replacement, m.CaseSensitive, m.IsEnabled, m.ClassName, m.WholeWord);
+                Substitutes.AddRule(m.Pattern, m.Replacement, m.CaseSensitive, m.IsEnabled, m.ClassName, m.WholeWord, m.MultiLine);
             SaveSubstitutes();
             EchoJsonHealed("substitutes.cfg", models.Count);
             return;

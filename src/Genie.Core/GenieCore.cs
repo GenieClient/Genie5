@@ -1982,6 +1982,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         Gags.MultiLineDepth       = Config.MultiLineDepth;
         Highlights.MultiLineEnabled = Config.MultiLine;
         Highlights.MultiLineDepth   = Config.MultiLineDepth;
+        Substitutes.MultiLineEnabled = Config.MultiLine;
+        Substitutes.MultiLineDepth   = Config.MultiLineDepth;
     }
 
     void ICommandHost.StopScript(string? name)
@@ -2546,6 +2548,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     {
         Triggers.ResetHistory();
         Gags.ResetHistory();
+        Substitutes.ResetHistory();
     }
 
     private async Task TeardownConnectionAsync()
