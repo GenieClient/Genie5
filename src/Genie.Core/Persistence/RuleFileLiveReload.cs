@@ -76,7 +76,7 @@ public static class RuleFileLiveReload
                 static HighlightRule Add(HighlightEngine e, HighlightPersistenceModel m) =>
                     e.AddRule(m.Pattern, m.ForegroundColor, m.BackgroundColor,
                         Enum.TryParse<HighlightMatchType>(m.MatchType, out var mt) ? mt : HighlightMatchType.String,
-                        m.CaseSensitive, m.IsEnabled, m.ClassName, m.SoundFile, m.Speak, m.Windows);
+                        m.CaseSensitive, m.IsEnabled, m.ClassName, m.SoundFile, m.Speak, m.Windows, m.MultiLine);
                 highlights.Clear();
                 var layered = ScopedRuleLoader.Layer(character, global, x => x.Pattern);
                 foreach (var (m, scope) in layered) Add(highlights, m).Scope = scope;

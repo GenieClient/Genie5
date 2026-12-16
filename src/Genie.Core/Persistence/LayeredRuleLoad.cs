@@ -152,7 +152,7 @@ public static class LayeredRuleLoad
             s.Highlights.RemoveRule(m.Pattern);
             s.Highlights.AddRule(m.Pattern, m.ForegroundColor, m.BackgroundColor,
                 Enum.TryParse<HighlightMatchType>(m.MatchType, out var mt) ? mt : HighlightMatchType.String,
-                m.CaseSensitive, m.IsEnabled, m.ClassName, m.SoundFile, m.Speak, m.Windows);
+                m.CaseSensitive, m.IsEnabled, m.ClassName, m.SoundFile, m.Speak, m.Windows, m.MultiLine);
         });
         Load<TriggerPersistenceModel>("triggers.json", m =>
         {
@@ -242,7 +242,7 @@ public static class LayeredRuleLoad
                 highlights.RemoveRule(r.Pattern);
                 highlights.AddRule(r.Pattern, r.ForegroundColor, r.BackgroundColor, r.MatchType,
                                    r.CaseSensitive, r.IsEnabled, r.ClassName, r.SoundFile, r.Speak,
-                                   r.Windows).Scope = scope;
+                                   r.Windows, r.MultiLine).Scope = scope;
             }
 
         if (triggers is not null)
@@ -349,7 +349,7 @@ public static class LayeredRuleLoad
                 if (r is null) return false;
                 highlights.AddRule(r.Pattern, r.ForegroundColor, r.BackgroundColor, r.MatchType,
                                    r.CaseSensitive, r.IsEnabled, r.ClassName, r.SoundFile, r.Speak,
-                                   r.Windows).Scope = RuleScope.Global;
+                                   r.Windows, r.MultiLine).Scope = RuleScope.Global;
                 return true;
             }
             case "triggers.json":

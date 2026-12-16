@@ -1980,6 +1980,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         Triggers.MultiLineDepth   = Config.MultiLineDepth;
         Gags.MultiLineEnabled     = Config.MultiLine;
         Gags.MultiLineDepth       = Config.MultiLineDepth;
+        Highlights.MultiLineEnabled = Config.MultiLine;
+        Highlights.MultiLineDepth   = Config.MultiLineDepth;
     }
 
     void ICommandHost.StopScript(string? name)

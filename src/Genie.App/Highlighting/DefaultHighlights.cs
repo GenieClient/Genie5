@@ -192,12 +192,13 @@ public static partial class DefaultHighlights
                                                  IReadOnlyList<LinkSpan>? links = null,
                                                  IReadOnlyList<BoldSpan>? boldSpans = null,
                                                  IReadOnlyList<PresetSpan>? presetSpans = null,
-                                                 string window = "main")
+                                                 string window = "main",
+                                                 IReadOnlyList<string>? context = null)
     {
         if (string.IsNullOrEmpty(text))
             return new[] { new Run(string.Empty) };
 
-        var map = BuildStyleMap(text, links, boldSpans, presetSpans, window);
+        var map = BuildStyleMap(text, links, boldSpans, presetSpans, window, context);
         return EmitInlines(text, map);
     }
 
@@ -237,7 +238,8 @@ public static partial class DefaultHighlights
                                          IReadOnlyList<LinkSpan>? links = null,
                                          IReadOnlyList<BoldSpan>? boldSpans = null,
                                          IReadOnlyList<PresetSpan>? presetSpans = null,
-                                         string window = "main")
+                                         string window = "main",
+                                         IReadOnlyList<string>? context = null)
     {
         if (string.IsNullOrEmpty(text))
             return new StyleMap([], [], [], []);
@@ -319,6 +321,15 @@ public static partial class DefaultHighlights
         {
             void ApplyUserHighlights()
             {
+                // Multi-line rules (public #22): the joined buffer — the line's
+                // stamped context + newline + the line itself — is built lazily,
+                // once per paint, and only when a multiline rule actually applies
+                // here. With the toggle off, or for a line stamped before the
+                // first multiline rule existed (no context), such a rule paints
+                // as an ordinary single-line regex.
+                var multi = engine.MultiLineEnabled && context is { Count: > 0 };
+                string? joined = null; int tailStart = 0;
+
                 // RuleSnapshot, not Rules (#251): this runs on the UI render
                 // path while `#highlight add` from a script mutates the engine
                 // on the game thread — the snapshot array is a stable
@@ -339,7 +350,19 @@ public static partial class DefaultHighlights
                     var ruleBrush = GetUserBrush(rule.ForegroundColor);
                     var ruleBg    = GetUserBrush(rule.BackgroundColor);
                     var matched   = false;
-                    foreach (var (start, length) in rule.GetMatchPositions(text))
+                    IEnumerable<(int Start, int Length)> positions;
+                    if (multi && rule.MultiLine && rule.MatchType == HighlightMatchType.Regex)
+                    {
+                        if (joined is null)
+                        {
+                            joined    = string.Join('\n', context!) + '\n' + text;
+                            tailStart = joined.Length - text.Length;
+                        }
+                        positions = rule.GetMatchPositionsIn(joined, tailStart);
+                    }
+                    else positions = rule.GetMatchPositions(text);
+
+                    foreach (var (start, length) in positions)
                     {
                         matched = true;
                         if (ruleBrush is null && ruleBg is null) continue; // match-only (sound/TTS)

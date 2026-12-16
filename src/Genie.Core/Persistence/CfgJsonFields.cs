@@ -106,7 +106,7 @@ public static class CfgJsonFields
                 engine.AddRule(r.Pattern, r.ForegroundColor, r.BackgroundColor, r.MatchType,
                                m?.CaseSensitive ?? r.CaseSensitive, m?.IsEnabled ?? r.IsEnabled,
                                r.ClassName, r.SoundFile, r.Speak,
-                               m is null ? r.Windows : m.Windows).Scope = r.Scope;
+                               m is null ? r.Windows : m.Windows, r.MultiLine).Scope = r.Scope;
             }
             return;
         }

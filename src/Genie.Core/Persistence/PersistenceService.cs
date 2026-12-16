@@ -111,6 +111,7 @@ public sealed class PersistenceService
             SoundFile = r.SoundFile,
             Speak = r.Speak,
             Windows = r.Windows.ToList(),
+            MultiLine = r.MultiLine,
         });
         File.WriteAllText(path, JsonSerializer.Serialize(data, _options));
     }

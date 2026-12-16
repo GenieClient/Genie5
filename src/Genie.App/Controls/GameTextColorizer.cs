@@ -34,7 +34,7 @@ internal sealed class GameLineEntry
         // same), so they never build a map — and never fire highlight sound / TTS.
         if (!line.IsEcho)
             Map = DefaultHighlights.BuildStyleMap(
-                line.Text, line.Links, line.BoldSpans, line.PresetSpans, line.Window);
+                line.Text, line.Links, line.BoldSpans, line.PresetSpans, line.Window, line.Context);
     }
 
     internal TextLine Line { get; }

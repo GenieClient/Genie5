@@ -150,8 +150,20 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
         return delivered && !rule.Copy;
     }
 
+    // ── Multi-line highlight context (public #22) ──────────────────────────
+    // Highlights paint at render time, so a multiline highlight cannot read the
+    // engine's history the way triggers do — by then later lines have arrived.
+    // Instead each GAME line is stamped, on arrival, with the preceding lines it
+    // may match against (TextLine.Context: a small array of string refs). Only
+    // game text feeds the ring — echoes and prompts are not game lines — and
+    // stamping happens only while the master toggle is on AND a multiline
+    // highlight rule exists, so the default cost is one reference push.
+    private readonly Genie.Core.Rules.LineRing _highlightContext = new();
+    private Genie.Core.Highlights.HighlightEngine? _highlights;
+
     public void Attach(GenieCore core)
     {
+        _highlights = core.Highlights;
         // Scrollback cap read live from config — see MaxLines.
         _maxLinesProvider = () => core.Config?.ScrollbackLines ?? 2000;
         // Copy-on-select read live from config — see CopyOnSelect.
@@ -396,7 +408,24 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
             bolds   = bolds?.Select(s   => s with { Start = s.Start + shift }).ToList();
             presets = presets?.Select(s => s with { Start = s.Start + shift }).ToList();
         }
-        Lines.Add(new TextLine(text, color, links, bolds, presets, Mono: mono, EchoPreset: echoPreset));
+        IReadOnlyList<string>? context = null;
+        if (!isPrompt && color != StreamColor.System)
+        {
+            if (_highlights is { MultiLineEnabled: true, HasMultiLineRules: true } hl)
+            {
+                if (_highlightContext.Depth != hl.MultiLineDepth) _highlightContext.Depth = hl.MultiLineDepth;
+                if (_highlightContext.Count > 0)
+                {
+                    // Snapshot the PRECEDING lines (oldest first) before pushing
+                    // this one — the tail of the joined buffer is the line itself.
+                    var ctx = new string[_highlightContext.Count];
+                    for (int i = 0; i < ctx.Length; i++) ctx[i] = _highlightContext.At(i);
+                    context = ctx;
+                }
+            }
+            _highlightContext.Push(text);
+        }
+        Lines.Add(new TextLine(text, color, links, bolds, presets, Mono: mono, EchoPreset: echoPreset, Context: context));
         TrimScrollback();
         // Only a prompt line arms the dedup; every other line clears it so the
         // next prompt is allowed through (Genie 4 LastRowWasPrompt semantics).
@@ -537,7 +566,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
     }
 
     /// <summary>Empty the main game window (Genie 4 <c>#clear</c>).</summary>
-    public void Clear() => Lines.Clear();
+    public void Clear() { Lines.Clear(); _highlightContext.Clear(); }
 
     public void AddEcho(string text, string? color, bool mono)
     {
@@ -572,7 +601,8 @@ public record TextLine(string Text, StreamColor Color,
                        bool Mono = false,
                        string Window = "main",
                        InlineImage? Image = null,
-                       string? EchoPreset = null)
+                       string? EchoPreset = null,
+                       IReadOnlyList<string>? Context = null)
 {
     public bool IsEcho => Color == StreamColor.System;
 
@@ -648,7 +678,7 @@ public record TextLine(string Text, StreamColor Color,
             // maps, stat tables, appraisals — keeps its highlights but renders
             // in the monospace font, so a proportional game font doesn't break
             // the column alignment (public #178).
-            var inlines = DefaultHighlights.Tokenize(Text, Links, BoldSpans, PresetSpans, Window);
+            var inlines = DefaultHighlights.Tokenize(Text, Links, BoldSpans, PresetSpans, Window, Context);
             if (Mono)
                 foreach (var inl in inlines)
                 {

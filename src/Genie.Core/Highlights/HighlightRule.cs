@@ -15,7 +15,7 @@ public sealed class HighlightRule
                          HighlightMatchType matchType = HighlightMatchType.String,
                          bool caseSensitive = false, bool isEnabled = true, string className = "",
                          bool safe = true, string soundFile = "", string speak = "",
-                         IEnumerable<string>? windows = null)
+                         IEnumerable<string>? windows = null, bool multiLine = false)
     {
         Pattern         = pattern;
         ForegroundColor = foregroundColor;
@@ -27,6 +27,7 @@ public sealed class HighlightRule
         SoundFile       = soundFile;
         Speak           = speak;
         Windows         = NormalizeWindows(windows);
+        MultiLine       = multiLine;
         Rebuild(safe);
     }
 
@@ -65,6 +66,13 @@ public sealed class HighlightRule
     public string             ForegroundColor { get; }
     public string             BackgroundColor { get; }
     public HighlightMatchType MatchType       { get; }
+    /// <summary>Opt-in multi-line matching (public #22) — meaningful only for the
+    /// <see cref="HighlightMatchType.Regex"/> match type. With the master toggle
+    /// on, the pattern runs against the preceding lines joined to the current one
+    /// (<c>^</c>/<c>$</c> per line); only the part of a match that falls on the
+    /// CURRENT line is painted — earlier lines are never repainted. Fixed at
+    /// construction because it changes how the regex is compiled.</summary>
+    public bool               MultiLine       { get; }
     public bool               CaseSensitive   { get; }
     public bool               IsEnabled       { get; set; }
     public string             ClassName       { get; set; }
@@ -188,13 +196,49 @@ public sealed class HighlightRule
         }
     }
 
+    /// <summary>
+    /// Multi-line variant of <see cref="GetMatchPositions"/> (public #22). Matches
+    /// the joined buffer (earlier lines + newline + current line) and returns the
+    /// spans of every match that touches the current line, CLIPPED to it and
+    /// re-based so the offsets index the current line's own text. Regex match
+    /// type only; anything else falls back to the single-line spans.
+    /// </summary>
+    public IEnumerable<(int Start, int Length)> GetMatchPositionsIn(string joined, int tailStart)
+    {
+        if (MatchType != HighlightMatchType.Regex)
+        {
+            foreach (var s in GetMatchPositions(joined[tailStart..])) yield return s;
+            yield break;
+        }
+        if (_regex is null || string.IsNullOrEmpty(joined) || tailStart >= joined.Length) yield break;
+        var cmp = CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        if (_safe && _hint is not null && !joined.Contains(_hint, cmp)) yield break;
+
+        List<(int, int)>? spans = null;
+        try
+        {
+            foreach (Match m in _regex.Matches(joined))
+            {
+                if (!m.Success || m.Length == 0) continue;
+                if (!Genie.Core.Rules.LineRing.IntersectsTail(m.Index, m.Length, tailStart)) continue;
+                var start = Math.Max(m.Index, tailStart) - tailStart;
+                var end   = Math.Min(m.Index + m.Length, joined.Length) - tailStart;
+                if (end > start) (spans ??= new()).Add((start, end - start));
+            }
+        }
+        catch (RegexMatchTimeoutException) { RegexSafety.ReportTimeout(PipelineStage.Highlights); yield break; }
+        if (spans is not null)
+            foreach (var s in spans) yield return s;
+    }
+
     /// <summary>(Re)build the regex (Regex match type only) with or without the
     /// safety match-timeout + literal pre-filter.</summary>
     internal void Rebuild(bool safe)
     {
         _safe = safe;
         if (MatchType != HighlightMatchType.Regex) { _regex = null; _hint = null; return; }
-        var opts = RegexOptions.Compiled | (CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
+        var opts = RegexOptions.Compiled | (CaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase)
+                 | (MultiLine ? RegexOptions.Multiline : RegexOptions.None);
         try { _regex = RegexSafety.Build(Pattern, opts, safe); _hint = safe ? RegexSafety.LiteralHint(Pattern) : null; }
         catch { _regex = null; _hint = null; }
     }

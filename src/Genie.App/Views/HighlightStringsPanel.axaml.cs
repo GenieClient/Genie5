@@ -141,6 +141,7 @@ public partial class HighlightStringsPanel : UserControl
         SoundBox.Text                = rule.SoundFile;
         CaseSensitiveCheck.IsChecked = rule.CaseSensitive;
         EnabledCheck.IsChecked       = rule.IsEnabled;
+        MultiLineCheck.IsChecked     = rule.MultiLine;
         ScopeBox.SelectedIndex       = ScopeEditing.ToIndex(rule.Scope);
         StatusText.Text              = string.Empty;
     }
@@ -158,6 +159,7 @@ public partial class HighlightStringsPanel : UserControl
         var sound         = SoundBox.Text?.Trim() ?? string.Empty;
         var caseSensitive = CaseSensitiveCheck.IsChecked == true;
         var enabled       = EnabledCheck.IsChecked == true;
+        var multiLine     = MultiLineCheck.IsChecked == true;
 
         if (string.IsNullOrEmpty(pattern)) { StatusText.Text = "Pattern is required."; return; }
 
@@ -165,6 +167,11 @@ public partial class HighlightStringsPanel : UserControl
         {
             try { _ = new Regex(pattern); }
             catch (RegexParseException ex) { StatusText.Text = $"Invalid regex: {ex.Message}"; return; }
+        }
+        else if (multiLine)
+        {
+            StatusText.Text = "Multi-line needs the Regex match type.";
+            return;
         }
 
         // Key the update on the ORIGINALLY-selected pattern, not the textbox
@@ -190,7 +197,7 @@ public partial class HighlightStringsPanel : UserControl
             _engine.RemoveRule(pattern);
 
         var added = _engine.AddRule(pattern, color, bgColor, matchType, caseSensitive, enabled, className,
-                        sound, existing?.Speak ?? "", windows);
+                        sound, existing?.Speak ?? "", windows, multiLine);
         added.Scope = _scopeCtx?.TwoLayers == true
             ? ScopeEditing.FromIndex(ScopeBox.SelectedIndex)
             : existing?.Scope ?? RuleScope.Character;
@@ -206,7 +213,11 @@ public partial class HighlightStringsPanel : UserControl
             .FirstOrDefault(r => r.Pattern == pattern);
         _onRulesChanged?.Invoke();
         UserHighlights.NotifyRulesChanged();
-        StatusText.Text = $"Saved “{pattern}” → {color}.";
+        // Public #22: the master toggle defaults off — say so rather than let a
+        // freshly flagged rule paint as a plain regex without explanation.
+        StatusText.Text = multiLine && !_engine.MultiLineEnabled
+            ? "Saved. Multi-line matching is off — `#config multiline on` (File ▸ Master Toggles) to enable it."
+            : $"Saved “{pattern}” → {color}.";
     }
 
     private async void OnDelete(object? sender, RoutedEventArgs e)
@@ -278,7 +289,7 @@ public partial class HighlightStringsPanel : UserControl
         _engine.RemoveRule(rule.Pattern);
         _engine.AddRule(rule.Pattern, rule.ForegroundColor, rule.BackgroundColor, rule.MatchType,
                         rule.CaseSensitive, isEnabled: false, rule.ClassName,
-                        rule.SoundFile, rule.Speak, rule.Windows).Scope = RuleScope.Character;
+                        rule.SoundFile, rule.Speak, rule.Windows, rule.MultiLine).Scope = RuleScope.Character;
         ClearForm();
         Refresh();
         _onRulesChanged?.Invoke();
@@ -354,6 +365,7 @@ public partial class HighlightStringsPanel : UserControl
         SoundBox.Text                = string.Empty;
         CaseSensitiveCheck.IsChecked = false;
         EnabledCheck.IsChecked       = true;
+        MultiLineCheck.IsChecked     = false;
         ScopeBox.SelectedIndex       = 0;   // new rules default to This character
         StatusText.Text              = string.Empty;
     }

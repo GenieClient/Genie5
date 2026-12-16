@@ -10,7 +10,31 @@ public sealed class HighlightEngine
     // (`#highlight add` from a script). The hot paths iterate this stable
     // array, rebuilt after every mutation.
     private volatile HighlightRule[] _snapshot = Array.Empty<HighlightRule>();
-    private void Resnap() => _snapshot = _rules.ToArray();
+    private void Resnap()
+    {
+        _snapshot = _rules.ToArray();
+        _multiLineCount = _snapshot.Count(r => r.MultiLine && r.MatchType == HighlightMatchType.Regex);
+    }
+
+    // ── Multi-line matching (public #22) ───────────────────────────────────
+    // Highlights paint at RENDER time, possibly long after a line arrived and
+    // again on every retokenize, so — unlike triggers and gags — this engine
+    // keeps no ring. The game-text view-model stamps each line with the
+    // preceding lines (TextLine.Context) while HasMultiLineRules is true and the
+    // toggle is on; the style-map builder joins them per paint.
+    private volatile int _multiLineCount;
+
+    /// <summary>Master toggle (<c>#config multiline</c>). Off = multiline rules
+    /// paint as ordinary single-line regex rules and no line context is kept.</summary>
+    public bool MultiLineEnabled { get; set; }
+
+    /// <summary>Lines a multiline rule sees (<c>#config multilinedepth</c>), clamped 2–50.</summary>
+    private int _multiLineDepth = Genie.Core.Rules.LineRing.DefaultDepth;
+    public int MultiLineDepth { get => _multiLineDepth; set => _multiLineDepth = Genie.Core.Rules.LineRing.Clamp(value); }
+
+    /// <summary>True while at least one enabled-or-not Regex rule carries the
+    /// multiline flag — the view-model's cue to start stamping line context.</summary>
+    public bool HasMultiLineRules => _multiLineCount > 0;
     /// <summary>Stable point-in-time rule array for lock-free iteration off the
     /// owning thread (the App tokenizer reads this, not <see cref="Rules"/>).</summary>
     public IReadOnlyList<HighlightRule> RuleSnapshot => _snapshot;
@@ -33,9 +57,10 @@ public sealed class HighlightEngine
     public HighlightRule AddRule(string pattern, string foregroundColor, string backgroundColor = "",
                                  HighlightMatchType matchType = HighlightMatchType.String,
                                  bool caseSensitive = false, bool isEnabled = true, string className = "",
-                                 string soundFile = "", string speak = "", IEnumerable<string>? windows = null)
+                                 string soundFile = "", string speak = "", IEnumerable<string>? windows = null,
+                                 bool multiLine = false)
     {
-        var rule = new HighlightRule(pattern, foregroundColor, backgroundColor, matchType, caseSensitive, isEnabled, className, _safetyEnabled, soundFile, speak, windows);
+        var rule = new HighlightRule(pattern, foregroundColor, backgroundColor, matchType, caseSensitive, isEnabled, className, _safetyEnabled, soundFile, speak, windows, multiLine);
         _rules.Add(rule);
         Resnap();
         if (!string.IsNullOrEmpty(className)) Classes?.Ensure(className);

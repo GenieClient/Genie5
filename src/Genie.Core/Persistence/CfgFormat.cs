@@ -46,7 +46,7 @@ public static class CfgFormat
 
     public static IEnumerable<string> HighlightLines(IEnumerable<HighlightRule> rules) =>
         rules.Select(r =>
-            $"#highlight add {ConfigPersistence.FormatArg(r.Pattern)} {ConfigPersistence.FormatArg(r.ForegroundColor)} {ConfigPersistence.FormatArg(r.BackgroundColor)} {ConfigPersistence.FormatArg(r.MatchType.ToString())} {ConfigPersistence.FormatArg(r.ClassName)} {ConfigPersistence.FormatArg(r.SoundFile)} {ConfigPersistence.FormatArg(r.Speak)}");
+            $"#highlight add {ConfigPersistence.FormatArg(r.Pattern)} {ConfigPersistence.FormatArg(r.ForegroundColor)} {ConfigPersistence.FormatArg(r.BackgroundColor)} {ConfigPersistence.FormatArg(r.MatchType.ToString())} {ConfigPersistence.FormatArg(r.ClassName)} {ConfigPersistence.FormatArg(r.SoundFile)} {ConfigPersistence.FormatArg(r.Speak)}{(r.MultiLine ? " multiline" : "")}");
 
     public static IEnumerable<string> TriggerLines(IEnumerable<TriggerRule> triggers) =>
         triggers.Select(t =>

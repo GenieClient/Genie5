@@ -2583,9 +2583,16 @@ public sealed class CommandEngine
             return;
         }
 
+        // Bare `multiline` keyword (public #22) — pulled out BEFORE the positional
+        // read: highlights.cfg lines are fully positional and a trailing token
+        // would otherwise land in the windows (or speak) slot.
+        var hlArgs    = parts.ToList();
+        var multiLine = ExtractFlag(hlArgs, "multiline");
+        parts = hlArgs;
+
         if (sub == "add")
         {
-            if (parts.Count < 4) { _host.Echo("Usage: #highlight add {pattern} {fg} [{bg}] [{matchType}] [{class}] [{sound}] [{speak: * = line, or text}] [{windows: comma-separated, blank = all}]"); return; }
+            if (parts.Count < 4) { _host.Echo("Usage: #highlight add {pattern} {fg} [{bg}] [{matchType}] [{class}] [{sound}] [{speak: * = line, or text}] [{windows: comma-separated, blank = all}] [multiline]"); return; }
             var pattern  = parts[2];
             var fg       = parts[3];
             var bg       = parts.Count > 4 ? parts[4] : "";
@@ -2594,9 +2601,11 @@ public sealed class CommandEngine
             var sound    = parts.Count > 7 ? parts[7] : "";
             var speak    = parts.Count > 8 ? parts[8] : "";
             var windows  = ParseWindowList(parts.Count > 9 ? parts[9] : "");
+            if (multiLine && !RequireRegexForMultiLine(match, pattern)) return;
             Highlights.RemoveRule(pattern);            // upsert
-            Highlights.AddRule(pattern, fg, bg, match, false, true, cls, sound, speak, windows);
-            EchoRule($"Highlight added: {pattern} fg={fg}{(string.IsNullOrEmpty(bg) ? "" : $" bg={bg}")}");
+            Highlights.AddRule(pattern, fg, bg, match, false, true, cls, sound, speak, windows, multiLine);
+            EchoRule($"Highlight added: {pattern} fg={fg}{(string.IsNullOrEmpty(bg) ? "" : $" bg={bg}")}{(multiLine ? " (multiline)" : "")}");
+            if (multiLine) EchoMultiLineHint();
             return;
         }
 
@@ -2629,7 +2638,7 @@ public sealed class CommandEngine
             return;
         }
 
-        // Implicit positional: #highlight {pattern} {fg} [{bg}] [{matchType}] [{class}] [{sound}] [{speak}]
+        // Implicit positional: #highlight {pattern} {fg} [{bg}] [{matchType}] [{class}] [{sound}] [{speak}] [multiline]
         var pPattern = parts[1];
         var pFg      = parts.Count > 2 ? parts[2] : "";
         var pBg      = parts.Count > 3 ? parts[3] : "";
@@ -2637,9 +2646,22 @@ public sealed class CommandEngine
         var pCls     = parts.Count > 5 ? parts[5] : "";
         var pSound   = parts.Count > 6 ? parts[6] : "";
         var pSpeak   = parts.Count > 7 ? parts[7] : "";
+        if (multiLine && !RequireRegexForMultiLine(pMatch, pPattern)) return;
         Highlights.RemoveRule(pPattern);
-        Highlights.AddRule(pPattern, pFg, pBg, pMatch, false, true, pCls, pSound, pSpeak);
-        EchoRule($"Highlight added: {pPattern} fg={pFg}{(string.IsNullOrEmpty(pBg) ? "" : $" bg={pBg}")}");
+        Highlights.AddRule(pPattern, pFg, pBg, pMatch, false, true, pCls, pSound, pSpeak, null, multiLine);
+        EchoRule($"Highlight added: {pPattern} fg={pFg}{(string.IsNullOrEmpty(pBg) ? "" : $" bg={pBg}")}{(multiLine ? " (multiline)" : "")}");
+        if (multiLine) EchoMultiLineHint();
+    }
+
+    /// <summary>Public #22: a multi-line highlight only makes sense as a regex —
+    /// the String / Line / BeginsWith match types are single-line substring
+    /// tests. Refuse the combination with a reason instead of banking a rule
+    /// whose flag can never apply.</summary>
+    private bool RequireRegexForMultiLine(HighlightMatchType match, string pattern)
+    {
+        if (match == HighlightMatchType.Regex) return true;
+        _host.Echo($"Highlight not added — multiline needs the Regex match type (got {match}): {pattern}");
+        return false;
     }
 
     private void ListHighlights(string? filter)
@@ -2657,7 +2679,8 @@ public sealed class CommandEngine
             var cls  = string.IsNullOrEmpty(r.ClassName) ? "" : $" [{r.ClassName}]";
             var bg   = string.IsNullOrEmpty(r.BackgroundColor) ? "" : $"/{r.BackgroundColor}";
             var win  = r.Windows.Count == 0 ? "" : $" @{string.Join(",", r.Windows)}";
-            _host.Echo($"{r.Pattern} → {r.ForegroundColor}{bg} ({r.MatchType}){cls}{win}{flag}");
+            var ml   = r.MultiLine ? " (multiline)" : "";
+            _host.Echo($"{r.Pattern} → {r.ForegroundColor}{bg} ({r.MatchType}){cls}{win}{ml}{flag}");
             shown++;
         }
         if (shown == 0) _host.Echo("None.");
@@ -2697,7 +2720,7 @@ public sealed class CommandEngine
                     Enum.TryParse<HighlightMatchType>(m.MatchType, out var mt)
                         ? mt
                         : (m.IsRegex ? HighlightMatchType.Regex : HighlightMatchType.String),
-                    m.CaseSensitive, m.IsEnabled, m.ClassName, m.SoundFile, m.Speak, m.Windows);
+                    m.CaseSensitive, m.IsEnabled, m.ClassName, m.SoundFile, m.Speak, m.Windows, m.MultiLine);
             SaveHighlights();
             EchoJsonHealed("highlights.cfg", models.Count);
             return;

@@ -58,6 +58,10 @@ public sealed class HighlightPersistenceModel
     /// every window — so older highlights.json files and Genie 4 cfg imports
     /// (which have no window column) load as apply-everywhere, unchanged.</summary>
     public List<string> Windows { get; set; } = new();
+
+    /// <summary>Opt-in multi-line matching (public #22), Regex match type only.
+    /// Absent in older files → false.</summary>
+    public bool MultiLine { get; set; }
 }
 
 public sealed class ClassPersistenceModel

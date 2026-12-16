@@ -110,6 +110,8 @@
             <ComboBox Name="ScopeBox" MinWidth="130" VerticalAlignment="Center"
                       ToolTip.Tip="This character = saved in this profile's config. All characters = saved in the shared global config every character loads."/>
           </StackPanel>
+          <CheckBox Name="MultiLineCheck"     Content="Multi-line"
+                    ToolTip.Tip="Regex match type only. Match against the last few lines joined together (^ and $ anchor per line); only the part of the match on the current line is coloured. Needs the Multi-line Rules master toggle on."/>
         </StackPanel>
 
         <StackPanel Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="3"
