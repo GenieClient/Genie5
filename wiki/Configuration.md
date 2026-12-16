@@ -25,14 +25,15 @@ Either way, rules are saved to disk automatically — a `.json` file per rule ty
 
 ### Master toggles — whole engines on/off
 
-The **File ▸ Master Toggles** submenu has a master switch for each engine — **Highlights**, **Triggers**, **Substitutes**, **Gags**, **Aliases**, and **Images** — so you can silence a whole rule type without touching the rules. Everything stays loaded and editable while an engine is off. Each toggle is also a `#config` key, and the menu stays in sync whichever way you flip it:
+The **File ▸ Master Toggles** submenu has a master switch for each engine — **Highlights**, **Triggers**, **Substitutes**, **Gags**, **Aliases**, **Multi-line Rules**, and **Images** — so you can silence a whole rule type without touching the rules. Everything stays loaded and editable while an engine is off. Each toggle is also a `#config` key, and the menu stays in sync whichever way you flip it:
 
 ```
 #config triggers off
 #config highlights on
+#config multiline on
 ```
 
-(The Images toggle's key is `showimages`; it clears or re-fetches the room art live.) For finer-grained switching, use [classes](#classes--grouping-rules).
+(The Images toggle's key is `showimages`; it clears or re-fetches the room art live. **Multi-line Rules** is off by default — see [Multi-line rules](#multi-line-rules--matching-across-lines).) For finer-grained switching, use [classes](#classes--grouping-rules).
 
 ![The File menu with the Master Toggles submenu open — a switch for each rule engine](images/menu-file-master-toggles.png)
 
@@ -56,7 +57,7 @@ Run commands when a line of game text matches. Triggers are *responses* to the g
 #action {stand} when {You stumble to the ground}
 ```
 
-When "You stumble to the ground" appears, Genie sends `stand`. Patterns can be literal text or regular expressions, and an action can be tagged to a **class** so you can switch groups of them on and off.
+When "You stumble to the ground" appears, Genie sends `stand`. Patterns can be literal text or regular expressions, and an action can be tagged to a **class** so you can switch groups of them on and off. Trailing keywords opt a trigger into extras: `eval` evaluates `{…}` expressions in the action, `matchall` fires once per match on the line, and `multiline` lets the pattern span the last few lines (see [Multi-line rules](#multi-line-rules--matching-across-lines)).
 
 > Triggers respond to text; they don't play the game for you. See [Policy Compliance](Policy-Compliance) for where the line is.
 
@@ -85,6 +86,8 @@ A rule can also be **scoped to specific windows**: the Highlights tab's **Window
 
 A rule can **play a sound** when it matches: the Highlights tab's **Sound** field, with a **Browse…** button that opens your Sounds folder (`#config sounddir`). A file picked from that folder is saved by its name (`chime.wav`, or `alerts/chime.wav` from a subfolder); any other file by its full path. A name without an extension gets `.wav`, and only `.wav` files play. Leave it blank for no sound. The **Sound** column shows which rules have one, and `#config muted on` mutes them all.
 
+A **Regex** highlight can also be flagged **Multi-line** (the checkbox, or a trailing `multiline` keyword on `#highlight add`) so its pattern can reach back across the previous lines; only the part of the match on the current line is coloured. See [Multi-line rules](#multi-line-rules--matching-across-lines).
+
 ![An inventory list with six different substring highlights colored, plus a clickable command link](images/config-highlights-in-action.png)
 
 *Substring highlights in action — six rules coloring an inventory list.*
@@ -105,7 +108,7 @@ Genie colors game text only from what the game styles and what you configure —
 
 ### Substitutes — rewriting text
 
-Replace matched text with your own before it's shown (useful for shortening noisy messages). Managed with `#sub` / `#substitute`; list them with `#subs`.
+Replace matched text with your own before it's shown (useful for shortening noisy messages). Managed with `#sub` / `#substitute`; list them with `#subs`. Two trailing keywords refine a rule: `wholeword` matches only at word boundaries (so a substitute for `take` leaves `mistake` alone), and `multiline` lets the pattern look at the previous lines too — only the current line is ever rewritten. Both have checkboxes in the Substitutes tab; see [Multi-line rules](#multi-line-rules--matching-across-lines).
 
 - **Whole words only** — a per-rule box on the Substitutes tab (or a trailing `wholeword` on `#substitute add {pattern} {replacement} [{class}] wholeword`) matches only at word boundaries, so a substitute for "take" doesn't rewrite the inside of "mistake".
 - **`$globals` in the replacement** — `$charactername`, `$roomid` and the other globals in the replacement text are filled in when the line matches, so a rule can swap in your own name or tag a line with the room it came from. A replacement with no `$` stays literal.
@@ -118,7 +121,29 @@ Suppress lines you never want to see:
 #gag {The wind blows gently}
 ```
 
-Remove with `#ungag`.
+Remove with `#ungag`. A gag flagged `multiline` (`#gag {pattern} multiline`, or the checkbox) hides the current line when a pattern spanning it and the previous lines matches — see [Multi-line rules](#multi-line-rules--matching-across-lines).
+
+### Multi-line rules — matching across lines
+
+Every rule engine normally sees **one line at a time**, exactly as Genie 4 did. A rule flagged **multi-line** instead runs its regex against the last few lines joined together, newest last, so a pattern can say "this line, *when the one before it was that*":
+
+```
+#config multiline on
+#trigger add {^You hear a click\.\n^A dart flies} {echo TRAP} multiline
+#gag add {^\[Wind\]\n^The breeze} multiline
+#substitute add {^The orb pulses\.\n^You feel dizzy} {You feel DIZZY (orb!)} multiline
+#highlight add {^Your (\w+) glows\n.*shatters} red {} regex multiline
+```
+
+How it behaves:
+
+- **Off by default.** Nothing buffers and every multi-line rule behaves as an ordinary single-line rule until you turn on **File → Master Toggles → Multi-line Rules** (`#config multiline on`). Adding a flagged rule while it is off prints a reminder.
+- **`^` and `$` mean line start and end** inside the buffer, so you can write patterns the way the game prints them, with `\n` between lines.
+- **A match has to touch the current line.** One event fires once — a match that lies entirely in earlier lines already had its turn when its own line arrived, so a trigger never re-fires on every following line while the text is still in the buffer.
+- **Only the current line is acted on.** A trigger fires now; a gag hides this line; a substitute rewrites this line's part of the match; a highlight colours this line's part of the match. Text already on screen is never repainted, rewritten or hidden after the fact.
+- **`#config multilinedepth N`** (default 20, 2–50) is how many lines a pattern can see, the current one included — the same number for every engine.
+- Triggers see game text as it arrives (before substitutes); gags and substitutes see the text as displayed; highlights are main-window only for now. Trigger captures (`$1`…) that span a line break have the break turned into a space.
+- Multi-line highlights need the **Regex** match type. A `multiline` rule saved to a `.cfg` and read by Genie 4 is a Genie 5 extension Genie 4 does not understand.
 
 ### Shunts — sending lines to another window
 

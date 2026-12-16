@@ -316,6 +316,7 @@ The largest area of genuine parity. **Genie 5 ships all of Genie 4's rule engine
 | **Highlights** | `Lists/Highlights.cs` | `Highlights/HighlightEngine.cs` + `#highlight` | ✅ | `highlights.cfg` (JSON) | ✅ |
 | **Substitutes** | `Lists/Globals.cs` Subs + `#sub` | `Substitutes/SubstituteEngine.cs` + `#substitute`/`#sub`/`#subs` | ✅ | `substitutes.cfg` (JSON) | ✅ |
 | **Gags** | `Lists/Globals.cs` Gags + `#gag` | `Gags/GagEngine.cs` + `#gag`/`#ungag` | ✅ | `gags.cfg` (JSON) | ✅ |
+| **Multi-line matching** | — (every rule regex is compiled with `RegexOptions.Multiline` but matched one line at a time, so the flag is inert) | per-rule `multiline` keyword on triggers / highlights / substitutes / gags + `#config multiline` master toggle (default off) + `#config multilinedepth` (`Rules/LineRing.cs`) | per rule | each engine's `.cfg` / `.json` | ✅ Genie 5 extension (public #22) |
 | **Macros** | `Lists/Macros.cs` + `#macro` | `Macros/MacroEngine.cs` + `#macro` | ✅ | `macros.cfg` (JSON) | ✅ |
 | **Variables** | `Lists/Globals.cs` Variables + `#setvar` | `Variables/VariableEngine.cs` + `#var`/`#tvar` | n/a | `variables.cfg`/`tvars.cfg` | ✅ |
 | **Classes** | `Lists/Classes.cs` + `#class` | `Classes/ClassEngine.cs` + `#class` | n/a | `classes.cfg` (JSON) | ✅ |
