@@ -25,6 +25,8 @@ Plugins extend Genie 5 with compiled .NET code — drop a plugin in your `Plugin
 #plugin update [<id>]   # update plugins from their sources
 ```
 
+`add`, `update`, `load`, `reload`, `enable`, `disable` and `unload` change the code running inside Genie, so they work only when you type them on the command line. From a script (`put #plugin …`), a trigger, an alias, a macro, a link or a button they are refused with a `[plugin] … was not carried out` line that says why, and a script carries on. `list`, `sources` and `folder` work from anywhere. The Plugins menu is unchanged.
+
 Each plugin loads in its own isolated assembly context, so it can be enabled, disabled, and unloaded cleanly without restarting Genie.
 
 ## The Experience tracker — the contract in action

@@ -10,10 +10,11 @@ runtime. Grouping below matches the `#config list` categories. Boolean keys
 accept `on` / `true` / `1` for true; anything else is false.
 
 **Typed only.** These keys start a program, decide whether
-Genie starts it or where your login goes, or choose which plugin code and
-settings Genie loads: `lichruby` (and its alias `rubypath`), `lichpath`,
-`lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir`
-and `configdir`. `#config` sets them only from a line you type on the command
+Genie starts it or where your login goes, choose which plugin code and
+settings Genie loads, choose where `#log` may write, or decide whether a web
+link opens without asking: `lichruby` (and its alias `rubypath`), `lichpath`,
+`lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir`,
+`configdir`, `logdir` and `weblinksafety`. `#config` sets them only from a line you type on the command
 line. From a script (`put #config …`), a trigger, an alias, a macro, a link or
 a button, the set is refused with a line that says why, and a `#config load`
 from one of those reloads the other keys and keeps these as they are. A line a

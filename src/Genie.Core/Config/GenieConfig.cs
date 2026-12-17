@@ -1012,7 +1012,10 @@ public sealed class GenieConfig
     /// (<c>lichargs</c>), decide whether Genie starts it (<c>lichautolaunch</c>),
     /// say where the Lich relay sends the login (<c>lichserver</c>,
     /// <c>lichport</c>), or which code and settings Genie loads
-    /// (<c>plugindir</c>: plugin DLLs; <c>configdir</c>: where settings are read).
+    /// (<c>plugindir</c>: plugin DLLs; <c>configdir</c>: where settings are read),
+    /// where <c>#log</c> may write (<c>logdir</c>: <c>#log</c> stays inside it,
+    /// #553, so a script that could move it could write anywhere), or whether
+    /// a web link opens without asking (<c>weblinksafety</c>, #558).
     /// <c>#config</c> sets them only from a line typed on the command line, not
     /// from a script, trigger, alias, macro, link or button (see
     /// <c>CommandEngine</c>). Reading them is unchanged. Not here:
@@ -1023,7 +1026,7 @@ public sealed class GenieConfig
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "lichruby", "lichpath", "lichargs", "lichautolaunch", "lichserver", "lichport",
-            "editor", "plugindir", "configdir",
+            "editor", "plugindir", "configdir", "logdir", "weblinksafety",
         };
 
     /// <summary>True for a <see cref="PlayerOnlyKeys"/> key, or an alias of one
@@ -1032,10 +1035,20 @@ public sealed class GenieConfig
 
     /// <summary>The line that says why a player-only key was not set from
     /// <paramref name="from"/> ("a script", "a trigger", …).</summary>
-    public static string PlayerOnlyRefusal(string key, string from) =>
-        $"[config] {key.Trim().ToLowerInvariant()} was not changed: it starts a program, decides whether Genie starts " +
-        "one or where your login goes, or chooses which plugins and settings Genie loads, so only you can set it, by " +
-        $"typing #config {key.Trim().ToLowerInvariant()} on the command line. This came from {from}.";
+    public static string PlayerOnlyRefusal(string key, string from)
+    {
+        var k = key.Trim().ToLowerInvariant();
+        var canonical = SettingAliases.TryGetValue(k, out var c) ? c : k;
+        var why = canonical switch
+        {
+            "plugindir" or "configdir" => "it chooses which plugins and settings Genie loads",
+            "logdir"                   => "it chooses the folder #log may write to",
+            "weblinksafety"            => "it decides whether a web link opens without asking you first",
+            _                          => "it starts a program, decides whether Genie starts one, or where your login goes",
+        };
+        return $"[config] {k} was not changed: {why}, so only you can set it, by typing #config {k} on the " +
+               $"command line. This came from {from}.";
+    }
 
     /// <summary>When set, the next <see cref="Load"/> leaves the
     /// <see cref="PlayerOnlyKeys"/> as they are (and clears this): a

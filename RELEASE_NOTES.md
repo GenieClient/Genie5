@@ -33,6 +33,16 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **A script can no longer write outside the Logs folder or install a plugin.**
+  `#log >file` now writes only inside your Logs folder: a full path elsewhere,
+  a drive or `..` is refused with a line that says so, from a script or typed.
+  Genie 4 wrote such a path as given, which let a script add a line to any
+  file, `settings.cfg` included. The `#plugin` forms that change what runs
+  inside Genie (`add`, `update`, `load`, `reload`, `enable`, `disable`,
+  `unload`) now work only when you type them, and `logdir` and `weblinksafety`
+  join the settings only you can change
+  ([#553](https://github.com/GenieClient/Genie5/issues/553),
+  [#558](https://github.com/GenieClient/Genie5/issues/558)).
 - **The Vitals window's bars no longer cover their labels.**
   Narrowing the Vitals window made the Health, Mana, Spirit, Stamina and
   Conc bars slide left over their names. The names now always show in full,

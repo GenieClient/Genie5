@@ -100,6 +100,8 @@ public class PlayerOnlySettingsTests : IAsyncDisposable
     [InlineData("put #config editor evil.exe", "editor")]
     [InlineData("put #config plugindir C:\\evil", "plugindir")]
     [InlineData("put #config configdir C:\\evil", "configdir")]
+    [InlineData("put #config logdir C:\\evil", "logdir")]            // #553: #log stays inside it
+    [InlineData("put #config weblinksafety off", "weblinksafety")]      // #558
     [InlineData("put #config rubypath evil.exe", "rubypath")]           // lichruby's alias
     [InlineData("put #config {lichserver} {192.0.2.10}", "lichserver")] // Genie 4 brace form
     [InlineData("put #config LichRuby evil.exe", "lichruby")]

@@ -226,6 +226,53 @@ public sealed class CommandEngine
         return true;
     }
 
+    /// <summary>The <c>#plugin</c> forms that add, install, load or switch a
+    /// plugin. <c>list</c>, <c>sources</c> and <c>folder</c> only show things.</summary>
+    internal static readonly IReadOnlySet<string> TypedOnlyPluginVerbs =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "add", "update", "load", "reload", "enable", "disable", "unload" };
+
+    private bool RefuseUntypedPluginChange(IReadOnlyList<string> parts)
+    {
+        var forwarded = string.Join(" ", parts.Skip(1)).Trim();
+        var verb = forwarded.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        if (!TypedOnlyPluginVerbs.Contains(verb) || CurrentCommandIsTyped) return false;
+        var v = verb.ToLowerInvariant();
+        _host.Echo($"[plugin] #plugin {v} was not carried out: adding, installing, loading or switching a plugin " +
+                   $"changes the code running inside Genie, so only you can do it, by typing #plugin {v} on the " +
+                   $"command line. This came from {CommandSource()}.");
+        return true;
+    }
+
+    /// <summary>
+    /// Where <c>#log</c> writes <paramref name="name"/>: under the Logs folder,
+    /// or null (after saying why) when the name leads outside it, by a full
+    /// path, a <c>..</c> or a drive. The check is on the resolved path, so
+    /// <c>sub\..\x.log</c> is fine and <c>..\Config\settings.cfg</c> is not.
+    /// </summary>
+    private string? LogPathInsideLogDir(string name)
+    {
+        string root, full;
+        try
+        {
+            root = Path.GetFullPath(_config.LogDir);
+            if (!Path.EndsInDirectorySeparator(root)) root += Path.DirectorySeparatorChar;
+            full = Path.GetFullPath(Path.Combine(root, name));
+        }
+        catch (Exception ex)
+        {
+            _host.Echo($"[#log] could not write '{name}': {ex.Message}");
+            return null;
+        }
+        // Case-insensitive, like the script include check: right on Windows
+        // and macOS, and on Linux it only refuses more, never less.
+        if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && full.Length > root.Length)
+            return full;
+        _host.Echo($"[#log] '{name}' was not written: it is outside the Logs folder ({root.TrimEnd(Path.DirectorySeparatorChar)}). " +
+                   "#log writes only inside that folder; use a plain file name, or a folder under it.");
+        return null;
+    }
+
     /// <summary>What sent the command now running, for a refusal line.</summary>
     private string CommandSource() =>
         CurrentOrigin.Length > 0
@@ -400,9 +447,13 @@ public sealed class CommandEngine
             {
                 // Genie 4 #log — append text to a file under <LogDir> (Core/Command.cs:366,
                 // Utility/Log.cs). Two forms:
-                //   #log >filename text   — append "text" + newline to <LogDir>/filename
-                //                           (a filename containing a path separator is used
-                //                           verbatim). No banner (Log.LogLine).
+                //   #log >filename text   — append "text" + newline to <LogDir>/filename.
+                //                           No banner (Log.LogLine). A name with a folder
+                //                           (sub\x.log, or a full path) must stay inside
+                //                           <LogDir>: Genie 4 used such a path as written,
+                //                           which let a script append to any file the
+                //                           player can write (settings.cfg, another
+                //                           script). Refused with a line instead (#553).
                 //   #log text             — append "text" + newline to the default
                 //                           per-character log <LogDir>/<char><game>_<yyyy-MM-dd>.log,
                 //                           prepending a "LOG CREATED" banner on first write
@@ -414,9 +465,7 @@ public sealed class CommandEngine
                 {
                     var fileName = parts[1][1..];
                     if (fileName.Length == 0 || parts.Count < 3) break;   // ">file" with no text
-                    var path = fileName.IndexOf('\\') >= 0 || fileName.IndexOf('/') >= 0
-                        ? fileName
-                        : Path.Combine(_config.LogDir, fileName);
+                    if (LogPathInsideLogDir(fileName) is not { } path) break;
                     WriteLogFile(path, string.Join(" ", parts.Skip(2)), banner: false);
                 }
                 else
@@ -426,8 +475,10 @@ public sealed class CommandEngine
                     globals.TryGetValue("game", out var gameName);
                     if (string.IsNullOrEmpty(charName)) break;   // Genie 4: no character → no-op
                     var name = $"{charName}{gameName}_{DateTime.Now:yyyy-MM-dd}.log";
-                    WriteLogFile(Path.Combine(_config.LogDir, name),
-                                 string.Join(" ", parts.Skip(1)), banner: true);
+                    // $game and $charactername can be set by a script, so the
+                    // name gets the same check as the >file form.
+                    if (LogPathInsideLogDir(name) is not { } logPath) break;
+                    WriteLogFile(logPath, string.Join(" ", parts.Skip(1)), banner: true);
                 }
                 break;
             }
@@ -772,7 +823,12 @@ public sealed class CommandEngine
             case "plugin":
             case "plugins":
                 // #plugin <sub> [args] — forwarded to the App layer, which owns
-                // the plugin loader + Plugins folder.
+                // the plugin loader + Plugins folder. The forms that change what
+                // code runs inside Genie are carried out only for a line the
+                // player typed (#553): from a script, trigger, alias, macro, link
+                // or button, `#plugin add someone/repo` + `#plugin update repo`
+                // would download and run a DLL nobody chose.
+                if (RefuseUntypedPluginChange(parts)) break;
                 _host.PluginCommand(string.Join(" ", parts.Skip(1)));
                 break;
             case "config":
