@@ -33,6 +33,14 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **A plugin's previous DLL is kept when an update cannot put it back.**
+  When an update's new DLL did not load and another program was holding a
+  file at that moment, the previous DLL was left under a temporary name that
+  the next Reload Plugins, or another Genie window starting, deleted. Genie
+  now copies it back when it cannot rename it. If that fails too, it keeps a
+  copy named `<plugin>.dll.previous` and says so; rename it to restore the
+  plugin.
+  ([#559](https://github.com/GenieClient/Genie5/issues/559))
 - **A hyphen next to a digit in a name is text in a script condition.**
   `if (%bag != 0)` failed with a warning when `%bag` held `tier-2 pouch`, and
   `3-stone ring` and `3-carat ring` compared as equal, because the hyphen was

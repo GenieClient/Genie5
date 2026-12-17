@@ -380,9 +380,76 @@ public sealed class PluginUpdateIdentityTests : IAsyncLifetime
             return;
         }
         var where = Regex.Match(result.Summary,
-            @"; the previous version could not be put back: it is '(\w+\.\w+\.plugin-image)' in the Plugins folder until Genie next starts\.$");
+            @"; the previous version could not be put back\. It is '(\w+\.\w+\.plugin-image)' in the Plugins folder until plugins are next loaded \(Reload Plugins, or another Genie window starting\): copy it elsewhere before then to keep it\.$");
         Assert.True(where.Success, result.Summary);
         Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(_dir, where.Groups[1].Value)));
+    }
+
+    // Public #559: the second rename of the put-back refused (another program
+    // holds the backup without sharing delete). The plugin's own name is free
+    // by then, and a copy only needs to read the backup.
+    [Fact]
+    public async Task WhenTheBackupCannotBeRenamedItIsCopiedBack()
+    {
+        Assert.True(_core.Plugins.LoadFile(_target));
+        _core.Plugins.Plugins.First(p => p != _unrelated).Enabled = false;
+        var previous = _core.Plugins.Plugins.Where(p => p != _unrelated).Select(p => (p.Id, p.Enabled)).ToArray();
+        var bytes = File.ReadAllBytes(_target);
+        var asset = Path.GetFileName(_target);
+        FileStream? held = null;
+        UpdateApplyResult result;
+        try
+        {
+            result = await Updater(asset, "not an assembly"u8.ToArray()).ApplyAsync(new Steps(step =>
+            {
+                if (step.Status != "reloading") return;
+                var backup = Directory.EnumerateFiles(_dir).Single(f => f != _target);
+                held = new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.Read);
+            }));
+        }
+        finally { held?.Dispose(); }
+        Assert.NotNull(held);
+        Assert.Equal($"{asset} 2.0.0 did not load; the previous version was put back and reloaded.", result.Summary);
+        ThePreviousVersionRuns(previous, bytes);
+    }
+
+    // Public #559: the put-back refused outright (the new DLL held). The backup
+    // is named for the sweep, so a copy is kept under a name the sweep and the
+    // loader leave alone, and the line names it.
+    [Fact]
+    public async Task WhenThePreviousVersionCannotBePutBackACopyIsKeptAndNamed()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // .NET's own lock does not stop a rename elsewhere
+        Assert.True(_core.Plugins.LoadFile(_target));
+        var bytes = File.ReadAllBytes(_target);
+        var asset = Path.GetFileName(_target);
+        FileStream? held = null;
+        UpdateApplyResult result;
+        try
+        {
+            result = await Updater(asset, "not an assembly"u8.ToArray()).ApplyAsync(new Steps(step =>
+            {
+                if (step.Status != "reloading") return;
+                held = new FileStream(_target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            }));
+        }
+        finally { held?.Dispose(); }
+        Assert.False(result.Succeeded);
+        Assert.Equal(
+            $"{asset} 2.0.0 did not load; the previous version could not be put back. " +
+            $"A copy is kept as '{asset}.previous' in the Plugins folder: rename it to '{asset}' to restore it.",
+            result.Summary);
+        var kept = _target + ".previous";
+        Assert.Equal(bytes, File.ReadAllBytes(kept));
+
+        // Reload Plugins: the sweep and the loader leave the copy alone.
+        _core.Plugins.DiscoverAndLoad(_dir);
+        Assert.Equal(bytes, File.ReadAllBytes(kept));
+
+        // Renamed as the line says, it is the previous version again.
+        File.Delete(_target);
+        File.Move(kept, _target);
+        Assert.Equal(bytes, File.ReadAllBytes(_target));
     }
 
     [Fact]
