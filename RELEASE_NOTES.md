@@ -33,6 +33,12 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **The Vitals window's bars no longer cover their labels.**
+  Narrowing the Vitals window made the Health, Mana, Spirit, Stamina and
+  Conc bars slide left over their names. The names now always show in full,
+  with the bars starting just to their right and getting shorter as the
+  window narrows. Thanks @Azothy
+  ([#462](https://github.com/GenieClient/Genie5/issues/462)).
 - **A profile another Genie window deleted stays deleted.**
   Three cases were left after #443, each needing two Genie windows. Save
   Default Layout and `#layout default` reported success for a profile
