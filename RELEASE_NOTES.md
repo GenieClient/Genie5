@@ -33,6 +33,14 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **Room descriptions, speech and links are readable on the light themes.**
+  On **Light** and **Solarized Light**, room descriptions, room names,
+  speech, whispers, thoughts, creatures, familiar text and links kept colours
+  picked for a dark background (Silver, Lime, Cyan) and were hard to read.
+  Both themes now have darker colours for those nine presets. They apply only
+  while a preset is still at its stock colour, so a colour you chose is kept,
+  and a profile already on a light theme gets them at its next start
+  ([#554](https://github.com/GenieClient/Genie5/issues/554)).
 - **A script can no longer write outside the Logs folder or install a plugin.**
   `#log >file` now writes only inside your Logs folder: a full path elsewhere,
   a drive or `..` is refused with a line that says so, from a script or typed.

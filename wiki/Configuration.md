@@ -302,6 +302,8 @@ These four colours each have **one** value, which you can change from three plac
 
 The three echo colours are Genie 4's presets of the same names, so they also appear on **Edit → Configuration… → Presets**. A preset you import from Genie 4 keeps its colour until you pick a theme.
 
+**Room descriptions, speech and the other text presets on a light theme.** The stock colours of `roomdesc`, `roomname`, `speech`, `whispers`, `thoughts`, `creatures`, `familiar`, `link` and `url` (Silver, Lime, Cyan, …) were picked for a dark background. **Light** and **Solarized Light** have darker colours of their own for these nine, each readable on the theme's panels. They paint a preset only while it is still at its stock colour: a colour you set on the Presets tab (or with `#preset`, or by importing from Genie 4) is always kept. They are not saved into your presets, so the Presets tab still shows the stock colour, a profile already on a light theme gets them at its next start, and picking a dark theme brings the stock colours back. A custom theme can set them with the keys below.
+
 **What wins on an echo line.** A colour given in the command, such as `#echo red Danger!`, beats the preset. A preset set to `Default` has no colour of its own, so the line uses the game text colour. **Italicize local echoes** (Display Settings) is separate and only changes the style.
 
 **Which file the echo colours are saved to.** They are saved like any other preset:
@@ -444,6 +446,16 @@ All the keys, with their names in the theme editor:
 | `Theme.SectionHeader` | Section headers | `Theme.InputUser` | Typed commands (`inputuser`) |
 | | | `Theme.InputOther` | Script commands (`inputother`) |
 | | | `Theme.ScriptEcho` | Echoes & messages (`scriptecho`) |
+
+The game-text keys colour a preset only while it is still at its stock colour (see above). A theme that leaves one out keeps the stock colour.
+
+| Key | Preset | Key | Preset |
+| --- | --- | --- | --- |
+| `Theme.RoomDesc` | `roomdesc` | `Theme.Creatures` | `creatures` |
+| `Theme.RoomName` | `roomname` | `Theme.Familiar` | `familiar` |
+| `Theme.Speech` | `speech` | `Theme.Link` | `link` |
+| `Theme.Whispers` | `whispers` | `Theme.Url` | `url` |
+| `Theme.Thoughts` | `thoughts` | | |
 
 The vitals keys, a fill and a track per bar, set the colour of the bar's preset and of its track preset:
 

@@ -87,6 +87,16 @@ public static class BuiltInThemes
         [InputUser]     = "#806000",
         [InputOther]    = "#3C7800",
         [ScriptEcho]    = "#00708A",
+        // Text presets (#554): each at least 4.5:1 on both panel colours.
+        [RoomDesc]      = "#505050",
+        [RoomName]      = "#A84B00",
+        [Speech]        = "#1B7A1B",
+        [Whispers]      = "#A0189E",
+        [Thoughts]      = "#00707A",
+        [Creatures]     = "#7F5F00",
+        [Familiar]      = "#287035",
+        [Link]          = "#0B5CAD",
+        [Url]           = "#13704A",
     });
 
     /// <summary>
@@ -244,6 +254,17 @@ public static class BuiltInThemes
         [InputUser]     = "#B58900",
         [InputOther]    = "#859900",
         [ScriptEcho]    = "#2AA198",
+        // Text presets (#554): Solarized hues, darkened to at least 4.5:1 on
+        // both panel colours.
+        [RoomDesc]      = "#586E75",
+        [RoomName]      = "#B03E12",
+        [Speech]        = "#5A6E00",
+        [Whispers]      = "#B02A68",
+        [Thoughts]      = "#1A6E8A",
+        [Creatures]     = "#7A5C00",
+        [Familiar]      = "#38702A",
+        [Link]          = "#1E5FA8",
+        [Url]           = "#22706A",
     });
 
     /// <summary>

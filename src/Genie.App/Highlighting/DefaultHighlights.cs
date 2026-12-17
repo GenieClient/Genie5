@@ -95,7 +95,40 @@ public static partial class DefaultHighlights
     /// (still underlined). Shared with the AvaloniaEdit renderer's link element
     /// (<c>Controls.GameLinkGenerator</c>) so both paths colour links identically.</summary>
     internal static IBrush? LinkForeground(bool isUrl)
-        => GetUserBrush((PresetEngine ?? StockPresets).GetForeground(isUrl ? UrlPresetId : LinkPresetId));
+        => GetUserBrush(ThemedForeground(PresetEngine ?? StockPresets, isUrl ? UrlPresetId : LinkPresetId));
+
+    /// <summary>
+    /// The active theme's colours for the game-text presets (public #554), by
+    /// preset id — set by <c>ThemeService</c> on every apply. Empty or null:
+    /// stock colours.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string>? ThemeTextColours { get; set; }
+
+    /// <summary>
+    /// The colour a preset paints with: its own, except that a preset still at
+    /// its stock colour takes the theme's colour for it, when the theme has
+    /// one. The stock text colours were picked for a dark panel (Silver room
+    /// descriptions, Lime speech) and are unreadable on a light one; a colour
+    /// the player chose is never replaced (#554).
+    /// </summary>
+    internal static string ThemedForeground(Genie.Core.Presets.PresetEngine presets, string presetId)
+    {
+        var colour = presets.GetForeground(presetId);
+        if (ThemeTextColours is { Count: > 0 } theme && theme.TryGetValue(presetId, out var themed)
+            && IsStockColour(presetId, colour))
+            return themed;
+        return colour;
+    }
+
+    /// <summary>Whether <paramref name="colour"/> is the preset's stock colour,
+    /// by name or by value (<c>Silver</c> = <c>#C0C0C0</c>).</summary>
+    private static bool IsStockColour(string presetId, string colour)
+    {
+        var stock = StockPresets.GetForeground(presetId);
+        if (string.Equals(stock, colour.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
+        return Avalonia.Media.Color.TryParse(stock, out var a) && Avalonia.Media.Color.TryParse(colour.Trim(), out var b)
+            && a == b;
+    }
 
     // ── Tokenizer ─────────────────────────────────────────────────────────────
 
@@ -131,14 +164,14 @@ public static partial class DefaultHighlights
     /// <see cref="UserHighlights.RulesChanged"/> (the Presets panel fires it).
     /// </summary>
     public static IBrush? CreaturesPresetBrush =>
-        PresetEngine is { } p ? GetUserBrush(p.GetForeground("creatures")) : null;
+        PresetEngine is { } p ? GetUserBrush(ThemedForeground(p, "creatures")) : null;
 
     /// <summary>A preset's foreground as a brush, or null when there is no preset
     /// engine yet or the preset is "Default"/unparseable (caller keeps its own
     /// default colour). Used for whole-line preset colours such as the echo
     /// presets <c>inputuser</c> / <c>inputother</c> / <c>scriptecho</c> (#406).</summary>
     public static IBrush? PresetForeground(string presetId) =>
-        PresetEngine is { } p ? GetUserBrush(p.GetForeground(presetId)) : null;
+        PresetEngine is { } p ? GetUserBrush(ThemedForeground(p, presetId)) : null;
 
     /// <summary>The preset's background as a brush, or null when it has none
     /// (or no session engine is set). Used for the cast and roundtime bars'
@@ -303,7 +336,7 @@ public static partial class DefaultHighlights
         // weight-only bold (colour off, and user rules colour bold text again).
         if (MonsterBoldEnabled && boldSpans is { Count: > 0 } && PresetEngine is { } mbPresets)
         {
-            var mbBrush = GetUserBrush(mbPresets.GetForeground("creatures"));
+            var mbBrush = GetUserBrush(ThemedForeground(mbPresets, "creatures"));
             if (mbBrush is not null)
                 for (int i = 0; i < bolds.Length; i++)
                     if (bolds[i]) brushes[i] ??= mbBrush;
@@ -378,7 +411,7 @@ public static partial class DefaultHighlights
             {
                 if (span.Length <= 0) continue;
                 var key   = MapPresetKey(span.PresetId);
-                var brush = GetUserBrush(presets.GetForeground(key));
+                var brush = GetUserBrush(ThemedForeground(presets, key));
                 var bg    = GetUserBrush(presets.GetBackground(key));
                 if (brush is null && bg is null) continue;
                 var ps = Math.Max(0, span.Start);

@@ -119,6 +119,37 @@ public static class ThemeKeys
         (ScriptEcho, Genie.Core.EchoKindPresets.ScriptEcho),
     };
 
+    // ── Game-text preset colours (public #554) ───────────────────────────
+    // The stock text presets (roomdesc Silver, speech Lime, …) were chosen for
+    // a dark panel and are 1.2–2.4:1 on a light one. A theme may give each a
+    // colour of its own; it paints a preset only while that preset is still at
+    // its stock colour (DefaultHighlights.ThemedForeground), so a colour the
+    // player chose always wins and nothing is written to presets.json. A theme
+    // without the key leaves the stock colour.
+    public const string RoomDesc     = "Theme.RoomDesc";
+    public const string RoomName     = "Theme.RoomName";
+    public const string Speech       = "Theme.Speech";
+    public const string Whispers     = "Theme.Whispers";
+    public const string Thoughts     = "Theme.Thoughts";
+    public const string Creatures    = "Theme.Creatures";
+    public const string Familiar     = "Theme.Familiar";
+    public const string Link         = "Theme.Link";
+    public const string Url          = "Theme.Url";
+
+    /// <summary>The game-text theme keys and the preset each one colours.</summary>
+    public static readonly (string Key, string PresetId)[] TextPresetKeys =
+    {
+        (RoomDesc,  "roomdesc"),
+        (RoomName,  "roomname"),
+        (Speech,    "speech"),
+        (Whispers,  "whispers"),
+        (Thoughts,  "thoughts"),
+        (Creatures, "creatures"),
+        (Familiar,  "familiar"),
+        (Link,      "link"),
+        (Url,       "url"),
+    };
+
     /// <summary>
     /// Every key that maps to an <c>Application.Resources</c> brush, in
     /// display order for editors. <see cref="GameText"/>, the echo keys and the
