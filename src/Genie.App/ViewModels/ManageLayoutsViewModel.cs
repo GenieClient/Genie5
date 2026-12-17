@@ -62,6 +62,21 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
 
     // Identify the file before moving it, but update the window only on success.
     internal Func<LayoutStore, string, bool>? IsLoaded { get; init; }
+
+    /// <summary>Reads the profile list again and says whether the connected
+    /// profile is still saved, just before this dialog changes its default.
+    /// The dialog may have been open while another window deleted it; a change
+    /// made then would write it back (public #533). Null: always saved.</summary>
+    internal Func<ConnectionProfile, bool>? ProfileStillSaved { get; init; }
+
+    /// <summary>False, with the reason in <see cref="Status"/>, when the
+    /// connected profile was deleted in another window since the dialog opened.</summary>
+    private bool ConnectedProfileStillSaved(string what)
+    {
+        if (_connectedProfile is null || ProfileStillSaved is null || ProfileStillSaved(_connectedProfile)) return true;
+        Status = $"The profile '{_connectedProfile.Name}' was deleted in another Genie window, so {what}.";
+        return false;
+    }
     internal event Action<string>? LoadedLayoutRenamed;
 
     /// <summary>Designer ctor.</summary>
@@ -178,6 +193,7 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
         if (Selected.Scope == LayoutScope.Profile)
         {
             if (_connectedProfile is null) { Status = "No connected profile to set a default on."; return; }
+            if (!ConnectedProfileStillSaved("its default was not changed")) return;
             _connectedProfile.DefaultLayoutName = Selected.Name;
             _saveProfiles();
             Status = $"'{Selected.Name}' is now this profile's default.";
@@ -208,11 +224,16 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
 
         // Clear a default that pointed at the deleted layout so connect doesn't
         // try to apply a missing preset.
+        var deletedElsewhere = false;
         if (Selected.Scope == LayoutScope.Profile && _connectedProfile is not null
             && string.Equals(_connectedProfile.DefaultLayoutName, Selected.Name, StringComparison.OrdinalIgnoreCase))
         {
-            _connectedProfile.DefaultLayoutName = "";
-            _saveProfiles();
+            if (ConnectedProfileStillSaved(""))
+            {
+                _connectedProfile.DefaultLayoutName = "";
+                _saveProfiles();
+            }
+            else deletedElsewhere = true;
         }
         else if (Selected.Scope == LayoutScope.Global
             && string.Equals(_display.GlobalDefaultLayout, Selected.Name, StringComparison.OrdinalIgnoreCase))
@@ -222,7 +243,9 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
         }
 
         store.Delete(Selected.Name);
-        Status = $"Deleted '{Selected.Name}'.";
+        Status = deletedElsewhere
+            ? $"Deleted '{Selected.Name}'. The profile '{_connectedProfile!.Name}' was deleted in another Genie window, so its default was left as it was."
+            : $"Deleted '{Selected.Name}'.";
         RefreshEntries();
     }
 
@@ -271,6 +294,12 @@ public sealed class ManageLayoutsViewModel : ReactiveObject
         {
             if (Selected.Scope == LayoutScope.Profile && _connectedProfile is not null)
             {
+                if (!ConnectedProfileStillSaved("its default still names the old one"))
+                {
+                    Status = $"Renamed '{oldName}' → '{newName}'. " + Status;
+                    RefreshEntries();
+                    return;
+                }
                 _connectedProfile.DefaultLayoutName = newName;
                 _saveProfiles();
             }

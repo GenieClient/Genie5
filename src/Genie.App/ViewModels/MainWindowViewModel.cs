@@ -1973,6 +1973,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             {
                 IsLoaded = (store, name) => store.Folder == _loadedLayoutFolder
                     && _loadedLayoutName is { } loaded && store.MatchesUserFile(loaded, name),
+                // Read at the time of the write, not only when the dialog
+                // opened: another window may have deleted the profile since,
+                // and a change made to it would write it back (public #533).
+                ProfileStillSaved = p => { RefreshProfiles(); return Profiles.IsSaved(p.Id); },
             };
             vm.LoadedLayoutRenamed += name => _loadedLayoutName = name;
             await ShowManageLayoutsDialog.Handle(vm);
@@ -7935,6 +7939,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // the profile. Read first: the name is chosen from what is on
             // disk, and a deleted profile is not changed and written back.
             RefreshProfiles();
+            if (!ProfileStillSaved(profile, "the default layout")) return;
             layout.Name = NameForDefaultLayout(profile.DefaultLayoutName, own);
             own.Save(layout);
             profile.DefaultLayoutName = layout.Name;
@@ -7965,6 +7970,21 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         }
 
         RefreshSavedLayoutList();
+    }
+
+    /// <summary>
+    /// After <see cref="RefreshProfiles"/>: false, with a line saying why, when
+    /// another window has deleted <paramref name="profile"/>. A change to it is
+    /// not written then, so reporting it as saved would be wrong (public #533).
+    /// Covers the window still connected on it (the profile is held) and one
+    /// that has disconnected since (the refresh has dropped it).
+    /// </summary>
+    private bool ProfileStillSaved(ConnectionProfile profile, string what)
+    {
+        if (Profiles.IsSaved(profile.Id)) return true;
+        GameText.AddSystemLine(
+            $"[layout] the profile '{profile.Name}' was deleted in another Genie window, so {what} was not saved to it.");
+        return false;
     }
 
     /// <summary>True when Save Default Layout writes to the connected profile,
@@ -8081,6 +8101,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // held while connected. Changed before that, it would read as
             // edited here and be written back.
             RefreshProfiles();
+            if (!ProfileStillSaved(ConnectedProfile, "the default layout")) return;
             ConnectedProfile.DefaultLayoutName = name;
             SaveProfiles();
             GameText.AddSystemLine($"[layout] '{name}' is now this profile's default.");

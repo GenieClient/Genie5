@@ -33,6 +33,18 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **A profile another Genie window deleted stays deleted.**
+  Three cases were left after #443, each needing two Genie windows. Save
+  Default Layout and `#layout default` reported success for a profile
+  another window had deleted; they now say the profile was deleted and save
+  nothing. **Manage Layouts…** left open while another window deleted the
+  profile wrote it back on **Set as Default**, **Delete** or **Rename**;
+  it now reads the list again first. Ticking **Auto-connect** on a profile
+  another window had deleted turned it off on the profile that had it, so
+  none auto-connected; that one now keeps it. A damaged deletion list is now
+  set aside as `.corrupt`, and the deletions still readable in it are kept,
+  where before they were all forgotten.
+  ([#533](https://github.com/GenieClient/Genie5/issues/533))
 - **A plugin's previous DLL is kept when an update cannot put it back.**
   When an update's new DLL did not load and another program was holding a
   file at that moment, the previous DLL was left under a temporary name that

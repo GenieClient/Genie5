@@ -195,6 +195,52 @@ public class ConnectedProfileKeptTests
         Assert.Contains(h.Connected.Id, h.DeletedListOnDisk());
     }
 
+    // Public #533 case 1: the commands said they had saved the default when
+    // the profile was gone and nothing reached it.
+
+    private static string[] LayoutFilesOf(Harness h)
+    {
+        var dir = Path.GetDirectoryName(h.ProfilesPath)!;
+        return Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
+                        .Where(f => f.Contains(Path.DirectorySeparatorChar + "Layouts" + Path.DirectorySeparatorChar))
+                        .OrderBy(f => f).ToArray();
+    }
+
+    [Theory]
+    [InlineData("default hunting", true)]
+    [InlineData("savedefault",     true)]
+    [InlineData("default hunting", false)]
+    [InlineData("savedefault",     false)]
+    public void A_layout_command_on_a_profile_deleted_elsewhere_says_so_and_saves_nothing(string command, bool connected)
+    {
+        using var h = new Harness();
+        GiveItALayout(h);
+        var files = LayoutFilesOf(h);
+        h.DeleteItElsewhere();
+        h.SetConnected(connected);
+
+        h.Vm.HandleLayoutCommand(command);
+
+        var line = h.Vm.GameText.Lines.Last().Text;
+        Assert.Equal("[layout] the profile 'Bravo' was deleted in another Genie window, so the default layout was not saved to it.", line);
+        Assert.DoesNotContain(h.Vm.GameText.Lines, l => l.Text.Contains("this profile's default", StringComparison.Ordinal));
+        Assert.Equal(files, LayoutFilesOf(h));               // no layout written into the deleted profile's folder
+        Assert.Equal("", h.Connected.DefaultLayoutName);
+        Assert.Equal(new[] { "Alpha" }, h.NamesOnDisk());
+    }
+
+    [Fact]
+    public void The_layout_commands_still_save_on_a_profile_that_was_not_deleted()
+    {
+        using var h = new Harness();
+        GiveItALayout(h);
+
+        h.Vm.HandleLayoutCommand("default hunting");
+
+        Assert.Equal("[layout] 'hunting' is now this profile's default.", h.Vm.GameText.Lines.Last().Text);
+        Assert.Equal("hunting", DefaultOnDisk(h));
+    }
+
     /// <summary>Another window sets the startup layout of this window's profile.</summary>
     private static void SetItsDefaultElsewhere(Harness h, string layout)
     {

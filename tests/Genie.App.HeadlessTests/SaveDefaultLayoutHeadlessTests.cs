@@ -1763,4 +1763,90 @@ public class SaveDefaultLayoutHeadlessTests : IDisposable
         Assert.True(string.IsNullOrEmpty(profile.DefaultLayoutName));
         Assert.Equal(LayoutStore.ShippedDefaultLayoutName, vm.Display.GlobalDefaultLayout);
     }
+    // ── public #533 case 2: Manage Layouts left open while another window
+    // deletes the profile. Its writes read the list again first, so the
+    // deletion stands instead of the profile being written back.
+
+    private string ProfilesPath(MainWindowViewModel vm)
+    {
+        vm.SaveProfiles();
+        return Directory.GetFiles(DataDir, "profiles.json", SearchOption.AllDirectories).Single();
+    }
+
+    private static void DeleteElsewhere(string path, ConnectionProfile profile)
+    {
+        var other = new ProfileStore();
+        other.Load(path);
+        other.Remove(profile.Id);
+        Assert.True(other.Save(path));
+    }
+
+    private static string[] NamesOnDisk(string path)
+    {
+        var store = new ProfileStore();
+        store.Load(path);
+        return store.Profiles.Select(p => p.Name).ToArray();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("set")]
+    [InlineData("delete")]
+    [InlineData("rename")]
+    public void Manage_Layouts_open_while_another_window_deletes_the_profile_does_not_write_it_back(string action)
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.HandleLayoutCommand("save profile hunting");
+        vm.HandleLayoutCommand("default hunting");
+        vm.HandleLayoutCommand("save profile camp");
+        var path = ProfilesPath(vm);
+        Assert.Contains(profile.Name, NamesOnDisk(path));
+
+        string status = "";
+        ManageLayouts(vm, manage =>
+        {
+            DeleteElsewhere(path, profile);     // while the dialog is open
+            switch (action)
+            {
+                case "set":
+                    Select(manage, "camp");
+                    manage.SetDefaultCommand.Execute().Subscribe();
+                    break;
+                case "delete":
+                    Select(manage, "hunting");
+                    manage.DeleteCommand.Execute().Subscribe();
+                    break;
+                case "rename":
+                    Select(manage, "hunting");
+                    manage.Rename("hunting2");
+                    break;
+            }
+            Dispatcher.UIThread.RunJobs();
+            status = manage.Status;
+        });
+
+        Assert.DoesNotContain(profile.Name, NamesOnDisk(path));
+        Assert.Contains(profile.Id, System.Text.Json.JsonSerializer.Deserialize<Guid[]>(File.ReadAllText(path + ".deleted"))!);
+        Assert.Contains($"The profile '{profile.Name}' was deleted in another Genie window", status);
+    }
+
+    [AvaloniaFact]
+    public void Manage_Layouts_Set_as_Default_still_saves_on_a_profile_that_was_not_deleted()
+    {
+        var vm = NewVm();
+        var profile = Connect(vm);
+        vm.HandleLayoutCommand("save profile camp");
+        var path = ProfilesPath(vm);
+
+        ManageLayouts(vm, manage =>
+        {
+            Select(manage, "camp");
+            manage.SetDefaultCommand.Execute().Subscribe();
+            Dispatcher.UIThread.RunJobs();
+        });
+
+        var store = new ProfileStore();
+        store.Load(path);
+        Assert.Equal("camp", store.Profiles.Single(p => p.Id == profile.Id).DefaultLayoutName);
+    }
 }
