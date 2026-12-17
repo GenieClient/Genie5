@@ -2492,6 +2492,7 @@ public sealed class ScriptEngine
                 return false;
 
             case "debug":
+            case "debuglevel":   // Genie 4's other name for it (Script.cs GetFunctionType)
             {
                 var level = rest.Trim();
                 if (int.TryParse(level, NumberStyles.Integer, CultureInfo.InvariantCulture, out var dl))
@@ -2779,6 +2780,14 @@ public sealed class ScriptEngine
                 // verb like `info`, `prep mb`, or `go north`. Mirrors
                 // Genie 4's CommandParser fall-through behaviour.
                 //
+                // Genie 4 did not: a first word it didn't know stopped the
+                // script from loading ("Unknown script command"). So a line
+                // here is usually a typo or a construct Genie 5 doesn't know
+                // (`mif …`, a stray `} else {` before #579), sent to the game
+                // without a word. It still goes (a working script keeps
+                // working), with a one-time warning per line that names it.
+                WarnUnknownCommand(inst, cmd, text, lineNo, currentIdx, fromAction);
+
                 // Gate through the same type-ahead-limit dance as `put` so a
                 // tight bare-command sequence respects DR's "you may only
                 // type ahead 2 commands" throttle. `text` is already
@@ -3014,6 +3023,26 @@ public sealed class ScriptEngine
         if (WarningsSuppressed?.Invoke() == true) return;   // #151 ignorescriptwarnings
         _echo($"[script] {inst.Name} {where}: bad condition '{condText}' — " +
               $"{ex.Message}; treated as false");
+    }
+
+    /// <summary>
+    /// One-time (per line per run) warning when a line's first word is not a
+    /// script command, so the line is sent to the game as it stands. Genie 4
+    /// refused to load such a script; Genie 5 keeps sending the line, so a
+    /// script that relied on it keeps working, and says so once. A line meant
+    /// for an extension or plugin (<c>/sort …</c>, the <c>mycommandchar</c>) is
+    /// not warned about: a bare <c>/command</c> line is documented. Silenced
+    /// by <c>ignorescriptwarnings</c>, like the other advisories.
+    /// </summary>
+    private void WarnUnknownCommand(ScriptInstance inst, string cmd, string text, int lineNo, int currentIdx, bool fromAction)
+    {
+        if (cmd.Length == 0 || cmd[0] == '/' || cmd[0] == (Config?.MyCommandChar ?? '/')) return;
+        var key = fromAction ? $"unknowncmd:action:{text}" : $"unknowncmd:{currentIdx}";
+        if (!inst.WarnedBadConditions.Add(key)) return;
+        if (WarningsSuppressed?.Invoke() == true) return;
+        _echo($"[script] {inst.Name}:{lineNo} '{cmd}' is not a script command, so the line was sent to the game " +
+              $"as it stands: {text}  (Genie 4 would not run this script. To send a game command on purpose, " +
+              "use put.)");
     }
 
     /// <summary>

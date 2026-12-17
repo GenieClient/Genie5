@@ -113,12 +113,13 @@ Text you **send to the game** (typed or scripted) also runs through actions and 
 | `echo text` | Print to the echo channel (main window + Scripts panel). |
 | `#statusbar [N] text` | Show `text` in one of ten positional slots just below the vitals Status Bar (`#status` is a synonym). `N` (1–10, default 1) picks the slot, and the slot keeps its position — like Genie 4's status strip, so scripts can use slots as columns. Text persists until overwritten; an empty `text` clears slot `N`, `#statusbar clearall` empties all ten, and the row hides itself when every slot is empty. Every populated slot sizes to its text and the cells pack left in slot order; empty slots take no space. Slot 1 may additionally grow into any width left over (so a single long un-numbered `#statusbar` line still spans the window, as scripts like uber.cmd expect) and trims with an ellipsis instead of pushing later slots off screen. |
 | `#flash` | Flash the Genie entry in the taskbar (Windows) or bounce the dock icon (macOS) until you bring the window back to the front — Genie 4 style. Classic use is a trigger action so a whisper or a hunting-script alert grabs your attention while Genie is in the background. Does nothing when the window is already focused. |
-| `debug N` | Per-script trace verbosity (1 = goto/gosub/return … 10 = every line). |
+| `debug N` | Per-script trace verbosity (1 = goto/gosub/return … 10 = every line). `debuglevel N` is the same, as in Genie 4. |
 | `include <file>.js` | Load a JavaScript function library for this script run — see [JavaScript Scripting](JavaScript-Scripting). |
 | `js <expr>` / `jscall <var> <expr>` | Call a JS library function; `jscall` stores the result in `%var`. `javascript` is a synonym for `js`. |
 | `<% … %>` | An inline JavaScript block, Genie 4 style — see [JavaScript Scripting](JavaScript-Scripting#inline-javascript-blocks). |
 | `plugin …` | The Genie 4 `plugin` *statement* is not supported: it warns and clears its variable. Plugins are still reachable from scripts through their **/commands** — `put /cmd` (see [Sending to the game](#sending-to-the-game)). |
 | `pluginscript …` / `do …` | Not supported: each prints a `not supported` warning and the line is skipped (never sent to the game). |
+| *anything else* | A line whose first word isn't a script command is sent to the game as it stands, and the first time each such line runs Genie warns: `[script] NAME:LINE 'WORD' is not a script command, so the line was sent to the game as it stands: …`. Genie 4 would not load a script with such a line, so it is usually a typo (`mif`) or something Genie doesn't know. To send a game command on purpose, use `put`. A bare `/command` line is not warned about, and `#config ignorescriptwarnings on` silences the warning. |
 
 ### Named windows, links, and logging
 

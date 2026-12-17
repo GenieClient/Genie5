@@ -33,6 +33,14 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **A script line Genie doesn't recognise now says so.** A line whose first
+  word isn't a script command still goes to the game, so a script that relies
+  on it keeps working, but the first time each such line runs Genie names it
+  and suggests `put`. Genie 4 refused to load such a script, so the line is
+  usually a typo (`mif`) or a construct Genie doesn't know, which used to go
+  to the game without a word. `#config ignorescriptwarnings on` silences it.
+  `debuglevel N`, Genie 4's other name for `debug N`, now works instead of
+  being sent to the game.
 - **Room descriptions, speech and links are readable on the light themes.**
   On **Light** and **Solarized Light**, room descriptions, room names,
   speech, whispers, thoughts, creatures, familiar text and links kept colours
