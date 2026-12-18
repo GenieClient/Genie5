@@ -33,6 +33,12 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **Plugins hear when a variable changes.** `OnVariableChanged` now fires
+  when `#var`, `#tvar`, `#math`, `#unvar` or `#untvar` changes a variable,
+  typed or from a script, as Genie 4 told plugins about `#var`, `#tvar` and
+  `#math`. Before, it only fired for `$connected`. It fires only on a real
+  change, with an empty value when the variable was removed
+  ([#581](https://github.com/GenieClient/Genie5/issues/581)).
 - **A script line Genie doesn't recognise now says so.** A line whose first
   word isn't a script command still goes to the game, so a script that relies
   on it keeps working, but the first time each such line runs Genie names it

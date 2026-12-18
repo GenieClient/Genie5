@@ -669,6 +669,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         Commands.Classes = Classes;        // wire #class command → engine
         Variables  = new VariableEngine(Commands);
         Commands.Variables = Variables;    // wire #var command → engine
+        // #var / #tvar / #math / #unvar changes reach plugins (public #581).
+        Commands.VariableChanged = (name, value) => Plugins.DispatchVariableChanged(name, value);
         Aliases    = new AliasEngine(Commands);
         Aliases.Classes  = Classes;        // class-scope filter (Genie 4 parity)
         Commands.Aliases = Aliases;        // wire #alias command + bare-input expansion

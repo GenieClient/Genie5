@@ -1097,8 +1097,10 @@ public sealed class CommandEngine
                 {
                     var tname  = parts[1];
                     var tvalue = ResolveValueCommand(ValueTail(command, parts, 2));
+                    var tbefore = CurrentVarValue(tname);
                     _host.SetGlobalVariable(tname, tvalue);
                     _userTvars.Add(tname);
+                    NotifyVariableChanged(tname, tbefore, CurrentVarValue(tname));
                     if (_processInputDepth == 1 && _interactive)
                         _host.Echo($"Global variable set: {tname}={tvalue}");
                 }
@@ -1116,8 +1118,10 @@ public sealed class CommandEngine
             case "untvar":
                 if (parts.Count > 1)
                 {
+                    var ubefore = CurrentVarValue(parts[1]);
                     _host.RemoveGlobalVariable(parts[1]);
                     _userTvars.Remove(parts[1]);
+                    NotifyVariableChanged(parts[1], ubefore, CurrentVarValue(parts[1]));
                     _host.Echo($"Global variable removed: {parts[1]}");
                 }
                 break;
@@ -2079,6 +2083,13 @@ public sealed class CommandEngine
     /// </summary>
     private void SetVarValue(string name, string value)
     {
+        var before = CurrentVarValue(name);
+        SetVarValueCore(name, value);
+        NotifyVariableChanged(name, before, value);
+    }
+
+    private void SetVarValueCore(string name, string value)
+    {
         if (ReservedConnectionVars.Contains(name))
         {
             _host.SetGlobalVariable(name, value);
@@ -2117,6 +2128,42 @@ public sealed class CommandEngine
     /// script reading the literal <c>$connected</c> until the next transition.
     /// </summary>
     private void RemoveVarValue(string name)
+    {
+        var before = CurrentVarValue(name);
+        RemoveVarValueCore(name);
+        NotifyVariableChanged(name, before, CurrentVarValue(name));
+    }
+
+    // ── Plugin variable events (public #581) ─────────────────────────────────
+
+    /// <summary>
+    /// Raised with a variable's name (no <c>$</c>) and its new value when
+    /// <c>#var</c>, <c>#tvar</c>, <c>#math</c>, <c>#unvar</c> or <c>#untvar</c>
+    /// changes it: empty when it was removed. Only on a real change, so a
+    /// script setting the same value in a loop doesn't flood listeners. GenieCore
+    /// forwards it to plugins' <c>OnVariableChanged</c>, as Genie 4's
+    /// <c>VariableChanged</c> did for <c>#var</c>, <c>#tvar</c> and <c>#math</c>.
+    /// Game-state globals the engine updates itself (<c>$health</c>, …) are not
+    /// raised here.
+    /// </summary>
+    public Action<string, string>? VariableChanged { get; set; }
+
+    /// <summary>What <c>$name</c> reads now: the live global if there is one,
+    /// else the <c>#var</c> store; null when neither has it.</summary>
+    private string? CurrentVarValue(string name)
+    {
+        if (_host.GetGlobalVariables().TryGetValue(name, out var g)) return g;
+        return Variables?.Store.Get(name);
+    }
+
+    private void NotifyVariableChanged(string name, string? before, string? after)
+    {
+        if (string.Equals(before, after, StringComparison.Ordinal)) return;
+        try { VariableChanged?.Invoke(name, after ?? ""); }
+        catch (Exception ex) { _host.Echo($"[plugin] variable change for {name} failed: {ex.Message}"); }
+    }
+
+    private void RemoveVarValueCore(string name)
     {
         Variables!.Store.Remove(name);
         if (ReservedConnectionVars.Contains(name)) return;
