@@ -33,6 +33,12 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **Windowed mode: windows snap to the edges and to each other.** Move or
+  resize a window to within 15 pixels of the workspace edge, or of the
+  facing edge of the window beside it, and it lands exactly against it, as
+  in Genie 4, so tiling Game, Room and Thoughts edge to edge takes a few
+  quick drags instead of pixel-careful ones. A resize moves only the edge
+  being dragged, and loading a layout never snaps. (#492)
 - **Add and remove your own windows from Configuration ▸ Layout ▸ Windows.**
   The page has **Add** and **Remove** buttons, as Genie 4's did. Add opens a
   blank form: name the window (ExpMods, say), set its font, colours,

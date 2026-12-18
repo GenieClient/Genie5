@@ -218,6 +218,7 @@ public class GenieDockFactory : Factory
     public GenieDockFactory(MainWindowViewModel vm)
     {
         _vm = vm;
+        GenieMdiLayoutManager.Install();   // windowed-mode snapping (#492)
         WireLastKnownPositionTracking();
         WireFloatTitles();
     }
