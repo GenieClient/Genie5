@@ -139,6 +139,17 @@ public sealed class WindowSettingsStore
             ["group"]        = null,
         };
 
+    /// <summary>Forget a window entirely: its live settings and any row held
+    /// for it, so the next save no longer writes it (public #500, the
+    /// Configuration ▸ Layout ▸ Windows Remove button).</summary>
+    public bool Unregister(string id)
+    {
+        var removed = _settings.Remove(id);
+        removed |= _held.Remove(id);
+        _heldScope.Remove(id);
+        return removed;
+    }
+
     public WindowSettings Register(string id, string defaultTitle)
         => Register(id, defaultTitle, "Cascadia Mono,Consolas,Courier New,monospace", 13);
 

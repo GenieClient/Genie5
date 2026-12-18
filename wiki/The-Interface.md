@@ -91,6 +91,8 @@ Every stream window also has an **"Also show this stream in the Main window"** t
 
 ***Configuration → Layout → Windows** — per-window font, colours and the **Also show this stream in the Main window** box.*
 
+**Your own windows.** The **Add** button under the window list makes a window of your own, as Genie 4's did: type its name (for example `ExpMods`), set it up, and press **Apply**. It opens at once, and it is the window a script's `#echo >ExpMods` writes to (the same as `#window add ExpMods`). **Remove** takes away the selected window if it is one of your own: one added here, with `#window add`, or made by a script. Genie's own windows and plugin windows can't be removed, only closed. Save the layout (**Layout ▸ Save Layout**) to keep an added window next time, or to keep a removed one gone. Both buttons appear only while you edit the profile you are connected as, since they act on the windows on screen.
+
 Scripts can create their **own named windows** too — the Genie 4 menu-script commands (`#window`, `#link`, `#echo >window`) build clickable menu panels that dock like any other; **Window → Script Windows** lists them, and **Window → Plugin Windows** lists the ones plugins open. Both submenus stay empty until something opens a window. See the [Scripting Reference](Scripting-Reference#named-windows-links-and-logging).
 
 ![The Window menu with the Script Windows submenu open](images/menu-window-script-windows.png)

@@ -33,6 +33,16 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **Add and remove your own windows from Configuration ▸ Layout ▸ Windows.**
+  The page has **Add** and **Remove** buttons, as Genie 4's did. Add opens a
+  blank form: name the window (ExpMods, say), set its font, colours,
+  timestamp and redirect, and Apply creates it, just as `#window add` does,
+  so a script's `#echo >ExpMods` lands in it. Remove takes away a window of
+  your own (one added there, with `#window add`, or by a script); Genie's own
+  windows and plugin windows can only be closed. Save the layout to keep the
+  change. Also fixed: loading a layout saved in windowed mode now brings back
+  your own windows too. Before, they stayed missing until a script next
+  wrote to them. (#500)
 - **Plugins hear when a variable changes.** `OnVariableChanged` now fires
   when `#var`, `#tvar`, `#math`, `#unvar` or `#untvar` changes a variable,
   typed or from a script, as Genie 4 told plugins about `#var`, `#tvar` and

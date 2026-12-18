@@ -1682,6 +1682,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // TTS hooks for the Text-to-Speech tab — this VM owns the TtsService.
             cfgVm.SpeakSample     = text => _tts?.Speak(text, Services.TtsPriority.High);
             cfgVm.TtsVoiceChanged = () => _tts?.Reset();
+            // Layout ▸ Windows Add / Remove (public #500).
+            cfgVm.LiveUserWindows = UserWindows;
             // Server Dialogs grid: the windows a dialog can be put beside.
             cfgVm.DialogTargetWindows = dialogId =>
                 (DockFactory as GenieDockFactory)?.DialogTargetWindows(dialogId)
@@ -3675,6 +3677,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     private static bool IsReservedWindow(string? name)
         => string.IsNullOrWhiteSpace(name) || ReservedWindowNames.Contains(name.Trim());
+
+    /// <summary>Add and Remove for Configuration ▸ Layout ▸ Windows (public #500).</summary>
+    internal UserWindowEditor UserWindows => new(
+        Add: name =>
+        {
+            name = name.Trim();
+            if (name.Length == 0) return (null, "Give the window a name.");
+            if (IsReservedWindow(name))
+                return (null, $"'{name}' is one of Genie's own windows. Pick another name.");
+            if (DockFactory is not GenieDockFactory f) return (null, "The windows aren't ready yet.");
+            if (f.TryGetPluginWindow(name) is not null)
+                return (null, $"There is already a window called '{name}'.");
+            f.GetOrCreatePluginWindow(name, show: true);
+            return (WindowSettings.Get(GenieDockFactory.PluginWindowId(name)), null);
+        },
+        CanRemove: id => DockFactory is GenieDockFactory f && f.IsUserWindow(id),
+        Remove:    id => DockFactory is GenieDockFactory f && f.RemoveUserWindow(id));
 
     /// <summary>
     /// Deliver a <c>#shunt</c>-matched main-window line (public #248) to its
@@ -7102,7 +7121,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 var bounds = layout.MdiBounds is { Count: > 0 }
                     ? layout.MdiBounds
                     : _mdiBoundsCache;
-                DockLayout = factory.BuildMdiLayout(bounds);
+                DockLayout = factory.BuildMdiLayout(bounds, layout.DockTree);
             }
             else if (layout.DockTree is not null)
             {

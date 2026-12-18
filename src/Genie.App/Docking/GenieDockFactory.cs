@@ -719,17 +719,51 @@ public class GenieDockFactory : Factory
     /// DockControl. MDI counterpart of <see cref="BuildDefaultLayout"/>.
     /// <paramref name="savedBounds"/> (if any) restores each child window's
     /// last position/size/state.</summary>
+    /// <param name="savedTree">The layout's tree snapshot, read only for the
+    /// titles of the player's own windows it recreates (public #500).</param>
     public IRootDock BuildMdiLayout(
-        IReadOnlyDictionary<string, Settings.MdiWindowBounds>? savedBounds = null)
+        IReadOnlyDictionary<string, Settings.MdiWindowBounds>? savedBounds = null,
+        DockNodeSnapshot? savedTree = null)
     {
+        // A window of the player's own (#window add, #echo >name, Layout ▸
+        // Windows ▸ Add) in the saved geometry is recreated first, as the
+        // tabbed restore does from its tree leaves (public #500). It used to be
+        // left out, so a windowed layout came back without ExpMods until a
+        // script next wrote to it.
+        var recreated = new List<string>();
+        if (savedBounds is { Count: > 0 })
+        {
+            var titles = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            CollectLeafTitles(savedTree, titles);
+            foreach (var id in savedBounds.Keys)
+            {
+                if (!IsPluginWindowId(id) || _pluginWindowTools.ContainsKey(id)) continue;
+                CreatePluginWindowTool(id, titles.GetValueOrDefault(id));
+                recreated.Add(id);
+            }
+        }
+
         // The saved geometry keys are exactly the windows that were open, so
         // restore opens only those (closed windows stay closed).
         var visibleIds = savedBounds is { Count: > 0 } ? savedBounds.Keys.ToList() : null;
         var root = CreateMdiLayout(visibleIds);
         InitLayout(root);
         if (savedBounds is { Count: > 0 }) ApplyMdiBounds(savedBounds);
+
+        // The MDI panel table holds only Genie's own panels, so open the
+        // recreated ones here (they already have their geometry).
+        foreach (var id in recreated)
+            if (!IsToolVisible(id)) SetToolVisibility(id, true);
         CaptureAllPositions();
         return root;
+    }
+
+    private static void CollectLeafTitles(DockNodeSnapshot? node, Dictionary<string, string?> titles)
+    {
+        if (node is null) return;
+        if (node.Kind == "leaf" && node.Id is { Length: > 0 } id && node.Title is { Length: > 0 } t)
+            titles[id] = t;
+        foreach (var c in node.Children) CollectLeafTitles(c, titles);
     }
 
     /// <summary>True while the live layout is windowed (MDI) mode — set by
@@ -3359,6 +3393,34 @@ public class GenieDockFactory : Factory
     /// <summary>DR container windows created this session.</summary>
     public IReadOnlyList<(string Id, string Title, bool Visible)> ContainerWindows() =>
         PluginWindows().Where(w => _containerWindowIds.Contains(w.Id)).ToList();
+
+    /// <summary>
+    /// A window of the player's own (public #500): one made by <c>#window add</c>,
+    /// <c>#echo &gt;name</c> or Configuration ▸ Layout ▸ Windows ▸ Add. Not a
+    /// built-in window, a plugin's window or a DR container window, which
+    /// Genie 4 called standard windows and would not remove.
+    /// </summary>
+    public bool IsUserWindow(string id) =>
+        IsPluginWindowId(id) && _pluginWindowTools.ContainsKey(id)
+        && !_containerWindowIds.Contains(id) && !IsPluginOwned(id);
+
+    /// <summary>
+    /// Remove a window of the player's own (public #500, Genie 4's UCWindows
+    /// Remove): close it and forget it and its settings, so the next layout save
+    /// leaves it out. A script that writes to the name again makes a new one,
+    /// as in Genie 4. False, and nothing done, for any other window.
+    /// </summary>
+    public bool RemoveUserWindow(string id)
+    {
+        if (!IsUserWindow(id)) return false;
+        SetToolVisibility(id, false);
+        _pluginWindowVms.Remove(id);
+        _pluginWindowTools.Remove(id);
+        _tools.Remove(id);
+        _lastKnownPositions.Remove(id);
+        _vm.WindowSettings.Unregister(id);
+        return true;
+    }
 
     /// <summary>Record that a plugin writes to the window named <paramref name="name"/>.</summary>
     public void MarkPluginOwned(string name) => _pluginOwnedWindowIds.Add(PluginWindowId(name));

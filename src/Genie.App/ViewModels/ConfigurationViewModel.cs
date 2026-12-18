@@ -262,6 +262,16 @@ public class ConfigurationViewModel : ReactiveObject
     /// Null when TTS isn't available — the tab disables the Test button.</summary>
     public Action<string>? SpeakSample { get; set; }
 
+    /// <summary>Add / Remove on the Layout ▸ Windows page (public #500), set by
+    /// the main window. Act on windows on screen, so offered only while the
+    /// page edits the live windows (<see cref="UserWindows"/>).</summary>
+    public UserWindowEditor? LiveUserWindows { get; set; }
+
+    /// <summary><see cref="LiveUserWindows"/> when the selected profile's
+    /// windows are the ones on screen; null for another profile's settings,
+    /// where the page hides the two buttons.</summary>
+    public UserWindowEditor? UserWindows => EditingLiveWindowSettings ? LiveUserWindows : null;
+
     /// <inheritdoc cref="SpeakSample"/>
     public Action? TtsVoiceChanged { get; set; }
 

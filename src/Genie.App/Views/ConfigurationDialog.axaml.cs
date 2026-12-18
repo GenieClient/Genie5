@@ -159,7 +159,8 @@ public partial class ConfigurationDialog : ReactiveWindow<ConfigurationViewModel
         // profile's files otherwise (public #528). Its rows save back to the
         // layer they came from (public #315).
         new ConfigPanelSlot<LayoutPanel>(LayoutPanelHost, (p, vm) =>
-            p.Initialize(vm.WindowSettings, vm.OnWindowSettingsChanged, vm.ScopeContextFor("windows.json"))),
+            p.Initialize(vm.WindowSettings, vm.OnWindowSettingsChanged, vm.ScopeContextFor("windows.json"),
+                         vm.UserWindows)),
 
         // App-wide window-behaviour toggles (Always on Top). Also profile-
         // independent — binds the same DisplaySettings the main window uses.
