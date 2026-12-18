@@ -225,12 +225,14 @@ public static partial class DefaultHighlights
                                                  IReadOnlyList<LinkSpan>? links = null,
                                                  IReadOnlyList<BoldSpan>? boldSpans = null,
                                                  IReadOnlyList<PresetSpan>? presetSpans = null,
-                                                 string window = "main")
+                                                 string window = "main",
+                                                 int timestampPrefixLength = 0)
     {
         if (string.IsNullOrEmpty(text))
             return new[] { new Run(string.Empty) };
 
-        var map = BuildStyleMap(text, links, boldSpans, presetSpans, window);
+        var map = BuildStyleMap(text, links, boldSpans, presetSpans, window,
+                                timestampPrefixLength);
         return EmitInlines(text, map);
     }
 
@@ -270,10 +272,21 @@ public static partial class DefaultHighlights
                                          IReadOnlyList<LinkSpan>? links = null,
                                          IReadOnlyList<BoldSpan>? boldSpans = null,
                                          IReadOnlyList<PresetSpan>? presetSpans = null,
-                                         string window = "main")
+                                         string window = "main",
+                                         int timestampPrefixLength = 0)
     {
         if (string.IsNullOrEmpty(text))
             return new StyleMap([], [], [], []);
+
+        // #593: a window timestamp is display chrome, not game text. Name and
+        // user-highlight rules match against the line AFTER the prefix, so an
+        // anchored pattern (^You ...) or a BeginsWith rule fires exactly as it
+        // does with timestamps off; matched spans are shifted back by the
+        // prefix length when painted. Link/bold/preset spans already arrive
+        // shifted (the append paths move them), so they keep indexing the
+        // full stamped text.
+        var matchOffset = Math.Clamp(timestampPrefixLength, 0, text.Length);
+        var matchText   = matchOffset > 0 ? text[matchOffset..] : text;
 
         // Build a per-char color map. Null = use the default TextBlock foreground.
         var brushes = new IBrush?[text.Length];
@@ -309,13 +322,13 @@ public static partial class DefaultHighlights
         // matches, longest-name-first.
         if (NameEngine is { Rules.Count: > 0 } nameEngine)
         {
-            foreach (var (rule, start, length) in nameEngine.MatchAll(text))
+            foreach (var (rule, start, length) in nameEngine.MatchAll(matchText))
             {
                 var nameFg = GetUserBrush(rule.ForegroundColor);
                 var nameBg = GetUserBrush(rule.BackgroundColor);
                 if (nameFg is null && nameBg is null) continue;  // filter-only rule
-                var end = Math.Min(start + length, text.Length);
-                for (int i = start; i < end; i++)
+                var end = Math.Min(matchOffset + start + length, text.Length);
+                for (int i = matchOffset + start; i < end; i++)
                 {
                     if (nameFg is not null && brushes[i]     is null) brushes[i]     = nameFg;
                     if (nameBg is not null && backgrounds[i] is null) backgrounds[i] = nameBg;
@@ -372,12 +385,12 @@ public static partial class DefaultHighlights
                     var ruleBrush = GetUserBrush(rule.ForegroundColor);
                     var ruleBg    = GetUserBrush(rule.BackgroundColor);
                     var matched   = false;
-                    foreach (var (start, length) in rule.GetMatchPositions(text))
+                    foreach (var (start, length) in rule.GetMatchPositions(matchText))
                     {
                         matched = true;
                         if (ruleBrush is null && ruleBg is null) continue; // match-only (sound/TTS)
-                        var end = Math.Min(start + length, text.Length);
-                        for (int i = start; i < end; i++)
+                        var end = Math.Min(matchOffset + start + length, text.Length);
+                        for (int i = matchOffset + start; i < end; i++)
                         {
                             if (ruleBrush is not null && brushes[i]     is null) brushes[i]     = ruleBrush;
                             if (ruleBg    is not null && backgrounds[i] is null) backgrounds[i] = ruleBg;
@@ -389,7 +402,7 @@ public static partial class DefaultHighlights
                     // Optional per-highlight TTS, once per matching line:
                     // "*" speaks the whole line, anything else that text.
                     if (matched && !string.IsNullOrEmpty(rule.Speak))
-                        OnHighlightSpeak?.Invoke(rule.Speak == "*" ? text : rule.Speak);
+                        OnHighlightSpeak?.Invoke(rule.Speak == "*" ? matchText : rule.Speak);
                 }
             }
 

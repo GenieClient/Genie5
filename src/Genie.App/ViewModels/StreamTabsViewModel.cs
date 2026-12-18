@@ -400,16 +400,19 @@ public class StreamBuffer(string name) : ReactiveObject, Controls.IScrollHoldSin
         if (Genie.Core.Parsing.InlineClickMarkup.MightContain(line))
             (line, links, bolds, presets) = Genie.Core.Parsing.InlineClickMarkup.Apply(line, links, bolds, presets);
 
+        var timestampPrefixLength = 0;
         if (Settings?.Timestamp == true)
         {
             var prefix = WindowTimestamp.Prefix();
             var shift  = prefix.Length;
+            timestampPrefixLength = shift;
             line    = prefix + line;
             bolds   = bolds?.Select(s   => s with { Start = s.Start + shift }).ToList();
             links   = links?.Select(s   => s with { Start = s.Start + shift }).ToList();
             presets = presets?.Select(s => s with { Start = s.Start + shift }).ToList();
         }
-        Lines.Add(new TextLine(line, StreamColor.Main, links, bolds, presets, Window: Name));
+        Lines.Add(new TextLine(line, StreamColor.Main, links, bolds, presets, Window: Name,
+                               TimestampPrefixLength: timestampPrefixLength));
         Trim();
     }
 
