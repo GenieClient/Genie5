@@ -174,6 +174,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutForCharacterCommand { get; }
     /// <summary>Layout ▸ Save Default Layout ▸ For All Characters (public #506).</summary>
     public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutForAllCommand { get; }
+    /// <summary>Layout ▸ Save Sized Default Layout ▸ For &lt;Character&gt; (public #493).</summary>
+    public ReactiveCommand<Unit, Unit>                    SaveSizedDefaultLayoutForCharacterCommand { get; }
+    /// <summary>Layout ▸ Save Sized Default Layout ▸ For All Characters (public #493).</summary>
+    public ReactiveCommand<Unit, Unit>                    SaveSizedDefaultLayoutForAllCommand { get; }
     public ReactiveCommand<LayoutMenuItem, Unit>          LoadLayoutCommand        { get; }
     /// <summary>Load Layout ▸ Browse for Layout: pick a layout file anywhere
     /// on disk. Takes the menu entry like its neighbours; it is not used.</summary>
@@ -1811,6 +1815,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         SaveDefaultLayoutForCharacterCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutForCharacterCommand", ex));
         SaveDefaultLayoutForAllCommand = ReactiveCommand.Create(() => SaveDefaultLayout(LayoutScope.Global));
         SaveDefaultLayoutForAllCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutForAllCommand", ex));
+        SaveSizedDefaultLayoutForCharacterCommand = ReactiveCommand.Create(() => SaveSizedDefaultLayout(LayoutScope.Profile));
+        SaveSizedDefaultLayoutForCharacterCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveSizedDefaultLayoutForCharacterCommand", ex));
+        SaveSizedDefaultLayoutForAllCommand = ReactiveCommand.Create(() => SaveSizedDefaultLayout(LayoutScope.Global));
+        SaveSizedDefaultLayoutForAllCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveSizedDefaultLayoutForAllCommand", ex));
         this.WhenAnyValue(x => x.ConnectedProfile).Subscribe(_ =>
         {
             this.RaisePropertyChanged(nameof(CanSaveDefaultForCharacter));
@@ -7281,6 +7289,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// </summary>
     internal void ApplyDefaultLayoutForConnect(ConnectionProfile? profile)
     {
+        // The default saved for this window's size comes first (public #493),
+        // as Genie 4 tried the sized profile layout before the plain one.
+        if (SizedDefaultLayout(profile) is { } sized && sized.Store.Load(sized.Name) is { } sl)
+        {
+            ApplyLayout(sl, sized.Store);
+            return;
+        }
+
         var profileDefault = profile?.DefaultLayoutName;
         if (!string.IsNullOrWhiteSpace(profileDefault))
         {
@@ -7790,13 +7806,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             case "apply":   LayoutCmdLoad(rest);          break;
             case "save":    LayoutCmdSave(rest);          break;
             case "savedefault": LayoutCmdSaveDefault(rest); break;
+            case "savesized": LayoutCmdSaveSized(rest);   break;
             case "default": LayoutCmdSetDefault(rest);    break;
             case "delete":
             case "remove":  LayoutCmdDelete(rest);        break;
             case "reset":   ResetLayoutCommand.Execute().Subscribe(); break;
             default:
                 GameText.AddSystemLine(
-                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | savedefault [global|profile] | default <name> | delete <name> | reset]");
+                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | savedefault [global|profile] | savesized [global|profile] | default <name> | delete <name> | reset]");
                 break;
         }
     }
@@ -7886,10 +7903,19 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         if (string.IsNullOrWhiteSpace(name)) { GameText.AddSystemLine("[layout] usage: #layout load <name>"); return; }
         if (ResolveLayoutForLoad(name) is not { } hit) { GameText.AddSystemLine($"[layout] not found: '{name}'"); return; }
+        // The layout's version for this window size first, as Genie 4 did (public #493).
+        var forSize = "";
+        if (!Settings.SizedLayoutNames.IsSized(hit.Name)
+            && MainWindowSize() is { } size
+            && FindSizedLayout(hit.Name, size) is { } sized)
+        {
+            hit = (sized.Store, sized.Scope, sized.Name);
+            forSize = ", saved for this window size";
+        }
         var loaded = hit.Store.Load(hit.Name);
         if (loaded is null) { GameText.AddSystemLine($"[layout] could not read '{hit.Name}'"); return; }
         ApplyLayout(loaded, hit.Store);
-        GameText.AddSystemLine($"[layout] loaded '{hit.Name}'{(hit.Scope == LayoutScope.Global ? " (global)" : "")}");
+        GameText.AddSystemLine($"[layout] loaded '{hit.Name}'{(hit.Scope == LayoutScope.Global ? " (global)" : "")}{forSize}");
     }
 
     private void LayoutCmdSave(string rest)
@@ -8042,6 +8068,131 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         }
     }
 
+    // ── Sized layouts (public #493) ──────────────────────────────────────────
+    // A layout saved for one size of the main window, named after the layout it
+    // stands in for: "Default 1920x1017". Genie loads it by itself at startup,
+    // on connect and when the window is maximised, and #layout load tries it
+    // before the plain layout, as Genie 4 did.
+
+    /// <summary>The main window's size, rounded, while there is a window.</summary>
+    internal (int Width, int Height)? MainWindowSize()
+    {
+        if (CaptureWindowGeometry is not { } capture) return null;
+        var g = capture();
+        var w = (int)Math.Round(g.Width);
+        var h = (int)Math.Round(g.Height);
+        return w > 0 && h > 0 ? (w, h) : null;
+    }
+
+    /// <summary>The name a sized default is saved under for <paramref name="scope"/>:
+    /// the profile's own default, else the global default, else "Default".</summary>
+    private string DefaultLayoutBaseName(LayoutScope scope)
+    {
+        if (scope == LayoutScope.Profile && ConnectedProfile?.DefaultLayoutName is { } own && !string.IsNullOrWhiteSpace(own))
+            return Settings.SizedLayoutNames.BaseName(own);
+        var global = Display.GlobalDefaultLayout;
+        return Settings.SizedLayoutNames.BaseName(string.IsNullOrWhiteSpace(global) ? DefaultLayoutSaveName : global);
+    }
+
+    /// <summary><paramref name="baseName"/>'s layout for a window of
+    /// <paramref name="size"/>, the profile's own first, as a name is looked up.</summary>
+    private (Settings.LayoutStore Store, LayoutScope Scope, string Name)? FindSizedLayout(string baseName, (int Width, int Height) size)
+    {
+        var name = Settings.SizedLayoutNames.Name(baseName, size.Width, size.Height);
+        return ResolveLayout(name) is { } hit ? (hit.Store, hit.Scope, name) : null;
+    }
+
+    /// <summary>The default layout saved for this window's size, for a connect
+    /// on <paramref name="profile"/>: its own default's, then the global one's.</summary>
+    private (Settings.LayoutStore Store, LayoutScope Scope, string Name)? SizedDefaultLayout(ConnectionProfile? profile)
+    {
+        if (MainWindowSize() is not { } size) return null;
+        if (profile?.DefaultLayoutName is { } own && !string.IsNullOrWhiteSpace(own)
+            && FindSizedLayout(own, size) is { } ownSized)
+            return ownSized;
+        return FindSizedLayout(DefaultLayoutBaseName(LayoutScope.Global), size);
+    }
+
+    /// <summary>
+    /// Layout ▸ Save Sized Default Layout and <c>#layout savesized</c>: save what
+    /// is on screen as the default layout for the main window's current size.
+    /// It goes where Save Default Layout's would, the connected profile or the
+    /// global set, under the default's name and the size. The default itself is
+    /// left as it is: the sized one is tried first when the window is that size.
+    /// </summary>
+    internal void SaveSizedDefaultLayout(LayoutScope? scope = null)
+    {
+        if (scope == LayoutScope.Profile && !DefaultLayoutGoesToProfile)
+        {
+            GameText.AddSystemLine(
+                "[layout] no saved profile is connected, so there is no character default to save. " +
+                "#layout savesized global saves the sized default for all characters.");
+            return;
+        }
+        if (MainWindowSize() is not { } size)
+        {
+            GameText.AddSystemLine("[layout] the window's size isn't known yet, so no sized layout was saved.");
+            return;
+        }
+
+        var toProfile = scope != LayoutScope.Global && DefaultLayoutGoesToProfile;
+        if (toProfile)
+        {
+            var profile = ConnectedProfile!;
+            RefreshProfiles();
+            if (!ProfileStillSaved(profile, "the sized default layout")) return;
+        }
+        var store = toProfile ? _profileLayouts! : _globalLayouts;
+
+        var layout  = CaptureCurrentLayout();
+        layout.Name = Settings.SizedLayoutNames.Name(
+            DefaultLayoutBaseName(toProfile ? LayoutScope.Profile : LayoutScope.Global), size.Width, size.Height);
+        store.Save(layout);
+        RememberLoadedLayout(layout.Name, store);
+        RefreshSavedLayoutList();
+        GameText.AddSystemLine(
+            $"[layout] saved '{layout.Name}' {(toProfile ? "for this character" : "for all characters")}. " +
+            $"It loads by itself when Genie's window is {size.Width}x{size.Height}.");
+    }
+
+    /// <summary><c>#layout savesized [global|profile]</c>, as savedefault.</summary>
+    private void LayoutCmdSaveSized(string rest)
+    {
+        switch (rest.Trim().ToLowerInvariant())
+        {
+            case "":        SaveSizedDefaultLayout();                    break;
+            case "global":  SaveSizedDefaultLayout(LayoutScope.Global);  break;
+            case "profile": SaveSizedDefaultLayout(LayoutScope.Profile); break;
+            default:
+                GameText.AddSystemLine("[layout] usage: #layout savesized [global|profile]");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// When the window has opened and when it is maximised: load the layout
+    /// saved for its size, if there is one. That is the sized version of the
+    /// layout on screen, or of the default when none is loaded. Genie 4 did this
+    /// on maximise only; nothing happens when there is no sized layout, or it
+    /// is already the one on screen. True when one was loaded.
+    /// </summary>
+    internal bool ApplySizedLayoutForWindow()
+    {
+        if (MainWindowSize() is not { } size) return false;
+        var loaded   = LoadedLayoutName();
+        var baseName = !string.IsNullOrWhiteSpace(loaded)
+            ? Settings.SizedLayoutNames.BaseName(loaded)
+            : DefaultLayoutBaseName(ConnectedProfile is not null ? LayoutScope.Profile : LayoutScope.Global);
+        if (FindSizedLayout(baseName, size) is not { } hit) return false;
+        if (string.Equals(_loadedLayoutName, hit.Name, StringComparison.OrdinalIgnoreCase)
+            && _loadedLayoutFolder == hit.Store.Folder)
+            return false;
+        if (hit.Store.Load(hit.Name) is not { } layout) return false;
+        ApplyLayout(layout, hit.Store);
+        GameText.AddSystemLine($"[layout] loaded '{hit.Name}', saved for this window size.");
+        return true;
+    }
+
     /// <summary>The layout on screen keeps its name; with none loaded, the
     /// current default is saved over; with neither, a new one is made. A
     /// layout deleted or renamed elsewhere is not "none loaded":
@@ -8058,8 +8209,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         bool Usable(string? name) => !string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name);
 
         if (LoadedLayoutLeftItsStore()) return FreeLayoutName(DefaultLayoutSaveName, store);
-        if (_loadedLayoutName is { Length: > 0 } loaded)
+        if (_loadedLayoutName is { Length: > 0 } loadedName)
         {
+            // A sized layout on screen (public #493) stands in for its plain
+            // one, so the default is saved under the plain name, not as a
+            // second layout for that one size.
+            var loaded = Settings.SizedLayoutNames.BaseName(loadedName);
             // A profile can have its own Shadowveil. Saving that file again
             // does not hide the global built-in or replace a different default.
             if (store.Folder == _loadedLayoutFolder && !store.IsBuiltIn(loaded)) return loaded;

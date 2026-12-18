@@ -473,6 +473,9 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
         Avalonia.Threading.Dispatcher.UIThread.Post(
             () => ViewModel?.TryFloatPendingMapper(),
             Avalonia.Threading.DispatcherPriority.Background);
+        // Then the layout saved for the size the window opened at, if there
+        // is one (public #493), once that size has settled.
+        PostSizedLayoutCheck();
 
         // #flash → taskbar/dock attention flash. Subscribed here (not in the
         // VM) because the flash needs the Window; may fire from a script
@@ -488,6 +491,24 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
     }
 
     private bool _flashHooked;
+
+    /// <summary>Maximising the window loads the layout saved for its new size,
+    /// if there is one, as Genie 4 did (public #493).</summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty
+            && change.GetNewValue<WindowState>() == WindowState.Maximized
+            && IsVisible)
+            PostSizedLayoutCheck();
+    }
+
+    /// <summary>Look for the layout saved for the window's size after the
+    /// window has laid out at that size.</summary>
+    private void PostSizedLayoutCheck()
+        => Avalonia.Threading.Dispatcher.UIThread.Post(
+               () => ViewModel?.ApplySizedLayoutForWindow(),
+               Avalonia.Threading.DispatcherPriority.Background);
 
     /// <summary>
     /// Pull truth from the dock factory just before the Window menu renders so

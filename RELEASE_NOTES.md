@@ -1,6 +1,16 @@
 # Genie 5 — next release
 
 ## ✨ New
+- **A layout for each size of Genie's window** — **Layout ▸ Save Sized Default
+  Layout** saves what is on screen as the default for the window's current size,
+  For <Character> or For All Characters, under the default's name and the size
+  (`Default 1920x1017`). The plain default is left as it is. When the window is
+  that size, the sized layout loads by itself at startup, on connect, and when you
+  maximise the window, and `#layout load <name>` loads the sized version of
+  `<name>` when there is one, as in Genie 4. Save Default Layout with a sized
+  layout on screen saves the plain default. Typed: `#layout savesized`,
+  `#layout savesized profile` or `#layout savesized global`
+  ([#493](https://github.com/GenieClient/Genie5/issues/493)).
 - **Save Default Layout chooses who it's for** — **Layout ▸ Save Default Layout**
   now opens **For <Character>** (the connected profile's startup layout, as
   before) and **For All Characters** (the global default every character without
