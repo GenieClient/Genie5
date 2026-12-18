@@ -159,11 +159,21 @@ Modifiers go on top of those:
 - `design-question` — needs a design decision or community input before code.
   These skip the priority and size until the decision is made.
 - `good first issue` — small and self-contained; a good place to start.
+- `epic` — an umbrella issue with a checklist of slices, each of which can be
+  its own PR. Claim a slice in a comment.
 
 Status labels say who the issue is waiting on, and come off when that changes
 or the issue closes: `needs-verification` (confirm it still happens on `main`),
 `awaiting-reporter` (waiting on the person who filed it), `blocked` (waiting on
 another issue or PR). `priority-board` marks the pinned voting board only.
+
+Progress labels say how much of the work has landed:
+
+- `partially-done` — some of the work is in, and the issue (or its latest
+  comment) says what is left. Read that before you start, so you don't redo
+  the finished part. It comes off when the rest lands.
+- `fixed-in-dev` — the work is finished on a `dev/*` branch, and the issue
+  closes when that release ships. Nothing is left to pick up.
 
 ## Voting on priorities
 
