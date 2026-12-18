@@ -2,7 +2,7 @@
 name: Parser gap report
 about: Wrong game-text output, untyped XML, or a tag Genie 5 doesn't understand
 title: "[Parser] "
-labels: parser-gap
+labels: xml-coverage
 assignees: ''
 ---
 

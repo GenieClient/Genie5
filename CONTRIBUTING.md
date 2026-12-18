@@ -138,6 +138,33 @@ Using AI tools to write code, tests or docs is fine. Genie 5 is built partly tha
 - **Feature request** — describe the use case first ("when I'm hunting and …"), then the proposed solution. Bonus points for noting how Genie 4 / Lich / Wrayth handle the same thing.
 - **Parser gap report** — if you see weird game text or untyped XML, capture a recording, find the relevant section, and paste it into the issue. Parser-gap reports are some of the most valuable contributions.
 
+## Labels
+
+You don't need to label your own issue; the templates add the type, and
+maintainers add the rest at triage. A triaged issue carries:
+
+- **One type** — `bug`, `enhancement` or `documentation`. Parser-gap reports
+  (from the template or the in-app prompt) carry `xml-coverage`.
+- **One priority** — `P1` breaks play or loses data and is worked on next;
+  `P2` is planned for an upcoming release; `P3` is wanted but unscheduled.
+- **One size** — `est:<1d`, `est:1-2d`, `est:3-5d` or `est:1w+`. A guess, not
+  a promise.
+- **At least one area** — `area:parser`, `area:scripting`, `area:ui-dock`,
+  `area:mapper`, `area:highlighting`, `area:core`, `area:updater`, `area:build`.
+
+Modifiers go on top of those:
+
+- `g4-regression` — worked in Genie 4, missing or different in Genie 5. Always
+  alongside `bug` or `enhancement`, never instead of one.
+- `design-question` — needs a design decision or community input before code.
+  These skip the priority and size until the decision is made.
+- `good first issue` — small and self-contained; a good place to start.
+
+Status labels say who the issue is waiting on, and come off when that changes
+or the issue closes: `needs-verification` (confirm it still happens on `main`),
+`awaiting-reporter` (waiting on the person who filed it), `blocked` (waiting on
+another issue or PR). `priority-board` marks the pinned voting board only.
+
 ## Voting on priorities
 
 Genie 5 is built in spare time, with contributions from the community, so the
