@@ -62,6 +62,9 @@ public class ScriptSandboxCommandsTests : IAsyncDisposable
     [InlineData(@"sub\..\hunt.log", "hunt.log")]
     public void A_folder_under_the_Logs_folder_is_fine(string name, string expected)
     {
+        // Backslash separates folders only on Windows; elsewhere it is part of
+        // the file name, so "..\x" names a file inside the Logs folder.
+        if (WindowsOnly(name)) return;
         RunScript($"put #log >{name} a line\n");
 
         Assert.True(File.Exists(Path.Combine(LogDir, expected)), Echoes);
@@ -97,6 +100,9 @@ public class ScriptSandboxCommandsTests : IAsyncDisposable
     [InlineData(@"sub\..\..\escaped.txt")]
     public void A_name_that_climbs_out_is_refused(string name)
     {
+        // Backslash separates folders only on Windows; elsewhere it is part of
+        // the file name, so "..\x" names a file inside the Logs folder.
+        if (WindowsOnly(name)) return;
         RunScript($"put #log >{name} a line\n");
 
         Assert.False(File.Exists(Path.GetFullPath(Path.Combine(LogDir, name))));
@@ -189,4 +195,9 @@ public class ScriptSandboxCommandsTests : IAsyncDisposable
 
         Assert.Equal(new[] { args }, _plugin);
     }
+
+    /// <summary>A backslash path with <c>..</c> in it: only Windows reads the
+    /// backslash as a folder separator.</summary>
+    private static bool WindowsOnly(string name) =>
+        !OperatingSystem.IsWindows() && name.Contains('\\') && name.Contains("..");
 }
