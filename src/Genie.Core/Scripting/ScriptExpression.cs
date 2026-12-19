@@ -128,6 +128,14 @@ internal sealed class ScriptExpression
     /// `10-3`, `true-1`, `true-false`, `x-len(y)`, `not-1` and `a - b` are
     /// read as before.
     /// </summary>
+    ///
+    /// A digit after the hyphen (public #560) joins too when the run it starts
+    /// is not a plain number (`tier-2nd`), or when another bare word follows
+    /// it (`tier-2 pouch`): an item's name, where a subtraction would be
+    /// followed by an operator or the end. `abc-5 = -5`, `true-1` and
+    /// `x-1 and y` are still subtractions. A number before the hyphen
+    /// (`3-stone ring`) is handled by <see cref="NumberStartsAName"/>.
+    /// </summary>
     private bool HyphenJoinsWords(int at, int wordStart, bool firstWord)
     {
         if (_src[at] != '-') return false;
@@ -135,15 +143,68 @@ internal sealed class ScriptExpression
         if (IsWordOperator(left)) return false;
 
         int r = at + 1;
-        if (r >= _src.Length || !char.IsLetter(_src[r])) return false;
+        if (r >= _src.Length) return false;
+        if (char.IsDigit(_src[r]))
+            return !(firstWord && IsTrueFalse(left)) && !IsAllDigits(left) && DigitsAfterHyphenAreText(r);
+        if (!char.IsLetter(_src[r])) return false;
         int e = r;
         while (e < _src.Length &&
                (char.IsLetterOrDigit(_src[e]) || _src[e] == '_' || _src[e] == '.'))
             e++;
-        if (firstWord && IsTrueFalse(left) && IsTrueFalse(_src.AsSpan(r, e - r))) return false;
+        var right = _src.AsSpan(r, e - r);
+        if (firstWord && IsTrueFalse(left) && IsTrueFalse(right)) return false;
+        // `3-true` is a number minus a truth value, not a name.
+        if (IsAllDigits(left) && IsTrueFalse(right)) return false;
 
         while (e < _src.Length && char.IsWhiteSpace(_src[e])) e++;
         return e >= _src.Length || _src[e] != '(';
+    }
+
+    /// <summary>
+    /// After `word-`, the run starting at the digit <paramref name="r"/> is
+    /// text when it has a letter in it (`2nd`), or when it is a number with
+    /// another bare word after it (`tier-2 pouch`), that word not being one
+    /// of the word operators (`x-1 and y` subtracts).
+    /// </summary>
+    private bool DigitsAfterHyphenAreText(int r)
+    {
+        int e = r;
+        bool letter = false;
+        while (e < _src.Length &&
+               (char.IsLetterOrDigit(_src[e]) || _src[e] == '_' || _src[e] == '.'))
+        {
+            if (char.IsLetter(_src[e]) || _src[e] == '_') letter = true;
+            e++;
+        }
+        if (letter) return true;
+
+        int w = e;
+        while (w < _src.Length && char.IsWhiteSpace(_src[w])) w++;
+        if (w == e || w >= _src.Length || !char.IsLetter(_src[w])) return false;
+        int we = w;
+        while (we < _src.Length && (char.IsLetterOrDigit(_src[we]) || _src[we] == '_')) we++;
+        return !IsWordOperator(_src.AsSpan(w, we - w));
+    }
+
+    /// <summary>
+    /// Public #560: a number joined by a hyphen to a word, such as `3-stone`
+    /// in `3-stone ring`, is the start of a name, as in Genie 4. Read as
+    /// subtraction it was 3 minus 0, so `3-stone ring = 3-carat ring` came
+    /// out true. Not when the word is true/false (`3-true`) or a function
+    /// call (`10-len(x)`); `10-3` and `5--3` are unchanged.
+    /// </summary>
+    private bool NumberStartsAName(int at)
+    {
+        int e = at;
+        while (e < _src.Length && char.IsDigit(_src[e])) e++;
+        return e > at && e < _src.Length && HyphenJoinsWords(e, at, firstWord: true);
+    }
+
+    private static bool IsAllDigits(ReadOnlySpan<char> w)
+    {
+        if (w.IsEmpty) return false;
+        foreach (var ch in w) if (!char.IsDigit(ch)) return false;
+        return true;
     }
 
     private static bool IsTrueFalse(ReadOnlySpan<char> w)
@@ -357,7 +418,7 @@ internal sealed class ScriptExpression
         }
         if (c == '"')                              return ParseString();
         if (char.IsDigit(c) || c == '.')
-            return PeriodWordAhead() ? ParseIdentOrCall() : ParseNumber();
+            return PeriodWordAhead() || NumberStartsAName(_pos) ? ParseIdentOrCall() : ParseNumber();
         if (char.IsLetter(c) || c == '_')          return ParseIdentOrCall();
         // Literal %/$ remnants: an UNDEFINED variable survives substitution as
         // literal text (Genie 4 parity — see ScriptEngine.ResolveTokenAt), so
@@ -530,7 +591,10 @@ internal sealed class ScriptExpression
         {
             int save = _pos;
             SkipWs();
-            if (_pos >= _src.Length || (!char.IsLetter(_src[_pos]) && _src[_pos] != '_'))
+            // A later word may start with a number joined to a word
+            // (`a 3-stone ring`, public #560).
+            if (_pos >= _src.Length ||
+                (!char.IsLetter(_src[_pos]) && _src[_pos] != '_' && !NumberStartsAName(_pos)))
             { _pos = save; break; }
             int ws = _pos;
             // Apostrophes are common in absorbed DR text ("Peri'el",

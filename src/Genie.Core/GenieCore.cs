@@ -669,6 +669,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         Commands.Classes = Classes;        // wire #class command → engine
         Variables  = new VariableEngine(Commands);
         Commands.Variables = Variables;    // wire #var command → engine
+        // #var / #tvar / #math / #unvar changes reach plugins (public #581).
+        Commands.VariableChanged = (name, value) => Plugins.DispatchVariableChanged(name, value);
         Aliases    = new AliasEngine(Commands);
         Aliases.Classes  = Classes;        // class-scope filter (Genie 4 parity)
         Commands.Aliases = Aliases;        // wire #alias command + bare-input expansion
@@ -784,6 +786,16 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                                // and auto-create wrote a phantom up/down arc pair
                                // between the two rooms.
                                AutoMapper.OnCommandSent(cmd);
+                               // Genie 4 $lastcommand is set in Game.SendText, which
+                               // every outgoing line goes through, script `put`
+                               // included (public #577). This sink bypasses
+                               // SendToGame, so set it here too: `#send 5
+                               // $lastcommand` after a web must retry what the
+                               // script sent, not the player's last typed line.
+                               // Lines that never reach the game (directives above,
+                               // mycommandchar lines the engine keeps local) don't
+                               // get this far.
+                               if (Scripts is { } engine) engine.Globals["lastcommand"] = cmd;
                                // Offline (no live connection) the game-bound send is
                                // dropped — a script can still run, set variables,
                                // toggle trigger classes and #connect (issue #88).
@@ -945,6 +957,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // write is safe against script-thread reads.
         SyncMapperGlobals();
         AutoMapper.CurrentNodeChanged += SyncMapperGlobals;
+        AutoMapper.RoomLocated        += EchoMappedExits;
+        AutoMapper.DescriptionMismatch += EchoDescriptionMismatch;
 
         // Mapper room-resolution trace (`#config mapperdebug on`). Attached and
         // detached live so a player hunting a "the map stopped following me"
@@ -1074,7 +1088,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             gameCode:      cfg.GameCode,
             characterName: cfg.CharacterName,
             accountName:   cfg.AccountName,
-            clientVersion: HostVersionString);
+            clientVersion: HostVersionString,
+            promptForce:   () => Config.PromptForce);
 
         // Skill-history recorder (Analytics). Needs a character identity to
         // key its folder; skipped for LIST/anonymous sessions and for replay
@@ -1374,6 +1389,12 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                     Commands.ProcessInput("#macro load");
                 if (File.Exists(Path.Combine(profileDir, "shunts.cfg")))
                     Commands.ProcessInput("#shunt load");
+                // public #534: the Genie 4 import, #names save and #preset save
+                // write these, so they load at connect like the others.
+                if (File.Exists(Path.Combine(profileDir, "names.cfg")))
+                    Commands.ProcessInput("#names load");
+                if (File.Exists(Path.Combine(profileDir, "presets.cfg")))
+                    Commands.ProcessInput("#preset load");
             });
         }
 
@@ -2705,6 +2726,45 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// to empty) when there's no current node / unmapped zone (off-map),
     /// matching Genie 3/4 / Genie5.Kzin.
     /// </summary>
+    /// <summary>
+    /// Genie 4's room-entry echo (public #497): <c>Mapped exits: go gate,
+    /// climb stairs</c> for the room's go/climb exits, and in Rising Mists
+    /// <c>Mapped directions: …</c> for the rest, whether or not the map window
+    /// is open. Coloured by the <c>automapper.exits</c> preset; a gag that
+    /// matches the line hides it, which Genie 5 does not do for other echoes.
+    /// </summary>
+    private void EchoMappedExits()
+    {
+        if (AutoMapper.ViewIsBrowsing) return;
+        var roomExits = Scripts.Globals.TryGetValue("roomexits", out var ex) ? ex : null;
+        foreach (var line in MapperScriptVars.MappedExitLines(
+                     AutoMapper.CurrentNode, MapperScriptVars.IsRisingMists(roomExits)))
+        {
+            if (Gags.ShouldGag(line)) continue;
+            RaiseEchoLine(line, EchoKind.MapperExits);
+        }
+    }
+
+    /// <summary>
+    /// Genie 4's "Room description mismatch #id" (public #391): walking an
+    /// arc reached the room by title, but the map holds other descriptions for
+    /// it. Shown only while Record is on, when someone is working on the map,
+    /// so it doesn't fill the window in normal play (a room's description can
+    /// change with the weather or the time of day).
+    /// </summary>
+    private void EchoDescriptionMismatch(MapNode node)
+    {
+        if (!Config.AutoMapperRecord || AutoMapper.ViewIsBrowsing) return;
+        RaiseEchoLine($"[mapper] Room description mismatch #{node.Id} (\"{node.Title}\").");
+    }
+
+    /// <summary>
+    /// A mapper notice for the game window from outside the game loop (the
+    /// App's map loading and room auto-detect, public #391): shown like
+    /// Genie's other messages, on the game thread.
+    /// </summary>
+    public void EchoMapperNotice(string text) => RunOnLoop(() => RaiseEchoLine(text));
+
     private void SyncMapperGlobals()
     {
         // Mapper browse-hold: the DISPLAYED zone isn't where the character is.
@@ -2726,6 +2786,17 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // $roomnote — the current room's map note/label (Genie 4 reserved var,
         // the last of the deferred mapper-sourced set from #45). Empty off-map.
         Scripts.Globals["roomnote"] = node?.Notes ?? string.Empty;
+        // #498: the rest of Genie 4's set. $roomcolor is the room's map colour
+        // (the automapper.node preset's background when it has none; that
+        // preset off-map too, where Genie 4 left the last value). $northid …
+        // $downid are where each compass exit leads, -1 for no exit and all
+        // -1 off-map.
+        Scripts.Globals["roomcolor"] = MapperScriptVars.RoomColor(
+            node, Presets.GetBackground("automapper.node"));
+        foreach (var (name, direction) in MapperScriptVars.ExitVariables)
+            Scripts.Globals[name] = MapperScriptVars.ExitId(node, direction);
+        // #497: the room's go/climb exits, |-joined; empty off-map.
+        Scripts.Globals["roomportals"] = MapperScriptVars.RoomPortals(node);
 
         // #95: refresh the pathfinder's character class + circle from live state
         // so class/level-gated exits (climbs, swims, guild passages) actually
@@ -2783,6 +2854,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         _loop?.Dispose();
         _liveAudit.Dispose();
         AutoMapper.CurrentNodeChanged -= SyncMapperGlobals;
+        AutoMapper.RoomLocated        -= EchoMappedExits;
+        AutoMapper.DescriptionMismatch -= EchoDescriptionMismatch;
         Plugins.Shutdown();
         // The built-ins too: the Spell Timer writes what it could not write yet.
         Scripts.Extensions.Shutdown();

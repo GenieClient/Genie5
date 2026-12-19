@@ -62,8 +62,17 @@ internal static class GithubHttp
     /// <see cref="HttpRequestException"/> BEFORE any request is sent to it, so
     /// callers' existing network-failure handling covers it. The caller
     /// disposes the response and checks its status.</summary>
-    public static async Task<HttpResponseMessage> GetAsync(
+    public static Task<HttpResponseMessage> GetAsync(
         HttpClient http, string url, CancellationToken ct = default)
+        => GetAsync(http, url, ifNoneMatch: null, ct);
+
+    /// <summary>As <see cref="GetAsync(HttpClient, string, CancellationToken)"/>,
+    /// sending <c>If-None-Match</c> when <paramref name="ifNoneMatch"/> is given.
+    /// API requests go through <see cref="GithubApiBudget"/>: refused locally
+    /// while GitHub's allowance is known to be spent, and their rate-limit
+    /// headers are read on the way back.</summary>
+    public static async Task<HttpResponseMessage> GetAsync(
+        HttpClient http, string url, string? ifNoneMatch, CancellationToken ct = default)
     {
         Uri.TryCreate(url, UriKind.Absolute, out var current);
 
@@ -73,7 +82,18 @@ internal static class GithubHttp
                 throw new HttpRequestException(
                     $"Refused to fetch '{Describe(current, url)}': update downloads must be HTTPS from a GitHub host.");
 
-            var response = await http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, ct);
+            var isApi = GithubApiBudget.IsApiRequest(current);
+            if (isApi && GithubApiBudget.IsLimited(out var until))
+                throw new HttpRequestException(
+                    $"GitHub API rate limit reached; not asking again until {until.ToLocalTime():t}.",
+                    null, HttpStatusCode.TooManyRequests);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            if (ifNoneMatch is not null && isApi)
+                request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+
+            var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (isApi) GithubApiBudget.Observe(response);
 
             // A caller-supplied client may still follow redirects itself; the
             // hops were then invisible, so at least refuse where it ended up.
@@ -106,10 +126,30 @@ internal static class GithubHttp
 
     public static async Task<string> GetStringAsync(
         HttpClient http, string url, CancellationToken ct = default)
+        => (await GetApiStringAsync(http, url, allowNotFound: false, ct))!;
+
+    /// <summary>
+    /// GET a JSON listing, conditionally when it has been fetched before: a
+    /// cached <c>ETag</c> rides along as <c>If-None-Match</c>, and a
+    /// <c>304 Not Modified</c> (free — it does not count against GitHub's rate
+    /// limit) returns the cached body. With <paramref name="allowNotFound"/>
+    /// a 404 returns null instead of throwing.
+    /// </summary>
+    public static async Task<string?> GetApiStringAsync(
+        HttpClient http, string url, bool allowNotFound, CancellationToken ct = default)
     {
-        using var response = await GetAsync(http, url, ct);
+        var cached = GithubApiBudget.TryGetCached(url, out var etag, out var cachedBody);
+        using var response = await GetAsync(http, url, cached ? etag : null, ct);
+
+        if (cached && response.StatusCode == HttpStatusCode.NotModified)
+            return cachedBody;
+        if (allowNotFound && response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        GithubApiBudget.Store(url, response.Headers.ETag?.ToString(), body);
+        return body;
     }
 
     private static bool IsRedirect(HttpStatusCode status) => status is

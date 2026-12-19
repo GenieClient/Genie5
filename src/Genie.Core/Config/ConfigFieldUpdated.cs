@@ -48,6 +48,9 @@ public enum ConfigFieldUpdated
     /// <summary>"Always show scrollbars" changed (<c>#config alwaysshowscrollbars</c>,
     /// public #365) — the host mirrors it into display.json, which applies it.</summary>
     AlwaysShowScrollbars,
+    /// <summary>The disconnect popup toggle changed (<c>#config disconnectpopup</c>,
+    /// public #555) — the host mirrors it into display.json and the Layout menu.</summary>
+    DisconnectPopup,
     /// <summary>A map-spoiler setting changed (<c>#config showmapspoilers</c> /
     /// <c>avoidmapspoilers</c>, public #254) — the mapper re-filters its canvas,
     /// Less Obvious Paths and routing.</summary>

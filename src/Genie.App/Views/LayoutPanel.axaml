@@ -8,14 +8,24 @@
        display scaling (125/150%) shrinks the available height (#178 — the
        buttons were clipped below the fold with the old fixed-height layout,
        and there was no way to scroll to them). -->
-  <Grid RowDefinitions="Auto,*" Margin="4">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="4">
 
     <!-- Window list: ~5–10 entries visible, scrolls internally past that. -->
     <ListBox Name="WindowList"
              Grid.Row="0"
              MinHeight="96" MaxHeight="180"
-             Margin="0,0,0,6"
+             Margin="0,0,0,4"
              SelectionChanged="OnWindowSelected"/>
+
+    <!-- Add / Remove a window of your own (public #500, Genie 4's UCWindows).
+         Hidden when the page edits another profile's settings: they act on
+         the windows on screen. -->
+    <StackPanel Grid.Row="1" Name="AddRemoveRow" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+      <Button Name="AddWindowButton" Content="Add" Click="OnAddWindow"
+              ToolTip.Tip="Add a window of your own (e.g. ExpMods) that scripts can write to with #echo &gt;name. Name it below, set it up, then Apply. Save the layout to keep it next time."/>
+      <Button Name="RemoveWindowButton" Content="Remove" Click="OnRemoveWindow"
+              ToolTip.Tip="Remove the selected window. Only windows of your own (added here, with #window add, or by a script's #echo &gt;name) can be removed; Genie's own windows can only be closed."/>
+    </StackPanel>
 
     <!-- Bottom: settings form. Two-column "label + control" layout — the
          previous 4-column variant put Font family + Font size on the same
@@ -25,7 +35,7 @@
          Background stay paired on one row because their inputs are narrow
          (small ColorPicker + checkbox). Wrapped in a ScrollViewer so the
          Apply/Reset row is never clipped (#178). -->
-    <ScrollViewer Grid.Row="1"
+    <ScrollViewer Grid.Row="2"
                   VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
     <Grid ColumnDefinitions="Auto,*,Auto,*"

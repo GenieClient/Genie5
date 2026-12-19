@@ -55,6 +55,10 @@ When a docked window is the **only** tab in its section, the title bar above it 
 - To undo it, right-click the window and choose **Show Title Bar**. Float and Close stay in the same right-click menu, so hiding the bar doesn't take them away.
 - **Layout ▸ Window Banners** still hides every docked group's name bar at once. This item is the per-window version.
 
+## Side tabs
+
+The pin button on a docked group's title bar tucks that window into a tab along the edge of the main window. Click the tab to slide the window out over the layout when you need it; its pin button puts it back in a group on that edge. The **Window** menu shows a side tab as open; choosing it there closes the window, and choosing it again brings it back docked on the same edge. Side tabs are saved with a layout, and so is the size the window slides out to.
+
 ## Closing and getting windows back
 
 The **✕** on a tab or title bar closes that window. To bring it back, open the **Window** menu and toggle it on again — it returns to the spot it occupied before it was closed, even if closing it collapsed the pane it lived in.
@@ -82,6 +86,7 @@ Everything on this page is remembered automatically between sessions. Beyond tha
 
 - **Switching keeps what you have open.** Windows that are open stay open and closed ones stay closed, in both directions. Going into windowed mode, the windows are tiled where their docked panes were, so a group of stream tabs becomes a row of stream windows. A window you had already placed in windowed mode earlier in the session goes back to that spot.
 - **Switching back restores your docked arrangement** from before you entered windowed mode, with any windows you opened or closed in the meantime added or removed. Loading a layout replaces that memory, so after a load you land on the default docked arrangement instead.
+- **Windows snap into place**, as in Genie 4. Move or resize a window to within 15 pixels of the edge of the workspace, or of the facing edge of a window beside it, and it lands exactly against it, so windows tile edge to edge without careful dragging. A resize moves only the edge you drag. Loading a layout never snaps anything: windows go exactly where the layout saved them.
 - **Child windows stay inside the main window.** They can't be dragged or floated out of it. A panel you last had floating in docked mode opens as a child window while windowed mode is on.
 - **Right-click inside a window for its menu**, as in Genie 4 and in docked mode: **Clear**, **Time Stamp**, **Name List Only**, **Close Window**, and the rest of what that window supports (Copy, Copy All, Save As…, Find…, Pause Scrolling, and so on). Right-clicking the title bar still gives the window-management menu.
 

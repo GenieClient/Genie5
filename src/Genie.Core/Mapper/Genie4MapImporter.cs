@@ -231,8 +231,11 @@ public static class Genie4MapImporter
 
     /// <summary>
     /// Imports all .xml files in a directory, returning one MapZone per file.
+    /// A file that can't be read is skipped and, when <paramref name="skipped"/>
+    /// is given, added to it with the reason (public #391).
     /// </summary>
-    public static IReadOnlyList<MapZone> ImportDirectory(string directory)
+    public static IReadOnlyList<MapZone> ImportDirectory(string directory,
+                                                         ICollection<(string Path, string Error)>? skipped = null)
     {
         if (!Directory.Exists(directory)) return [];
 
@@ -240,7 +243,7 @@ public static class Genie4MapImporter
         foreach (var file in Directory.GetFiles(directory, "*.xml"))
         {
             try   { results.Add(Import(file)); }
-            catch { /* skip malformed files */ }
+            catch (Exception ex) { skipped?.Add((file, ex.Message)); }
         }
         return results;
     }

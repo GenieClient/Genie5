@@ -26,6 +26,12 @@ public partial class LayoutPanel : UserControl
 
     private ScopeEditingContext? _scopeCtx;
 
+    /// <summary>Add / Remove (public #500); null hides the two buttons.</summary>
+    private Genie.App.ViewModels.UserWindowEditor? _userWindows;
+
+    /// <summary>True between Add and the Apply that creates the window.</summary>
+    private bool _adding;
+
     public LayoutPanel()
     {
         InitializeComponent();
@@ -55,13 +61,56 @@ public partial class LayoutPanel : UserControl
     }
 
     public void Initialize(WindowSettingsStore store, Action? onChanged = null,
-                           ScopeEditingContext? scopeContext = null)
+                           ScopeEditingContext? scopeContext = null,
+                           Genie.App.ViewModels.UserWindowEditor? userWindows = null)
     {
         _store     = store;
         _onChanged = onChanged;
         _scopeCtx  = scopeContext;
+        _userWindows = userWindows;
+        _adding    = false;
         ScopeGroup.IsVisible = scopeContext?.TwoLayers == true;
+        AddRemoveRow.IsVisible = userWindows is not null;
         Refresh();
+        UpdateRemoveButton();
+    }
+
+    private void UpdateRemoveButton() =>
+        RemoveWindowButton.IsEnabled = !_adding && _current is not null
+                                       && _userWindows?.CanRemove(_current.Id) == true;
+
+    // ── Add / Remove (public #500) ───────────────────────────────────────────
+
+    private void OnAddWindow(object? sender, RoutedEventArgs e)
+    {
+        if (_store is null || _userWindows is null) return;
+        _adding  = true;
+        _current = null;
+        WindowList.SelectedIndex = -1;
+        // A blank form at the defaults a new window gets.
+        LoadForm(_store.DefaultsFor("pluginwin:", ""));
+        TitleBox.Text = string.Empty;
+        TitleBox.Focus();
+        StatusText.Text = "Name the new window, set it up, then Apply.";
+        UpdateRemoveButton();
+    }
+
+    private void OnRemoveWindow(object? sender, RoutedEventArgs e)
+    {
+        if (_current is null || _userWindows is null) return;
+        if (!_userWindows.CanRemove(_current.Id))
+        {
+            StatusText.Text = "Genie's own windows can't be removed, only closed.";   // Genie 4: "Standard windows may not be removed."
+            return;
+        }
+        var title = _current.DisplayTitle;
+        if (!_userWindows.Remove(_current.Id)) { StatusText.Text = $"'{title}' could not be removed."; return; }
+        _current = null;
+        WindowList.SelectedIndex = -1;
+        Refresh();
+        _onChanged?.Invoke();
+        StatusText.Text = $"Removed '{title}'. Save the layout so it doesn't come back with it.";
+        UpdateRemoveButton();
     }
 
     /// <summary>Window-list label: the title, plus the layer its settings
@@ -95,9 +144,11 @@ public partial class LayoutPanel : UserControl
         var id = _store.All.Keys.ElementAtOrDefault(WindowList.SelectedIndex);
         if (id is null) return;
 
+        _adding  = false;
         _current = _store.Get(id);
         LoadForm(_current);
         StatusText.Text = string.Empty;
+        UpdateRemoveButton();
     }
 
     private void LoadForm(WindowSettings s)
@@ -123,9 +174,24 @@ public partial class LayoutPanel : UserControl
 
     private void OnApply(object? sender, RoutedEventArgs e)
     {
-        if (_current is null) { StatusText.Text = "Select a window first."; return; }
-
         var title    = TitleBox.Text?.Trim() ?? string.Empty;
+        var added    = false;
+        if (_adding && _userWindows is not null)
+        {
+            // Validate the form before anything is created.
+            if (FontSizeDefaultCheck.IsChecked != true
+                && WindowSettingsResolver.ReadDouble(FontSizeBox, FontSizeDefaultCheck, 0d, parseFallback: 0d) is < 6 or > 72)
+            {
+                StatusText.Text = "Font size must be a number between 6 and 72, or check Use default.";
+                return;
+            }
+            var (settings, error) = _userWindows.Add(title);
+            if (settings is null) { StatusText.Text = error ?? "The window could not be added."; return; }
+            _current = settings;
+            _adding  = false;
+            added    = true;
+        }
+        if (_current is null) { StatusText.Text = "Select a window first."; return; }
 
         // Font family / size: read via WindowSettingsResolver so sentinels
         // ("Use default" checked) are persisted as empty / 0 — the
@@ -157,9 +223,15 @@ public partial class LayoutPanel : UserControl
             _current.Scope = ScopeEditing.FromIndex(ScopeBox.SelectedIndex);
         _current.NotifyChanged();
 
+        var applied = _current;
         Refresh();   // Window list might reflect a renamed title
+        if (added && _store is not null)
+            WindowList.SelectedIndex = _store.All.Keys.ToList().IndexOf(applied.Id);   // the new window, not row 0
         _onChanged?.Invoke();
-        StatusText.Text = "Applied.";
+        StatusText.Text = added
+            ? $"Added '{applied.DisplayTitle}'. Save the layout (Layout ▸ Save Layout) to keep it next time."
+            : "Applied.";
+        UpdateRemoveButton();
     }
 
     private void OnReset(object? sender, RoutedEventArgs e)

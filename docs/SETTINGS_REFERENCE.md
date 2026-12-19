@@ -10,10 +10,11 @@ runtime. Grouping below matches the `#config list` categories. Boolean keys
 accept `on` / `true` / `1` for true; anything else is false.
 
 **Typed only.** These keys start a program, decide whether
-Genie starts it or where your login goes, or choose which plugin code and
-settings Genie loads: `lichruby` (and its alias `rubypath`), `lichpath`,
-`lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir`
-and `configdir`. `#config` sets them only from a line you type on the command
+Genie starts it or where your login goes, choose which plugin code and
+settings Genie loads, choose where `#log` may write, or decide whether a web
+link opens without asking: `lichruby` (and its alias `rubypath`), `lichpath`,
+`lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir`,
+`configdir`, `logdir` and `weblinksafety`. `#config` sets them only from a line you type on the command
 line. From a script (`put #config …`), a trigger, an alias, a macro, a link or
 a button, the set is refused with a line that says why, and a `#config load`
 from one of those reloads the other keys and keeps these as they are. A line a
@@ -57,6 +58,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 | --- | --- | --- |
 | `alwaysontop` | `False` | Keep the main window above all other applications. |
 | `alwaysshowscrollbars` | `False` | Keep scrollbars at full width instead of shrinking them to a thin line when idle. Also in Display Settings. |
+| `disconnectpopup` | `False` | Open a "Disconnected" popup when a session ends. The timestamped `disconnected` line in the Game window prints either way. Same setting as **Layout → Disconnect Popup**. |
 | `ignoreclosealert` | `False` | Skip the confirmation alert when closing the app. |
 | `keepinputtext` | `False` | Keep the typed command in the input box after sending instead of clearing it. |
 | `sizeinputtogame` | `False` | Size the input box to match the game window width. |
@@ -80,7 +82,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 | `showtimetracker` | `True` | Enable the built-in Time Tracker (Elanthian time / sky dock panel). |
 | `prompt` | `> ` | Prompt text shown in the game window; `on`/`off` toggle between `> ` and empty. |
 | `promptbreak` | `True` | Break the line at a prompt. |
-| `promptforce` | `True` | Force a prompt display. |
+| `promptforce` | `True` | When the game sends a bare `>` (its StatusPrompt flag off), put the status letters (K s P S H I W ! J, R in roundtime, or DEAD) in front of the prompt, both in the window and in `$prompt`. |
 | `condensed` | `False` | Condensed output mode. |
 | `monstercountignorelist` | `appears dead\|\(dead\)` | Pipe-joined regex of creature text excluded from the Mobs panel, `$monstercount` and `$monsterlist`. The default matches the literal marker `(dead)`, so a living deadeye still counts. Older lists that start with the two entries `appears dead\|(dead)` get the same treatment. |
 | `parsegameonly` | `False` | Only parse game output (skip processing of non-game text). |

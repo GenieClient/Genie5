@@ -199,7 +199,8 @@ public sealed class PluginUpdater : IUpdater
         {
             var message = $"Write to '{localPath}' failed: {ex.Message}";
             // A replace that stopped halfway leaves the old DLL under the backup name only.
-            if (!File.Exists(localPath) && File.Exists(backup)) TryMove(backup, localPath);
+            if (!File.Exists(localPath) && File.Exists(backup) && !PutBack(backup, localPath))
+                message += " " + KeptPreviousNote(backup, localPath);
             if (wasLoaded && !Reload()) message += " Could not reload the original plugin.";
             return new UpdateApplyResult(false, message, new[] { message });
         }
@@ -215,14 +216,14 @@ public sealed class PluginUpdater : IUpdater
                 // mapped, and a mapped file can be renamed.
                 var rejected = Path.Combine(_pluginsDir, Path.GetRandomFileName() + PluginLoadContext.ImageSuffix);
                 if (!File.Exists(backup)) failure += ".";
-                else if (TryMove(localPath, rejected) && TryMove(backup, localPath))
+                else if (TryMove(localPath, rejected) && PutBack(backup, localPath))
                 {
                     TryDelete(rejected);
                     failure += Reload()
                         ? "; the previous version was put back and reloaded."
                         : "; the previous version was put back but did not load either.";
                 }
-                else failure += $"; the previous version could not be put back: it is '{Path.GetFileName(backup)}' in the Plugins folder until Genie next starts.";
+                else failure += "; the previous version could not be put back. " + KeptPreviousNote(backup, localPath);
                 return new UpdateApplyResult(false, failure, new[] { failure });
             }
         }
@@ -251,6 +252,38 @@ public sealed class PluginUpdater : IUpdater
         try { File.Move(from, to); return true; }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static bool TryCopy(string from, string to, bool overwrite)
+    {
+        try { File.Copy(from, to, overwrite); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// Put the previous DLL back under the plugin's own name, which is free.
+    /// A rename can be refused while another program holds the backup without
+    /// sharing delete; a copy only needs to read it (public #559).
+    /// </summary>
+    private static bool PutBack(string backup, string localPath)
+        => TryMove(backup, localPath) || TryCopy(backup, localPath, overwrite: false);
+
+    /// <summary>
+    /// The previous DLL could not be put back: keep a copy as
+    /// <c>&lt;plugin&gt;.dll.previous</c>, a name neither the image sweep
+    /// (<c>*.plugin-image</c>) nor the loader (<c>*.dll</c>) touches, and say
+    /// where it is (public #559). The backup itself is named for the sweep, so
+    /// the next plugin load (Reload Plugins, or another Genie window starting)
+    /// deletes it once nothing holds it.
+    /// </summary>
+    private static string KeptPreviousNote(string backup, string localPath)
+    {
+        var kept = localPath + ".previous";
+        var name = Path.GetFileName(localPath);
+        return TryCopy(backup, kept, overwrite: true)
+            ? $"A copy is kept as '{Path.GetFileName(kept)}' in the Plugins folder: rename it to '{name}' to restore it."
+            : $"It is '{Path.GetFileName(backup)}' in the Plugins folder until plugins are next loaded (Reload Plugins, or another Genie window starting): copy it elsewhere before then to keep it.";
     }
 
     /// <summary>

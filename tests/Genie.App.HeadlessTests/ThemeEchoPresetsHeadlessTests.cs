@@ -38,6 +38,47 @@ public class ThemeEchoPresetsHeadlessTests
         Assert.Equal(BuiltInThemes.Light.Get(ThemeKeys.ScriptEcho), presets.GetForeground(EchoKindPresets.ScriptEcho));
     }
 
+    // ── Game-text presets (public #554) ─────────────────────────────────────
+
+    [AvaloniaFact]
+    public void Applying_a_light_theme_paints_stock_text_presets_without_saving_them()
+    {
+        var prev = Genie.App.Highlighting.DefaultHighlights.ThemeTextColours;
+        try
+        {
+            var (themes, presets, engine, dir) = Rig();
+            themes.Apply(BuiltInThemes.Light);
+
+            Assert.Equal("#505050", Genie.App.Highlighting.DefaultHighlights.ThemedForeground(engine, "roomdesc"));
+            Assert.Equal("Silver", presets.GetForeground("roomdesc"));   // the preset itself is unchanged
+            if (File.Exists(Path.Combine(dir, "presets.json")))
+                Assert.DoesNotContain("roomdesc", File.ReadAllText(Path.Combine(dir, "presets.json")), StringComparison.OrdinalIgnoreCase);
+
+            themes.Apply(BuiltInThemes.Dark);
+            Assert.Equal("Silver", Genie.App.Highlighting.DefaultHighlights.ThemedForeground(engine, "roomdesc"));
+        }
+        finally { Genie.App.Highlighting.DefaultHighlights.ThemeTextColours = prev; }
+    }
+
+    [AvaloniaFact]
+    public void A_profile_already_on_a_light_theme_gets_them_at_startup()
+    {
+        var prev = Genie.App.Highlighting.DefaultHighlights.ThemeTextColours;
+        try
+        {
+            var display = new DisplaySettings { ThemeName = BuiltInThemes.SolarizedLight.Name };
+            var dir     = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "genie_theme_" + Guid.NewGuid().ToString("N"))).FullName;
+            var engine  = new PresetEngine();
+            var themes  = new ThemeService(Path.Combine(dir, "Themes"), display) { Presets = new PresetColorStore(engine, dir, () => null) };
+
+            Genie.App.Highlighting.DefaultHighlights.ThemeTextColours = null;
+            themes.ApplyStartup();
+
+            Assert.Equal("#586E75", Genie.App.Highlighting.DefaultHighlights.ThemedForeground(engine, "roomdesc"));
+        }
+        finally { Genie.App.Highlighting.DefaultHighlights.ThemeTextColours = prev; }
+    }
+
     [AvaloniaFact]
     public void Startup_apply_leaves_the_presets_alone()
     {

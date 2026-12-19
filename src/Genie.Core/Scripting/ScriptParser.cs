@@ -39,6 +39,7 @@ public static class ScriptParser
         //     included file are handled with no extra work.
         raw = ExtractJsBlocks(raw, inst);
 
+        raw = SplitBracesAndElse(raw);
         raw = NormaliseInlineConditionals(raw);
 
         // 3. Build ScriptLine list with indent + label table.
@@ -293,6 +294,145 @@ public static class ScriptParser
         return output;
     }
 
+    /// <summary>
+    /// Takes apart the else forms Genie 4 takes apart when it loads a script
+    /// (public #579), so the block machinery below only sees the shapes it knows:
+    /// <list type="bullet">
+    /// <item><c>} &lt;text&gt;</c> → <c>}</c> + <c>&lt;text&gt;</c> (Genie 4's
+    /// blockend case re-adds the rest as its own line), so <c>} else {</c> and
+    /// <c>} else if X then {</c> close their block instead of going to the
+    /// game.</item>
+    /// <item><c>else {</c> → <c>else</c> + <c>{</c>, the brace the else-body
+    /// lookup expects on its own line.</item>
+    /// <item><c>else if X …</c> → <c>elseif X …</c>. Genie 4 makes the if the
+    /// else's statement, a nested if/else; for any chain that is the same as
+    /// the flat elseif chain this parser already resolves.</item>
+    /// <item>A bare <c>else</c>, or an <c>if</c> / <c>elseif</c> / <c>while</c>
+    /// / <c>if_N</c> header ending at <c>then</c>, whose next statement is NOT
+    /// indented under it: in Genie 4 that statement is the body, whatever its
+    /// indent, where Genie 5 gave it an empty one and ran the statement every
+    /// time. After an else, an <c>if</c> joins the chain as <c>elseif</c>; any
+    /// other single-line statement is wrapped in braces. A body indented under
+    /// the header keeps Genie 5's indent-block meaning, and a <c>{</c>,
+    /// <c>}</c>, label or another block header after it is left alone.</item>
+    /// </list>
+    /// </summary>
+    private static List<(string, int, string)> SplitBracesAndElse(
+        List<(string Origin, int LineNo, string Raw)> input)
+    {
+        // Pass 1: one line at a time.
+        var flat = new List<(string Origin, int LineNo, string Raw)>(input.Count);
+        foreach (var (origin, lineNo, raw) in input)
+        {
+            var indent  = LeadingIndent(raw);
+            var t       = raw.Trim();
+            bool changed = false;
+
+            while (t.Length > 1 && t[0] == '}' && char.IsWhiteSpace(t[1]))
+            {
+                flat.Add((origin, lineNo, indent + "}"));
+                t = t[1..].Trim();
+                changed = true;
+            }
+
+            if (IsElseLine(t) && !IsElseIfLine(t))
+            {
+                var rest = t[4..].Trim();
+                if (rest == "{")
+                {
+                    flat.Add((origin, lineNo, indent + "else"));
+                    flat.Add((origin, lineNo, indent + "{"));
+                    continue;
+                }
+                if (rest.Length > 3 && rest.StartsWith("if", StringComparison.OrdinalIgnoreCase)
+                    && char.IsWhiteSpace(rest[2]))
+                {
+                    t = "elseif" + rest[2..];
+                    changed = true;
+                }
+            }
+
+            flat.Add((origin, lineNo, changed ? indent + t : raw));
+        }
+
+        // Pass 2: a bare `else`, or a `… then` header with nothing after it,
+        // and the statement after it.
+        var output = new List<(string, int, string)>(flat.Count);
+        for (int i = 0; i < flat.Count; i++)
+        {
+            var (origin, lineNo, raw) = flat[i];
+            var here    = raw.Trim();
+            bool isElse = here.Equals("else", StringComparison.OrdinalIgnoreCase);
+            if (!isElse && !IsBareThenHeader(here))
+            {
+                output.Add((origin, lineNo, raw));
+                continue;
+            }
+
+            int j = i + 1;
+            while (j < flat.Count && IsSkippable(flat[j].Raw.Trim())) j++;
+            if (j >= flat.Count || LeadingIndent(flat[j].Raw).Length > LeadingIndent(raw).Length)
+            {
+                output.Add((origin, lineNo, raw));   // no statement, or an indent block
+                continue;
+            }
+
+            var next  = flat[j].Raw.Trim();
+            int sp    = next.IndexOf(' ');
+            var first = sp < 0 ? next : next[..sp];
+            bool nextIsIf = first.Equals("if", StringComparison.OrdinalIgnoreCase) && sp > 0;
+            bool isLabel  = !next.Contains(' ') && next.Length > 1 && (next[0] == ':' || next[^1] == ':');
+            bool isHeader = first.Equals("while",  StringComparison.OrdinalIgnoreCase)
+                         || first.Equals("elseif", StringComparison.OrdinalIgnoreCase)
+                         || IsElseLine(next)
+                         || (first.Length == 4 && first.StartsWith("if_", StringComparison.OrdinalIgnoreCase)
+                             && char.IsDigit(first[3]))
+                         || (nextIsIf && !isElse);   // an if as a then-body: left as it is
+            if (next is "{" or "}" || isLabel || isHeader)
+            {
+                output.Add((origin, lineNo, raw));
+                continue;
+            }
+
+            var indent = LeadingIndent(raw);
+            if (isElse && nextIsIf)
+            {
+                // The if joins the chain at the else's indent, keeping its own line number.
+                for (int k = i + 1; k < j; k++) output.Add(flat[k]);   // blank lines and comments between
+                output.Add((flat[j].Origin, flat[j].LineNo, indent + "elseif" + next[2..]));
+            }
+            else
+            {
+                output.Add((origin, lineNo, raw));
+                output.Add((origin, lineNo, indent + "{"));
+                for (int k = i + 1; k < j; k++) output.Add(flat[k]);
+                output.Add(flat[j]);
+                output.Add((origin, lineNo, indent + "}"));
+            }
+            i = j;
+        }
+        return output;
+    }
+
+    /// <summary>True for an <c>if</c> / <c>elseif</c> / <c>while</c> /
+    /// <c>if_N</c> header that ends at <c>then</c>, with no body or brace after
+    /// it on the line.</summary>
+    private static bool IsBareThenHeader(string t)
+    {
+        int sp = t.IndexOf(' ');
+        if (sp < 0) return false;
+        var first = t[..sp];
+        bool header = first.Equals("if",     StringComparison.OrdinalIgnoreCase)
+                   || first.Equals("elseif", StringComparison.OrdinalIgnoreCase)
+                   || first.Equals("while",  StringComparison.OrdinalIgnoreCase)
+                   || (first.Length == 4 && first.StartsWith("if_", StringComparison.OrdinalIgnoreCase)
+                       && char.IsDigit(first[3]));
+        if (!header) return false;
+        var rest = t[(sp + 1)..];
+        int thenIdx = FindThenKeyword(rest);
+        return thenIdx >= 0 && rest[(thenIdx + 4)..].Trim().Length == 0;
+    }
+
     private static string LeadingIndent(string raw)
     {
         int i = 0;
@@ -534,7 +674,8 @@ public static class ScriptParser
             // Chain: false branch goes to the next conditional line. An
             // `elseif` line dispatches itself (same code path as `if`); an
             // `else` line is entered via ElseJump-less fall-through.
-            int chainEnd = ResolveChainEnd(inst, nextIx, line.Indent, useBraces, out int lastElseLine, out int lastElseBraceEnd);
+            int chainEnd = ResolveChainEnd(inst, nextIx, line.Indent, useBraces, out int lastElseLine, out int lastElseBraceEnd,
+                                           out var elseIfLines);
 
             inst.IfFalseJump[i] = nextIsElseIf
                 ? nextIx             // evaluate elseif's condition at that line
@@ -549,6 +690,12 @@ public static class ScriptParser
             // braces (indent form), it still skips the else body.
             if (lastElseLine >= 0)
                 inst.ElseJump[lastElseLine] = chainEnd;
+
+            // Same for each elseif: a branch above it that ends without a '}'
+            // (indent form) falls onto the elseif line, which must then skip
+            // the rest of the chain instead of testing itself (#579).
+            foreach (var e in elseIfLines)
+                inst.ElseIfFallThroughJump[e] = chainEnd;
         }
     }
 
@@ -559,10 +706,11 @@ public static class ScriptParser
     /// </summary>
     private static int ResolveChainEnd(
         ScriptInstance inst, int startIx, int baseIndent, bool parentUsedBraces,
-        out int terminalElseLine, out int terminalElseBraceEnd)
+        out int terminalElseLine, out int terminalElseBraceEnd, out List<int> elseIfLines)
     {
         terminalElseLine     = -1;
         terminalElseBraceEnd = -1;
+        elseIfLines          = new List<int>();
 
         int cursor = startIx;
         while (cursor >= 0 && cursor < inst.Lines.Count)
@@ -574,6 +722,7 @@ public static class ScriptParser
 
             if (elseIf)
             {
+                elseIfLines.Add(cursor);
                 // Find this elseif's body
                 int sp = tt.IndexOf(' ');
                 var rest = sp < 0 ? "" : tt[(sp + 1)..];

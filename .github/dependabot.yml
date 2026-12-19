@@ -1,0 +1,97 @@
+# Dependabot version updates (Settings > Advanced Security turns on alerts and
+# security updates; this file only schedules the routine version bumps).
+#
+# Cooldown: a version must have been out for 7 days before a version-update
+# PR proposes it, so a release that is pulled or compromised in its first days
+# doesn't land here on its own. Security updates are not delayed.
+version: 2
+updates:
+  # Actions are pinned to commit SHAs with the version in a trailing comment;
+  # Dependabot updates both.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    # Minor and patch bumps land in one PR; a new major arrives on its own,
+    # since no PR check runs release.yml (try it on a v0.0.x test tag).
+    groups:
+      github-actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # No Directory.Packages.props: each project carries its own versions.
+  - package-ecosystem: nuget
+    directories:
+      - /src/*
+      - /tests/*
+      - /tools/*
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: build
+    # Minor and patch updates of packages that move together land in one PR;
+    # a major update arrives on its own.
+    groups:
+      avalonia:
+        patterns: ["Avalonia*"]
+        update-types: [minor, patch]
+      reactiveui:
+        patterns: ["ReactiveUI*"]
+        update-types: [minor, patch]
+      microsoft-extensions:
+        patterns: ["Microsoft.Extensions.*"]
+        update-types: [minor, patch]
+      test:
+        patterns: ["xunit*", "Microsoft.NET.Test.Sdk"]
+        update-types: [minor, patch]
+      # Read-aloud (TTS). CI plays no audio, so these pass CI untested: one PR
+      # for the lot, to try #speak and a voice install by hand before merging.
+      tts-audio:
+        patterns: ["org.k2fsa.sherpa.onnx", "PortAudioSharp2"]
+        update-types: [minor, patch]
+    # Velopack must match the vpk tool release.yml installs
+    # (dotnet tool install -g vpk --version X). Dependabot can't edit those
+    # lines, so build.yml fails a Velopack bump until they match.
+    ignore:
+      # Held on purpose (see the comments in Genie.App.csproj). Dock 11.3.12.x
+      # still builds but fails 5 headless tests (#331 column refill, float
+      # title-bar flyout).
+      - dependency-name: "Dock.*"
+      # Must match the System.Globalization.AppLocalIcu value beside it in
+      # Genie.App.csproj: the runtime loads libicu*.so.<that value>. Only the
+      # linux-x64 publish uses it, and no PR job publishes linux-x64.
+      - dependency-name: "Microsoft.ICU.ICU4C.Runtime.linux-x64"
+      # Avalonia 12 / AvaloniaEdit 12 and ReactiveUI 22+ are a coordinated
+      # manual upgrade, not one PR per package.
+      - dependency-name: "Avalonia*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "ReactiveUI*"
+        update-types: ["version-update:semver-major"]
+      # TTS native audio: a major is a by-hand upgrade (see the tts-audio group).
+      - dependency-name: "org.k2fsa.sherpa.onnx"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "PortAudioSharp2"
+        update-types: ["version-update:semver-major"]
+
+  # global.json. Stays on .NET 10; a new major is a deliberate upgrade.
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

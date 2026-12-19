@@ -129,9 +129,31 @@
         <MenuItem Header="_Save Layout As..."
                   Command="{Binding SaveLayoutAsCommand}"
                   ToolTip.Tip="Save the current arrangement of panels + hands strip + RT badge etc as a named preset. Each preset lives at {AppData}/Genie5/Layouts/{Name}.json so you can copy / share between machines."/>
+        <!-- #506: where the default goes. For <Character> shows only with a
+             saved profile connected; For All Characters is Genie 4's one
+             default layout. -->
         <MenuItem Header="Save _Default Layout"
-                  Command="{Binding SaveDefaultLayoutCommand}"
-                  ToolTip.Tip="Save the current arrangement as the layout this character starts with, in one step. It keeps the name of the layout on screen, or is saved as 'Default'. With no saved profile connected it becomes the default for every character that has none of its own."/>
+                  ToolTip.Tip="Save the current arrangement as a startup layout, in one step. It keeps the name of the layout on screen, or is saved as 'Default'.">
+          <MenuItem Header="{Binding SaveDefaultForCharacterHeader}"
+                    Command="{Binding SaveDefaultLayoutForCharacterCommand}"
+                    IsVisible="{Binding CanSaveDefaultForCharacter}"
+                    ToolTip.Tip="The layout this character starts with."/>
+          <MenuItem Header="For _All Characters"
+                    Command="{Binding SaveDefaultLayoutForAllCommand}"
+                    ToolTip.Tip="The layout every character starts with unless it has a default of its own."/>
+        </MenuItem>
+        <!-- #493: Genie 4's Save Sized Default Layout. Saved as the default's
+             name and the window's size, and loaded by itself at that size. -->
+        <MenuItem Header="Save Si_zed Default Layout"
+                  ToolTip.Tip="Save the current arrangement as the default for this size of Genie's window. It loads by itself at startup, on connect, and when the window is maximised at this size.">
+          <MenuItem Header="{Binding SaveDefaultForCharacterHeader}"
+                    Command="{Binding SaveSizedDefaultLayoutForCharacterCommand}"
+                    IsVisible="{Binding CanSaveDefaultForCharacter}"
+                    ToolTip.Tip="This character's layout for this window size."/>
+          <MenuItem Header="For _All Characters"
+                    Command="{Binding SaveSizedDefaultLayoutForAllCommand}"
+                    ToolTip.Tip="Every character's layout for this window size, unless it has one of its own."/>
+        </MenuItem>
         <MenuItem Header="_Load Layout"
                   Classes="layouts-host"
                   ItemsSource="{Binding SavedLayouts}"

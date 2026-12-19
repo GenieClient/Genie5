@@ -265,6 +265,102 @@ public class ProfileStoreSharedFileTests
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 
+    [Fact]
+    public void Auto_connect_ticked_on_a_held_profile_keeps_the_flag_another_profile_had()
+    {
+        // Public #533 case 3: Carol auto-connects. This window is connected on
+        // Bravo, which another window deletes. Ticking Auto-connect on Bravo
+        // cleared Carol's flag in memory before the save found Bravo held; Bravo
+        // is not written, Carol was, and the file had no auto-connect profile.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            var seed = Seed(path);
+            var c = Named(seed, "Carol");
+            seed.Update(c.Id, c.Name, c.IsSimutronics, c.GameCode, c.CharacterName,
+                        c.Host, c.Port, c.AccountName, "", autoConnect: true);
+            Assert.True(seed.Save(path));
+
+            var one = Open(path);
+            var two = Open(path);
+            var connected = Named(one, "Bravo");
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+
+            one.Update(connected.Id, connected.Name, connected.IsSimutronics, connected.GameCode,
+                       connected.CharacterName, connected.Host, connected.Port, connected.AccountName, "",
+                       autoConnect: true);
+            Assert.True(one.Save(path, connected.Id));
+
+            Assert.Equal("Carol", Open(path).Profiles.Single(p => p.AutoConnect).Name);
+            Assert.True(Named(one, "Carol").AutoConnect);
+
+            // And after the connection ends and the held profile goes.
+            Assert.True(one.Save(path));
+            Assert.Equal("Carol", Open(path).Profiles.Single(p => p.AutoConnect).Name);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void Auto_connect_moved_to_a_profile_that_is_written_still_clears_the_other()
+    {
+        // The guard above must not keep two flags when the move does go through.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            var seed = Seed(path);
+            var c = Named(seed, "Carol");
+            seed.Update(c.Id, c.Name, c.IsSimutronics, c.GameCode, c.CharacterName,
+                        c.Host, c.Port, c.AccountName, "", autoConnect: true);
+            Assert.True(seed.Save(path));
+
+            var one = Open(path);
+            var b = Named(one, "Bravo");
+            one.Update(b.Id, b.Name, b.IsSimutronics, b.GameCode, b.CharacterName,
+                       b.Host, b.Port, b.AccountName, "", autoConnect: true);
+            Assert.True(one.Save(path, b.Id));
+
+            Assert.Equal("Bravo", Open(path).Profiles.Single(p => p.AutoConnect).Name);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void Is_saved_is_false_for_a_profile_another_window_deleted()
+    {
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var bravo = Named(one, "Bravo");
+            Assert.True(one.IsSaved(bravo.Id));
+
+            two.Remove(Named(two, "Bravo").Id);
+            Assert.True(two.Save(path));
+
+            // Connected on it: held, so in the list but not saved.
+            one.Refresh(path, bravo.Id);
+            Assert.Contains(bravo, one.Profiles);
+            Assert.False(one.IsSaved(bravo.Id));
+
+            // Not connected: gone.
+            one.Refresh(path);
+            Assert.False(one.IsSaved(bravo.Id));
+            Assert.True(one.IsSaved(Named(one, "Alpha").Id));
+
+            // A profile added here and not saved yet is one a save would write.
+            var added = one.Add("Delta", "h", 1, "acct4", "pw");
+            Assert.True(one.IsSaved(added.Id));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
     // ── removing ─────────────────────────────────────────────────────────────
 
     [Fact]
@@ -425,6 +521,33 @@ public class ProfileStoreSharedFileTests
 
             Assert.Contains(one.Profiles, p => p.Name == "Bravo");
             Assert.Contains(Open(path).Profiles, p => p.Name == "Bravo");
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
+    public void A_torn_deleted_list_keeps_the_deletions_it_still_names_and_is_set_aside()
+    {
+        // Public #533: a torn list read as empty, so every deletion was
+        // forgotten and a profile another window deleted was written back.
+        var dir = TempDir();
+        try
+        {
+            var path = Path.Combine(dir, "profiles.json");
+            Seed(path);
+            var one = Open(path);
+            var two = Open(path);
+            var bravo = Named(two, "Bravo").Id;
+
+            two.Remove(bravo);
+            Assert.True(two.Save(path));
+            var torn = $"[\n  \"{bravo}\",\n  \"0000";   // cut off mid-write
+            File.WriteAllText(path + ".deleted", torn);
+            Assert.True(one.Save(path));
+
+            Assert.DoesNotContain(one.Profiles, p => p.Name == "Bravo");
+            Assert.DoesNotContain(Open(path).Profiles, p => p.Name == "Bravo");
+            Assert.Equal(torn, File.ReadAllText(path + ".deleted.corrupt"));
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
     }

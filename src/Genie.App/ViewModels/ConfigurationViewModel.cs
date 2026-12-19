@@ -262,6 +262,16 @@ public class ConfigurationViewModel : ReactiveObject
     /// Null when TTS isn't available — the tab disables the Test button.</summary>
     public Action<string>? SpeakSample { get; set; }
 
+    /// <summary>Add / Remove on the Layout ▸ Windows page (public #500), set by
+    /// the main window. Act on windows on screen, so offered only while the
+    /// page edits the live windows (<see cref="UserWindows"/>).</summary>
+    public UserWindowEditor? LiveUserWindows { get; set; }
+
+    /// <summary><see cref="LiveUserWindows"/> when the selected profile's
+    /// windows are the ones on screen; null for another profile's settings,
+    /// where the page hides the two buttons.</summary>
+    public UserWindowEditor? UserWindows => EditingLiveWindowSettings ? LiveUserWindows : null;
+
     /// <inheritdoc cref="SpeakSample"/>
     public Action? TtsVoiceChanged { get; set; }
 
@@ -304,8 +314,11 @@ public class ConfigurationViewModel : ReactiveObject
                 .ToList();
         }
         catch { diskGlobal = new(); }
-        SaveRuleJsonSplit("names.json", engine.Rules, r => r.Scope, r => r.Name, diskGlobal,
+        var mergedGlobal = SaveRuleJsonSplit("names.json", engine.Rules, r => r.Scope, r => r.Name, diskGlobal,
             (path, subset) => _persistence.SaveNames(path, subset));
+        // names.cfg loads at connect since public #534, so an existing one is
+        // rewritten too, or it would undo this edit at the next connect.
+        SyncCfgSplit("names.cfg", engine.Rules, r => r.Scope, mergedGlobal, CfgFormat.NameLines);
         if (EditingConnected) UserHighlights.NotifyRulesChanged();   // #154 repaint visible lines
     }
 
@@ -327,8 +340,10 @@ public class ConfigurationViewModel : ReactiveObject
                     .ToList();
             }
             catch { diskGlobal = new(); }
-            SaveRuleJsonSplit("presets.json", engine.Presets.Values, r => r.Scope, r => r.Id,
+            var mergedGlobal = SaveRuleJsonSplit("presets.json", engine.Presets.Values, r => r.Scope, r => r.Id,
                 diskGlobal, (path, subset) => _persistence.SavePresets(path, subset));   // #149
+            SyncCfgSplit("presets.cfg", engine.Presets.Values, r => r.Scope, mergedGlobal,
+                rules => CfgFormat.PresetLines(rules));   // public #534, as for names
         }
         if (EditingConnected) UserHighlights.NotifyRulesChanged();
     }

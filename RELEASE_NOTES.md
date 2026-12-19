@@ -1,3 +1,149 @@
+# Genie 5 — next release
+
+## ✨ New
+- **A layout for each size of Genie's window** — **Layout ▸ Save Sized Default
+  Layout** saves what is on screen as the default for the window's current size,
+  For <Character> or For All Characters, under the default's name and the size
+  (`Default 1920x1017`). The plain default is left as it is. When the window is
+  that size, the sized layout loads by itself at startup, on connect, and when you
+  maximise the window, and `#layout load <name>` loads the sized version of
+  `<name>` when there is one, as in Genie 4. Save Default Layout with a sized
+  layout on screen saves the plain default. Typed: `#layout savesized`,
+  `#layout savesized profile` or `#layout savesized global`
+  ([#493](https://github.com/GenieClient/Genie5/issues/493)).
+- **Save Default Layout chooses who it's for** — **Layout ▸ Save Default Layout**
+  now opens **For <Character>** (the connected profile's startup layout, as
+  before) and **For All Characters** (the global default every character without
+  its own starts with, Genie 4's one default layout), so the shared default no
+  longer takes Save Layout As and Manage Layouts. Typed:
+  `#layout savedefault global` or `#layout savedefault profile`; `savedefault` on
+  its own does what it did ([#506](https://github.com/GenieClient/Genie5/issues/506)).
+
+## 🔄 Changes
+- **`$monsterlist` and the Mobs panel leave scenery out of creature names.**
+  For “You also see a town guard and a city meeting hall.” the name is now
+  `a town guard`, so scripts can compare it directly. `$roomobjs` still has
+  the full line. If a creature you ignored reappears because its old name
+  included scenery, right-click the corrected name in Mobs and choose
+  **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
+
+## 🐛 Fixes
+- **Windowed mode: windows snap to the edges and to each other.** Move or
+  resize a window to within 15 pixels of the workspace edge, or of the
+  facing edge of the window beside it, and it lands exactly against it, as
+  in Genie 4, so tiling Game, Room and Thoughts edge to edge takes a few
+  quick drags instead of pixel-careful ones. A resize moves only the edge
+  being dragged, and loading a layout never snaps. (#492)
+- **Add and remove your own windows from Configuration ▸ Layout ▸ Windows.**
+  The page has **Add** and **Remove** buttons, as Genie 4's did. Add opens a
+  blank form: name the window (ExpMods, say), set its font, colours,
+  timestamp and redirect, and Apply creates it, just as `#window add` does,
+  so a script's `#echo >ExpMods` lands in it. Remove takes away a window of
+  your own (one added there, with `#window add`, or by a script); Genie's own
+  windows and plugin windows can only be closed. Save the layout to keep the
+  change. Also fixed: loading a layout saved in windowed mode now brings back
+  your own windows too. Before, they stayed missing until a script next
+  wrote to them. (#500)
+- **Plugins hear when a variable changes.** `OnVariableChanged` now fires
+  when `#var`, `#tvar`, `#math`, `#unvar` or `#untvar` changes a variable,
+  typed or from a script, as Genie 4 told plugins about `#var`, `#tvar` and
+  `#math`. Before, it only fired for `$connected`. It fires only on a real
+  change, with an empty value when the variable was removed
+  ([#581](https://github.com/GenieClient/Genie5/issues/581)).
+- **A script line Genie doesn't recognise now says so.** A line whose first
+  word isn't a script command still goes to the game, so a script that relies
+  on it keeps working, but the first time each such line runs Genie names it
+  and suggests `put`. Genie 4 refused to load such a script, so the line is
+  usually a typo (`mif`) or a construct Genie doesn't know, which used to go
+  to the game without a word. `#config ignorescriptwarnings on` silences it.
+  `debuglevel N`, Genie 4's other name for `debug N`, now works instead of
+  being sent to the game.
+- **Room descriptions, speech and links are readable on the light themes.**
+  On **Light** and **Solarized Light**, room descriptions, room names,
+  speech, whispers, thoughts, creatures, familiar text and links kept colours
+  picked for a dark background (Silver, Lime, Cyan) and were hard to read.
+  Both themes now have darker colours for those nine presets. They apply only
+  while a preset is still at its stock colour, so a colour you chose is kept,
+  and a profile already on a light theme gets them at its next start
+  ([#554](https://github.com/GenieClient/Genie5/issues/554)).
+- **A script can no longer write outside the Logs folder or install a plugin.**
+  `#log >file` now writes only inside your Logs folder: a full path elsewhere,
+  a drive or `..` is refused with a line that says so, from a script or typed.
+  Genie 4 wrote such a path as given, which let a script add a line to any
+  file, `settings.cfg` included. The `#plugin` forms that change what runs
+  inside Genie (`add`, `update`, `load`, `reload`, `enable`, `disable`,
+  `unload`) now work only when you type them, and `logdir` and `weblinksafety`
+  join the settings only you can change
+  ([#553](https://github.com/GenieClient/Genie5/issues/553),
+  [#558](https://github.com/GenieClient/Genie5/issues/558)).
+- **The Vitals window's bars no longer cover their labels.**
+  Narrowing the Vitals window made the Health, Mana, Spirit, Stamina and
+  Conc bars slide left over their names. The names now always show in full,
+  with the bars starting just to their right and getting shorter as the
+  window narrows. Thanks @Azothy
+  ([#462](https://github.com/GenieClient/Genie5/issues/462)).
+- **A profile another Genie window deleted stays deleted.**
+  Three cases were left after #443, each needing two Genie windows. Save
+  Default Layout and `#layout default` reported success for a profile
+  another window had deleted; they now say the profile was deleted and save
+  nothing. **Manage Layouts…** left open while another window deleted the
+  profile wrote it back on **Set as Default**, **Delete** or **Rename**;
+  it now reads the list again first. Ticking **Auto-connect** on a profile
+  another window had deleted turned it off on the profile that had it, so
+  none auto-connected; that one now keeps it. A damaged deletion list is now
+  set aside as `.corrupt`, and the deletions still readable in it are kept,
+  where before they were all forgotten.
+  ([#533](https://github.com/GenieClient/Genie5/issues/533))
+- **A plugin's previous DLL is kept when an update cannot put it back.**
+  When an update's new DLL did not load and another program was holding a
+  file at that moment, the previous DLL was left under a temporary name that
+  the next Reload Plugins, or another Genie window starting, deleted. Genie
+  now copies it back when it cannot rename it. If that fails too, it keeps a
+  copy named `<plugin>.dll.previous` and says so; rename it to restore the
+  plugin.
+  ([#559](https://github.com/GenieClient/Genie5/issues/559))
+- **A hyphen next to a digit in a name is text in a script condition.**
+  `if (%bag != 0)` failed with a warning when `%bag` held `tier-2 pouch`, and
+  `3-stone ring` and `3-carat ring` compared as equal, because the hyphen was
+  read as subtraction. A word, a hyphen and a number followed by another word
+  (`tier-2 pouch`), digits that run into letters (`tier-2nd`), and a number
+  joined to a word (`3-stone ring`) are now read as text, as in Genie 4.
+  Subtraction is unchanged for `10-3`, `%count-1` and `abc-5`; a name that
+  ends in a number on its own, such as `mark-3`, still needs quotes.
+  ([#560](https://github.com/GenieClient/Genie5/issues/560))
+- **`#math` works.**
+  `#math <variable> <operation> <number>` showed "Unknown command: math", so
+  `put #math kills add 1` left the variable unchanged. It now adds,
+  subtracts, sets, multiplies, divides and takes the modulus, with Genie 4's
+  spellings (`add`/`+`, `sub`/`-`, `set`/`=`, `*`, `/`, `mod`/`%`). As in
+  Genie 4, a missing variable counts as 0 and a negative number counts as 0.
+  Dividing by 0 now shows an error and leaves the variable alone, where
+  Genie 4 stored Infinity.
+  ([#580](https://github.com/GenieClient/Genie5/issues/580))
+- **`} else {` and `else if` work in scripts.**
+  A `}` with more on its line, such as `} else {`, was sent to the game as a
+  command, and the braces after it were paired wrongly. `else if` chains could
+  run the final `else` after an earlier branch had matched. Both now work as
+  in Genie 4. So does the line after a bare `else` or a `then` with nothing
+  after it: that line is the body even when it isn't indented. Before, it ran
+  every time; some community scripts depend on this, such as `mm_train`
+  (`if %no.tele = 1 then` followed by `return`).
+  ([#579](https://github.com/GenieClient/Genie5/issues/579))
+- **`$lastcommand` includes commands a script sends.**
+  A script `put` left `$lastcommand` at the last command you typed, so a
+  trigger like `#send 5 $lastcommand` after getting webbed repeated the wrong
+  command. It now holds the last command sent to the game by anything, as in
+  Genie 4. ([#577](https://github.com/GenieClient/Genie5/issues/577))
+- **Side tabs come back with a saved layout.**
+  A window pinned to the edge of the main window, so it slides out when you
+  click its tab, was missing after a restart even though the layout was saved.
+  The layout now keeps it on the same edge, with the same slide-out size.
+  Layouts saved before this fix have no side tabs to restore; pin the window
+  again and save.
+  The **Window** menu now shows a side tab as open. Choosing it there closes it
+  instead of docking a second copy of the same window.
+  ([#578](https://github.com/GenieClient/Genie5/issues/578))
+
 # Genie 5 — v5.1.0
 
 **"Familiar Ground"** — the second feature release of Genie 5, and most of it makes

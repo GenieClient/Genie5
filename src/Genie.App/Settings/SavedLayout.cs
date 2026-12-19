@@ -81,6 +81,12 @@ public sealed class SavedLayout
     /// with no floats (the old behavior).</summary>
     public List<Docking.FloatingWindowSnapshot> FloatingWindows { get; set; } = new();
 
+    /// <summary>Panels pinned to an edge of the main window as side tabs
+    /// (public #578). Like floats they live outside the <see cref="DockTree"/>
+    /// snapshot; layouts saved before this field have an empty list and
+    /// restore with nothing pinned (the old behavior).</summary>
+    public List<Docking.PinnedPanelSnapshot> PinnedPanels { get; set; } = new();
+
     /// <summary>Whether this layout was saved in windowed (MDI) document mode.
     /// On load, the app switches to that mode before rebuilding — so a layout
     /// saved in windowed mode reopens windowed, not tabbed.</summary>

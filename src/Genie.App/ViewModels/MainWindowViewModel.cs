@@ -170,6 +170,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public ReactiveCommand<Unit, Unit>                    ZoneConnectionsCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    SaveLayoutAsCommand      { get; }
     public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutCommand { get; }
+    /// <summary>Layout ▸ Save Default Layout ▸ For &lt;Character&gt; (public #506).</summary>
+    public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutForCharacterCommand { get; }
+    /// <summary>Layout ▸ Save Default Layout ▸ For All Characters (public #506).</summary>
+    public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutForAllCommand { get; }
+    /// <summary>Layout ▸ Save Sized Default Layout ▸ For &lt;Character&gt; (public #493).</summary>
+    public ReactiveCommand<Unit, Unit>                    SaveSizedDefaultLayoutForCharacterCommand { get; }
+    /// <summary>Layout ▸ Save Sized Default Layout ▸ For All Characters (public #493).</summary>
+    public ReactiveCommand<Unit, Unit>                    SaveSizedDefaultLayoutForAllCommand { get; }
     public ReactiveCommand<LayoutMenuItem, Unit>          LoadLayoutCommand        { get; }
     /// <summary>Load Layout ▸ Browse for Layout: pick a layout file anywhere
     /// on disk. Takes the menu entry like its neighbours; it is not used.</summary>
@@ -1681,6 +1689,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // TTS hooks for the Text-to-Speech tab — this VM owns the TtsService.
             cfgVm.SpeakSample     = text => _tts?.Speak(text, Services.TtsPriority.High);
             cfgVm.TtsVoiceChanged = () => _tts?.Reset();
+            // Layout ▸ Windows Add / Remove (public #500).
+            cfgVm.LiveUserWindows = UserWindows;
             // Server Dialogs grid: the windows a dialog can be put beside.
             cfgVm.DialogTargetWindows = dialogId =>
                 (DockFactory as GenieDockFactory)?.DialogTargetWindows(dialogId)
@@ -1800,6 +1810,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             SaveDefaultLayout();
         });
         SaveDefaultLayoutCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutCommand", ex));
+
+        // The submenu's two items (public #506) name where the layout goes, so
+        // neither asks first: For All Characters is the global default even
+        // while a profile is connected, as Genie 4's one default layout was.
+        SaveDefaultLayoutForCharacterCommand = ReactiveCommand.Create(() => SaveDefaultLayout(LayoutScope.Profile));
+        SaveDefaultLayoutForCharacterCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutForCharacterCommand", ex));
+        SaveDefaultLayoutForAllCommand = ReactiveCommand.Create(() => SaveDefaultLayout(LayoutScope.Global));
+        SaveDefaultLayoutForAllCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveDefaultLayoutForAllCommand", ex));
+        SaveSizedDefaultLayoutForCharacterCommand = ReactiveCommand.Create(() => SaveSizedDefaultLayout(LayoutScope.Profile));
+        SaveSizedDefaultLayoutForCharacterCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveSizedDefaultLayoutForCharacterCommand", ex));
+        SaveSizedDefaultLayoutForAllCommand = ReactiveCommand.Create(() => SaveSizedDefaultLayout(LayoutScope.Global));
+        SaveSizedDefaultLayoutForAllCommand.ThrownExceptions.Subscribe(ex => ErrorLog.Log("SaveSizedDefaultLayoutForAllCommand", ex));
+        this.WhenAnyValue(x => x.ConnectedProfile).Subscribe(_ =>
+        {
+            this.RaisePropertyChanged(nameof(CanSaveDefaultForCharacter));
+            this.RaisePropertyChanged(nameof(SaveDefaultForCharacterHeader));
+        });
 
         // ── Edit → Theme commands (#20) ───────────────────────────────────
         // Apply is instant + persisted; the whole UI repaints live via the
@@ -1959,6 +1986,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             {
                 IsLoaded = (store, name) => store.Folder == _loadedLayoutFolder
                     && _loadedLayoutName is { } loaded && store.MatchesUserFile(loaded, name),
+                // Read at the time of the write, not only when the dialog
+                // opened: another window may have deleted the profile since,
+                // and a change made to it would write it back (public #533).
+                ProfileStillSaved = p => { RefreshProfiles(); return Profiles.IsSaved(p.Id); },
             };
             vm.LoadedLayoutRenamed += name => _loadedLayoutName = name;
             await ShowManageLayoutsDialog.Handle(vm);
@@ -1992,7 +2023,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             await ShowUpdatesDialog.Handle(vm);
             // Re-run a background check so the badge reflects post-dialog state
             // (a successful update during the session should clear the dot).
-            _ = CheckForUpdatesInBackgroundAsync();
+            // Core is NOT re-checked: each Velopack check spends one of
+            // GitHub's 60 anonymous requests an hour. If the dialog checked
+            // Core, take its answer; otherwise keep the startup check's.
+            if (vm.CoreCanUpdate && !vm.CoreCheckFailed
+                && vm.CoreLatestVersion != "(not checked yet)")
+                _coreUpdateAvailable = vm.CoreUpdateAvailable;
+            _ = CheckForUpdatesInBackgroundAsync(includeCore: false);
         });
 
         // Help → About — version, links, license, credits. No input/output.
@@ -2112,6 +2149,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 OpenIssueDraft(gapDraft, "the XML gap report");
             XmlGapNotice = "";
         });
+        // Listings cache + rate-limit deadline, shared by every Genie window
+        // (see GithubApiBudget) — keeps re-checks off GitHub's hourly quota.
+        Genie.Core.Update.Sources.GithubApiBudget.CacheDirectory =
+            Path.Combine(Path.GetDirectoryName(_configDir)!, "Cache", "github");
         _ = CheckForUpdatesInBackgroundAsync();
 
         this.WhenAnyValue(x => x.UpdatesAvailable)
@@ -2230,6 +2271,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         {
             Display.ShowDisconnectPopup = !Display.ShowDisconnectPopup;
             Display.Save(_displayPath);
+            // Mirror into settings.cfg so #config disconnectpopup / #config list
+            // report the menu's state (public #555).
+            if (_core?.Config is { } cfg && cfg.DisconnectPopup != Display.ShowDisconnectPopup)
+            {
+                cfg.DisconnectPopup = Display.ShowDisconnectPopup;
+                cfg.Save();
+            }
         });
 
         ToggleAlwaysOnTopCommand = ReactiveCommand.Create(() =>
@@ -2804,7 +2852,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     // Velopack to install on exit — never a surprise restart). Results drive
     // the Help-menu ● badge and the status-bar UpdateNotice strip. Failures
     // are silent — we'd rather a flaky network not produce a misleading badge.
-    private async Task CheckForUpdatesInBackgroundAsync()
+    /// <summary>The last Core check's answer, reused when a re-check skips Core.</summary>
+    private bool _coreUpdateAvailable;
+
+    private async Task CheckForUpdatesInBackgroundAsync(bool includeCore = true)
     {
         try
         {
@@ -2880,18 +2931,26 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // Core app — only meaningful when running from a Velopack install
             // (CoreAppUpdater short-circuits with "(dev build)" otherwise, so
             // there's no risk of spurious badges from dev runs).
-            if (cfg.CorePolicy.CheckOnStartup)
+            if (!includeCore)
+            {
+                if (_coreUpdateAvailable) available.Add("Genie");
+            }
+            else if (cfg.CorePolicy.CheckOnStartup)
                 try
                 {
                     var coreUrl = $"https://github.com/{cfg.Core.Owner}/{cfg.Core.Repo}";
                     var core    = new Services.CoreAppUpdater(coreUrl, channel);
                     var chk     = await core.CheckAsync();
+                    if (!chk.Failed) _coreUpdateAvailable = false;
                     if (chk.UpdateAvailable)
                     {
                         if (cfg.CorePolicy.AutoApply && (await core.StageOnExitAsync()).Succeeded)
                             applied.Add($"Genie v{chk.LatestVersion} (installs on exit)");
                         else
+                        {
                             available.Add("Genie");
+                            _coreUpdateAvailable = true;
+                        }
                     }
                 }
                 catch { /* silent — see method header */ }
@@ -3650,6 +3709,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     private static bool IsReservedWindow(string? name)
         => string.IsNullOrWhiteSpace(name) || ReservedWindowNames.Contains(name.Trim());
+
+    /// <summary>Add and Remove for Configuration ▸ Layout ▸ Windows (public #500).</summary>
+    internal UserWindowEditor UserWindows => new(
+        Add: name =>
+        {
+            name = name.Trim();
+            if (name.Length == 0) return (null, "Give the window a name.");
+            if (IsReservedWindow(name))
+                return (null, $"'{name}' is one of Genie's own windows. Pick another name.");
+            if (DockFactory is not GenieDockFactory f) return (null, "The windows aren't ready yet.");
+            if (f.TryGetPluginWindow(name) is not null)
+                return (null, $"There is already a window called '{name}'.");
+            f.GetOrCreatePluginWindow(name, show: true);
+            return (WindowSettings.Get(GenieDockFactory.PluginWindowId(name)), null);
+        },
+        CanRemove: id => DockFactory is GenieDockFactory f && f.IsUserWindow(id),
+        Remove:    id => DockFactory is GenieDockFactory f && f.RemoveUserWindow(id));
 
     /// <summary>
     /// Deliver a <c>#shunt</c>-matched main-window line (public #248) to its
@@ -6447,6 +6523,22 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         };
         _core.Config.AlwaysShowScrollbars = Display.AlwaysShowScrollbars;
 
+        // Disconnect popup (public #555) — the same two-store shape: display.json
+        // (Layout ▸ Disconnect Popup) is the authority, settings.cfg's
+        // `disconnectpopup` is the #config alias a script can set.
+        _core.Config.ConfigChanged += field =>
+        {
+            if (field != Genie.Core.Config.ConfigFieldUpdated.DisconnectPopup) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (_core is null || Display.ShowDisconnectPopup == _core.Config.DisconnectPopup) return;
+                Display.ShowDisconnectPopup = _core.Config.DisconnectPopup;
+                Display.Save(_displayPath);
+                GameText.AddSystemLine($"[layout] disconnect popup {(Display.ShowDisconnectPopup ? "on" : "off")}");
+            });
+        };
+        _core.Config.DisconnectPopup = Display.ShowDisconnectPopup;
+
         // #goto / #go2 … from the command bar or a script — resolve the room
         // against the active zone and start an attended walk. UI-thread-bound
         // because it touches the mapper VM + AutoWalk timer state.
@@ -7118,6 +7210,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // drops every floated panel (field report, 2026-07-16).
             layout.FloatingWindows = factory.CaptureFloatingWindows();
 
+            // Side tabs pinned to an edge are outside the tree too (#578).
+            layout.PinnedPanels = factory.CapturePinnedPanels();
+
             // In windowed mode the tree snapshot isn't the arrangement — the
             // per-window MDI geometry is. Capture it so the layout reopens with
             // each floating window where it was.
@@ -7214,7 +7309,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 var bounds = layout.MdiBounds is { Count: > 0 }
                     ? layout.MdiBounds
                     : _mdiBoundsCache;
-                DockLayout = factory.BuildMdiLayout(bounds);
+                DockLayout = factory.BuildMdiLayout(bounds, layout.DockTree);
             }
             else if (layout.DockTree is not null)
             {
@@ -7222,6 +7317,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 // and swap it into the bound DockControl. Restores proportions,
                 // alignments, active tabs — the full arrangement.
                 DockLayout = factory.BuildLayout(layout.DockTree);
+                // Then pin its side tabs back to their edges (#578).
+                if (layout.PinnedPanels is { Count: > 0 } pinned)
+                    factory.RestorePinnedPanels(pinned);
             }
             else
             {
@@ -7371,6 +7469,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// </summary>
     internal void ApplyDefaultLayoutForConnect(ConnectionProfile? profile)
     {
+        // The default saved for this window's size comes first (public #493),
+        // as Genie 4 tried the sized profile layout before the plain one.
+        if (SizedDefaultLayout(profile) is { } sized && sized.Store.Load(sized.Name) is { } sl)
+        {
+            ApplyLayout(sl, sized.Store);
+            return;
+        }
+
         var profileDefault = profile?.DefaultLayoutName;
         if (!string.IsNullOrWhiteSpace(profileDefault))
         {
@@ -7403,6 +7509,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     private void RefreshSavedLayoutList()
     {
         SavedLayouts.Clear();
+        this.RaisePropertyChanged(nameof(CanSaveDefaultForCharacter));
+        this.RaisePropertyChanged(nameof(SaveDefaultForCharacterHeader));
 
         // Profile layouts first (the character's own), then global presets
         // suffixed "(Global)" so duplicate names across scopes stay distinct.
@@ -7729,7 +7837,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     //   #layout default <name>         set <name> as default in its scope
     //   #layout delete <name>          delete <name> from its scope
     //   #layout reset                  built-in default layout
-    /// <summary>#mapper save/load/clear/zone/color/allowdupes/record (#146),
+    /// <summary>#mapper save/load/clear/zone/color/allowdupes/record/path (#146, #498),
     /// dispatched on the UI thread from the command engine (`reset` is handled in
     /// Core). Unknown subcommands echo usage; nothing reaches the game.</summary>
     private void HandleMapperCommand(string args)
@@ -7811,6 +7919,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 Echo(Mapper.NoteCommand(RestAfterFirstToken(args)));
                 break;
 
+            // Genie 4 `#mapper path <id>`: the path to a room, into $mapperpath (#498).
+            case "path":
+                Echo(Mapper.PathCommand(parts.Length > 1 ? parts[1] : ""));
+                break;
+
             // Return portals (a connection marked "returns you to where you came from"):
             // show where each would take you now, or forget the remembered origins.
             case "portal": case "portals":
@@ -7829,7 +7942,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             default:
                 Echo("[mapper] Usage: #mapper reset | save | load | clear | zone [<id|name>] | " +
                      "color <bg|text> <colour> | allowdupes [on|off] | record [on|off] | " +
-                     "tag add|remove <tag> | tag list | tags | note [<text>] | portal [clear]");
+                     "tag add|remove <tag> | tag list | tags | note [<text>] | path <room id> | portal [clear]");
                 break;
         }
     }
@@ -7878,14 +7991,15 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             case "load":
             case "apply":   LayoutCmdLoad(rest);          break;
             case "save":    LayoutCmdSave(rest);          break;
-            case "savedefault": SaveDefaultLayout();      break;
+            case "savedefault": LayoutCmdSaveDefault(rest); break;
+            case "savesized": LayoutCmdSaveSized(rest);   break;
             case "default": LayoutCmdSetDefault(rest);    break;
             case "delete":
             case "remove":  LayoutCmdDelete(rest);        break;
             case "reset":   ResetLayoutCommand.Execute().Subscribe(); break;
             default:
                 GameText.AddSystemLine(
-                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | savedefault | default <name> | delete <name> | reset]");
+                    "[layout] usage: #layout [list | load <name> | save [global|profile] <name> | savedefault [global|profile] | savesized [global|profile] | default <name> | delete <name> | reset]");
                 break;
         }
     }
@@ -7975,10 +8089,19 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         if (string.IsNullOrWhiteSpace(name)) { GameText.AddSystemLine("[layout] usage: #layout load <name>"); return; }
         if (ResolveLayoutForLoad(name) is not { } hit) { GameText.AddSystemLine($"[layout] not found: '{name}'"); return; }
+        // The layout's version for this window size first, as Genie 4 did (public #493).
+        var forSize = "";
+        if (!Settings.SizedLayoutNames.IsSized(hit.Name)
+            && MainWindowSize() is { } size
+            && FindSizedLayout(hit.Name, size) is { } sized)
+        {
+            hit = (sized.Store, sized.Scope, sized.Name);
+            forSize = ", saved for this window size";
+        }
         var loaded = hit.Store.Load(hit.Name);
         if (loaded is null) { GameText.AddSystemLine($"[layout] could not read '{hit.Name}'"); return; }
         ApplyLayout(loaded, hit.Store);
-        GameText.AddSystemLine($"[layout] loaded '{hit.Name}'{(hit.Scope == LayoutScope.Global ? " (global)" : "")}");
+        GameText.AddSystemLine($"[layout] loaded '{hit.Name}'{(hit.Scope == LayoutScope.Global ? " (global)" : "")}{forSize}");
     }
 
     private void LayoutCmdSave(string rest)
@@ -8029,16 +8152,25 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// the connected profile, or to the global set when no saved profile is
     /// connected, and is marked as that one's default.
     /// </summary>
-    internal void SaveDefaultLayout()
+    internal void SaveDefaultLayout(LayoutScope? scope = null)
     {
+        if (scope == LayoutScope.Profile && !DefaultLayoutGoesToProfile)
+        {
+            GameText.AddSystemLine(
+                "[layout] no saved profile is connected, so there is no character default to save. " +
+                "#layout savedefault global saves the default for all characters.");
+            return;
+        }
+
         var layout = CaptureCurrentLayout();
 
-        if (ConnectedProfile is { } profile && _profileLayouts is { } own)
+        if (scope != LayoutScope.Global && ConnectedProfile is { } profile && _profileLayouts is { } own)
         {
             // Another window may have moved this profile's default, or deleted
             // the profile. Read first: the name is chosen from what is on
             // disk, and a deleted profile is not changed and written back.
             RefreshProfiles();
+            if (!ProfileStillSaved(profile, "the default layout")) return;
             layout.Name = NameForDefaultLayout(profile.DefaultLayoutName, own);
             own.Save(layout);
             profile.DefaultLayoutName = layout.Name;
@@ -8053,15 +8185,199 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             Display.GlobalDefaultLayout = layout.Name;
             Display.Save(_displayPath);
             RememberLoadedLayout(layout.Name, _globalLayouts);
-            GameText.AddSystemLine($"[layout] no profile connected — saved '{layout.Name}' as the global default.");
+            if (DefaultLayoutGoesToProfile)
+            {
+                // Read first, as above: another window may have changed the
+                // profile's own default, which wins over the global one.
+                RefreshProfiles();
+                var ownDefault = ConnectedProfile?.DefaultLayoutName;
+                GameText.AddSystemLine(string.IsNullOrWhiteSpace(ownDefault)
+                    ? $"[layout] saved '{layout.Name}' as the default for all characters."
+                    : $"[layout] saved '{layout.Name}' as the default for all characters. " +
+                      $"This character keeps its own default, '{ownDefault}'.");
+            }
+            else
+                GameText.AddSystemLine($"[layout] no profile connected — saved '{layout.Name}' as the global default.");
         }
 
         RefreshSavedLayoutList();
     }
 
+    /// <summary>
+    /// After <see cref="RefreshProfiles"/>: false, with a line saying why, when
+    /// another window has deleted <paramref name="profile"/>. A change to it is
+    /// not written then, so reporting it as saved would be wrong (public #533).
+    /// Covers the window still connected on it (the profile is held) and one
+    /// that has disconnected since (the refresh has dropped it).
+    /// </summary>
+    private bool ProfileStillSaved(ConnectionProfile profile, string what)
+    {
+        if (Profiles.IsSaved(profile.Id)) return true;
+        GameText.AddSystemLine(
+            $"[layout] the profile '{profile.Name}' was deleted in another Genie window, so {what} was not saved to it.");
+        return false;
+    }
+
     /// <summary>True when Save Default Layout writes to the connected profile,
     /// false when it writes the global default.</summary>
     private bool DefaultLayoutGoesToProfile => ConnectedProfile is not null && _profileLayouts is not null;
+
+    /// <summary>Show Save Default Layout ▸ For &lt;Character&gt;: only with a
+    /// saved profile connected (public #506).</summary>
+    public bool CanSaveDefaultForCharacter => DefaultLayoutGoesToProfile;
+
+    /// <summary>That item's header, "For Renucci". An underscore in the name is
+    /// doubled so the menu shows it instead of taking it as an access key.</summary>
+    public string SaveDefaultForCharacterHeader
+    {
+        get
+        {
+            var p = ConnectedProfile;
+            var name = !string.IsNullOrWhiteSpace(p?.CharacterName) ? p!.CharacterName : p?.Name;
+            return string.IsNullOrWhiteSpace(name) ? "For This _Character" : $"For {name!.Replace("_", "__")}";
+        }
+    }
+
+    /// <summary><c>#layout savedefault [global|profile]</c>: with no word it
+    /// saves where the menu's single item used to, the connected profile, else
+    /// the global default.</summary>
+    private void LayoutCmdSaveDefault(string rest)
+    {
+        switch (rest.Trim().ToLowerInvariant())
+        {
+            case "":        SaveDefaultLayout();                     break;
+            case "global":  SaveDefaultLayout(LayoutScope.Global);   break;
+            case "profile": SaveDefaultLayout(LayoutScope.Profile);  break;
+            default:
+                GameText.AddSystemLine("[layout] usage: #layout savedefault [global|profile]");
+                break;
+        }
+    }
+
+    // ── Sized layouts (public #493) ──────────────────────────────────────────
+    // A layout saved for one size of the main window, named after the layout it
+    // stands in for: "Default 1920x1017". Genie loads it by itself at startup,
+    // on connect and when the window is maximised, and #layout load tries it
+    // before the plain layout, as Genie 4 did.
+
+    /// <summary>The main window's size, rounded, while there is a window.</summary>
+    internal (int Width, int Height)? MainWindowSize()
+    {
+        if (CaptureWindowGeometry is not { } capture) return null;
+        var g = capture();
+        var w = (int)Math.Round(g.Width);
+        var h = (int)Math.Round(g.Height);
+        return w > 0 && h > 0 ? (w, h) : null;
+    }
+
+    /// <summary>The name a sized default is saved under for <paramref name="scope"/>:
+    /// the profile's own default, else the global default, else "Default".</summary>
+    private string DefaultLayoutBaseName(LayoutScope scope)
+    {
+        if (scope == LayoutScope.Profile && ConnectedProfile?.DefaultLayoutName is { } own && !string.IsNullOrWhiteSpace(own))
+            return Settings.SizedLayoutNames.BaseName(own);
+        var global = Display.GlobalDefaultLayout;
+        return Settings.SizedLayoutNames.BaseName(string.IsNullOrWhiteSpace(global) ? DefaultLayoutSaveName : global);
+    }
+
+    /// <summary><paramref name="baseName"/>'s layout for a window of
+    /// <paramref name="size"/>, the profile's own first, as a name is looked up.</summary>
+    private (Settings.LayoutStore Store, LayoutScope Scope, string Name)? FindSizedLayout(string baseName, (int Width, int Height) size)
+    {
+        var name = Settings.SizedLayoutNames.Name(baseName, size.Width, size.Height);
+        return ResolveLayout(name) is { } hit ? (hit.Store, hit.Scope, name) : null;
+    }
+
+    /// <summary>The default layout saved for this window's size, for a connect
+    /// on <paramref name="profile"/>: its own default's, then the global one's.</summary>
+    private (Settings.LayoutStore Store, LayoutScope Scope, string Name)? SizedDefaultLayout(ConnectionProfile? profile)
+    {
+        if (MainWindowSize() is not { } size) return null;
+        if (profile?.DefaultLayoutName is { } own && !string.IsNullOrWhiteSpace(own)
+            && FindSizedLayout(own, size) is { } ownSized)
+            return ownSized;
+        return FindSizedLayout(DefaultLayoutBaseName(LayoutScope.Global), size);
+    }
+
+    /// <summary>
+    /// Layout ▸ Save Sized Default Layout and <c>#layout savesized</c>: save what
+    /// is on screen as the default layout for the main window's current size.
+    /// It goes where Save Default Layout's would, the connected profile or the
+    /// global set, under the default's name and the size. The default itself is
+    /// left as it is: the sized one is tried first when the window is that size.
+    /// </summary>
+    internal void SaveSizedDefaultLayout(LayoutScope? scope = null)
+    {
+        if (scope == LayoutScope.Profile && !DefaultLayoutGoesToProfile)
+        {
+            GameText.AddSystemLine(
+                "[layout] no saved profile is connected, so there is no character default to save. " +
+                "#layout savesized global saves the sized default for all characters.");
+            return;
+        }
+        if (MainWindowSize() is not { } size)
+        {
+            GameText.AddSystemLine("[layout] the window's size isn't known yet, so no sized layout was saved.");
+            return;
+        }
+
+        var toProfile = scope != LayoutScope.Global && DefaultLayoutGoesToProfile;
+        if (toProfile)
+        {
+            var profile = ConnectedProfile!;
+            RefreshProfiles();
+            if (!ProfileStillSaved(profile, "the sized default layout")) return;
+        }
+        var store = toProfile ? _profileLayouts! : _globalLayouts;
+
+        var layout  = CaptureCurrentLayout();
+        layout.Name = Settings.SizedLayoutNames.Name(
+            DefaultLayoutBaseName(toProfile ? LayoutScope.Profile : LayoutScope.Global), size.Width, size.Height);
+        store.Save(layout);
+        RememberLoadedLayout(layout.Name, store);
+        RefreshSavedLayoutList();
+        GameText.AddSystemLine(
+            $"[layout] saved '{layout.Name}' {(toProfile ? "for this character" : "for all characters")}. " +
+            $"It loads by itself when Genie's window is {size.Width}x{size.Height}.");
+    }
+
+    /// <summary><c>#layout savesized [global|profile]</c>, as savedefault.</summary>
+    private void LayoutCmdSaveSized(string rest)
+    {
+        switch (rest.Trim().ToLowerInvariant())
+        {
+            case "":        SaveSizedDefaultLayout();                    break;
+            case "global":  SaveSizedDefaultLayout(LayoutScope.Global);  break;
+            case "profile": SaveSizedDefaultLayout(LayoutScope.Profile); break;
+            default:
+                GameText.AddSystemLine("[layout] usage: #layout savesized [global|profile]");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// When the window has opened and when it is maximised: load the layout
+    /// saved for its size, if there is one. That is the sized version of the
+    /// layout on screen, or of the default when none is loaded. Genie 4 did this
+    /// on maximise only; nothing happens when there is no sized layout, or it
+    /// is already the one on screen. True when one was loaded.
+    /// </summary>
+    internal bool ApplySizedLayoutForWindow()
+    {
+        if (MainWindowSize() is not { } size) return false;
+        var loaded   = LoadedLayoutName();
+        var baseName = !string.IsNullOrWhiteSpace(loaded)
+            ? Settings.SizedLayoutNames.BaseName(loaded)
+            : DefaultLayoutBaseName(ConnectedProfile is not null ? LayoutScope.Profile : LayoutScope.Global);
+        if (FindSizedLayout(baseName, size) is not { } hit) return false;
+        if (string.Equals(_loadedLayoutName, hit.Name, StringComparison.OrdinalIgnoreCase)
+            && _loadedLayoutFolder == hit.Store.Folder)
+            return false;
+        if (hit.Store.Load(hit.Name) is not { } layout) return false;
+        ApplyLayout(layout, hit.Store);
+        GameText.AddSystemLine($"[layout] loaded '{hit.Name}', saved for this window size.");
+        return true;
+    }
 
     /// <summary>The layout on screen keeps its name; with none loaded, the
     /// current default is saved over; with neither, a new one is made. A
@@ -8079,8 +8395,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         bool Usable(string? name) => !string.IsNullOrWhiteSpace(name) && !_globalLayouts.IsBuiltIn(name);
 
         if (LoadedLayoutLeftItsStore()) return FreeLayoutName(DefaultLayoutSaveName, store);
-        if (_loadedLayoutName is { Length: > 0 } loaded)
+        if (_loadedLayoutName is { Length: > 0 } loadedName)
         {
+            // A sized layout on screen (public #493) stands in for its plain
+            // one, so the default is saved under the plain name, not as a
+            // second layout for that one size.
+            var loaded = Settings.SizedLayoutNames.BaseName(loadedName);
             // A profile can have its own Shadowveil. Saving that file again
             // does not hide the global built-in or replace a different default.
             if (store.Folder == _loadedLayoutFolder && !store.IsBuiltIn(loaded)) return loaded;
@@ -8141,6 +8461,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // held while connected. Changed before that, it would read as
             // edited here and be written back.
             RefreshProfiles();
+            if (!ProfileStillSaved(ConnectedProfile, "the default layout")) return;
             ConnectedProfile.DefaultLayoutName = name;
             SaveProfiles();
             GameText.AddSystemLine($"[layout] '{name}' is now this profile's default.");

@@ -25,6 +25,12 @@ public sealed class ProfileStore
     // stays in the list until the connection ends and is not written meanwhile.
     private readonly HashSet<Guid> _held = new();
 
+    // Profiles whose Auto-connect this store turned off because another was
+    // turned on here, each with the Id of that one. If it turns out to be held
+    // or gone, it is not written, so the flags it cleared go back to what the
+    // file has (public #533).
+    private readonly Dictionary<Guid, Guid> _autoConnectClearedFor = new();
+
     private static readonly PropertyInfo[] _settable = typeof(ConnectionProfile)
         .GetProperties(BindingFlags.Public | BindingFlags.Instance)
         .Where(p => p.CanRead && p.CanWrite)
@@ -62,6 +68,7 @@ public sealed class ProfileStore
         _profiles.Clear();
         _baseline.Clear();
         _held.Clear();
+        _autoConnectClearedFor.Clear();
         LastLoadError = null;
         // Another running copy may be in the middle of a save. On Windows the
         // file cannot be opened while it is swapped in, and for a moment may
@@ -219,6 +226,7 @@ public sealed class ProfileStore
                                        .ToDictionary(p => p.Id, p => _baseline[p.Id]);
             RememberBaseline();
             foreach (var (id, entry) in heldEntries) _baseline[id] = entry;
+            _autoConnectClearedFor.Clear();   // what they were cleared for is written now
             return true;
         }
         catch (Exception ex)
@@ -343,8 +351,24 @@ public sealed class ProfileStore
         // from the file and is cleared now. Not for a profile that is held or
         // has just gone: it is not written, and the file would be left with none.
         if (autoConnectHere is { } on && !_held.Contains(on) && _profiles.Any(p => p.Id == on))
+        {
             foreach (var profile in _profiles)
                 if (profile.Id != on) profile.AutoConnect = false;
+        }
+        else if (autoConnectHere is { } notWritten)
+        {
+            // The one turned on is held or gone, so it is not written. The
+            // others it cleared take the file's flag again, or the file would
+            // be left with no auto-connect profile at all (public #533).
+            var onFile = onDisk.ToDictionary(e => e.Id!.Value, e => e.Profile.AutoConnect);
+            foreach (var (other, by) in _autoConnectClearedFor.ToList())
+            {
+                if (by != notWritten) continue;
+                if (onFile.TryGetValue(other, out var flag) && _profiles.FirstOrDefault(p => p.Id == other) is { } cleared)
+                    cleared.AutoConnect = flag;
+                _autoConnectClearedFor.Remove(other);
+            }
+        }
         return true;
     }
 
@@ -397,17 +421,35 @@ public sealed class ProfileStore
     // long as it is open.
     private static string DeletedPath(string path) => path + ".deleted";
 
-    /// <summary>The Ids on the deleted list. Empty when there is no list, or
-    /// the file is not one; no profile is taken away then. A list that cannot
-    /// be opened throws: a save over it would lose the deletions it holds.</summary>
+    /// <summary>The Ids on the deleted list. Empty when there is no list. A list
+    /// that cannot be opened throws: a save over it would lose the deletions it
+    /// holds.
+    ///
+    /// <para>A list that is not valid JSON (a torn write) used to read as empty,
+    /// so every deletion on it was forgotten and a profile another window had
+    /// deleted could be written back (public #533). Its bytes are now copied
+    /// aside as <c>.corrupt</c>, as the profile file's are, and every Id still
+    /// readable in it is kept: the list holds nothing but Ids, so one that can
+    /// be read is one that was on it. The next save writes a clean list.</para></summary>
     private static HashSet<Guid> ReadDeleted(string path)
     {
         var file = DeletedPath(path);
         if (!File.Exists(file)) return new();
         var text = ReadText(file);
         try { return JsonSerializer.Deserialize<HashSet<Guid>>(text) ?? new(); }
-        catch (JsonException) { return new(); }
+        catch (JsonException)
+        {
+            try { File.Copy(file, file + ".corrupt", overwrite: true); } catch { /* best effort */ }
+            return GuidText.Matches(text)
+                           .Select(m => Guid.TryParse(m.Value, out var id) ? id : Guid.Empty)
+                           .Where(id => id != Guid.Empty)
+                           .ToHashSet();
+        }
     }
+
+    private static readonly System.Text.RegularExpressions.Regex GuidText = new(
+        @"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private void WriteDeleted(string path, HashSet<Guid> ids)
     {
@@ -508,9 +550,6 @@ public sealed class ProfileStore
                                   string characterName = "", bool autoConnect = false,
                                   ConnectionMode mode = ConnectionMode.DirectSGE)
     {
-        if (autoConnect)
-            foreach (var other in _profiles) other.AutoConnect = false;
-
         var profile = new ConnectionProfile
         {
             Name              = name,
@@ -524,6 +563,7 @@ public sealed class ProfileStore
             Mode              = mode,
             EncryptedPassword = ProfileCrypto.Encrypt(plainPassword)
         };
+        if (autoConnect) ClearAutoConnectFor(profile.Id);
         _profiles.Add(profile);
         return profile;
     }
@@ -549,14 +589,39 @@ public sealed class ProfileStore
         // again would read as changed here and undo one set in another copy.
         if (!string.IsNullOrEmpty(plainPassword) && plainPassword != GetPassword(p))
             p.EncryptedPassword = ProfileCrypto.Encrypt(plainPassword);
-        if (autoConnect)
-            foreach (var other in _profiles)
-                if (other.Id != id) other.AutoConnect = false;
+        if (autoConnect) ClearAutoConnectFor(id);
+        else
+            // Turned off again before a save: it clears nothing any more.
+            foreach (var (other, by) in _autoConnectClearedFor.ToList())
+                if (by == id) _autoConnectClearedFor.Remove(other);
         p.AutoConnect = autoConnect;
+    }
+
+    /// <summary>Auto-connect belongs to one profile: turn it off on the others,
+    /// remembering which, so a save that cannot write <paramref name="on"/>
+    /// can put theirs back.</summary>
+    private void ClearAutoConnectFor(Guid on)
+    {
+        foreach (var other in _profiles)
+        {
+            if (other.Id == on || !other.AutoConnect) continue;
+            other.AutoConnect = false;
+            _autoConnectClearedFor[other.Id] = on;
+        }
     }
 
     public ConnectionProfile? GetAutoConnectProfile()
         => _profiles.FirstOrDefault(p => p.AutoConnect);
+
+    /// <summary>
+    /// True when <paramref name="id"/> is a profile a <see cref="Save"/> would
+    /// write: in the list and not held for a connection after another copy
+    /// deleted it. False once another copy has deleted it, as far as the last
+    /// <see cref="Refresh"/> or <see cref="Save"/> knows (public #533): a
+    /// change made to it then is not saved, so a caller should say so rather
+    /// than report success.
+    /// </summary>
+    public bool IsSaved(Guid id) => !_held.Contains(id) && _profiles.Any(p => p.Id == id);
 
     public void Remove(Guid id) => _profiles.RemoveAll(p => p.Id == id);
 

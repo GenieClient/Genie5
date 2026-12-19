@@ -65,6 +65,31 @@ public sealed class FloatingWindowSnapshot
 }
 
 /// <summary>
+/// Serializable snapshot of one panel pinned to an edge of the main window —
+/// the side tab that slides out over the layout when clicked (public #578).
+/// Pinned panels live in the root's Left/Right/Top/BottomPinnedDockables,
+/// OUTSIDE the docked tree <see cref="DockNodeSnapshot"/> captures, so without
+/// this a saved layout silently dropped every pinned panel.
+/// </summary>
+public sealed class PinnedPanelSnapshot
+{
+    /// <summary>Registry id of the pinned panel.</summary>
+    public string? Id { get; set; }
+
+    /// <summary>"Left" | "Right" | "Top" | "Bottom" — the edge it is pinned to.</summary>
+    public string? Side { get; set; }
+
+    /// <summary>Size of the slide-out when it opens, in DIPs. NaN = not
+    /// recorded, and Dock picks its own size.</summary>
+    public double Width  { get; set; } = double.NaN;
+    public double Height { get; set; } = double.NaN;
+
+    /// <summary>Display title — only for plugin windows and server dialogs,
+    /// as on a <see cref="DockNodeSnapshot"/> leaf.</summary>
+    public string? Title { get; set; }
+}
+
+/// <summary>
 /// One tool's remembered float placement — where its window sat the last time
 /// it floated, and whether floating was that tool's most recent placement.
 ///

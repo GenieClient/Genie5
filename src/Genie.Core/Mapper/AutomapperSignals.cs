@@ -34,6 +34,13 @@ public static class AutomapperSignals
     /// <c>^(?:AUTOMAPPER )?MOVE(?:MENT)? FAILED</c> retry regex.</summary>
     public const string MovementFailed = "AUTOMAPPER MOVEMENT FAILED";
 
+    /// <summary>A <c>#goto</c> resolved its target room: emitted once
+    /// <c>$destination</c> holds the room id and before the walk starts, as
+    /// Genie 4 did (AutoMapper.cs 1238-1240; public #498). A click on the map
+    /// does not emit it. <c>^DESTINATION NOT FOUND</c> does not match this
+    /// line, and the walk can still end in that one when no path exists.</summary>
+    public const string DestinationFound = "DESTINATION FOUND";
+
     /// <summary>Failure: the target room/label could not be resolved or no path
     /// exists. Community scripts bail (not retry) on <c>^DESTINATION NOT
     /// FOUND</c>.</summary>

@@ -109,6 +109,7 @@ public class ConnectOverSessionHeadlessTests : IDisposable
         await using var _b = b;
 
         var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        vm.Display.ShowDisconnectPopup = true;   // off by default since #555; these count popups
         int popups = 0;
         using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
 
@@ -155,6 +156,7 @@ public class ConnectOverSessionHeadlessTests : IDisposable
         await using var _a = a;
 
         var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        vm.Display.ShowDisconnectPopup = true;   // off by default since #555; these count popups
         int popups = 0;
         using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
 
@@ -181,6 +183,7 @@ public class ConnectOverSessionHeadlessTests : IDisposable
         await using var _b = b;
 
         var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        vm.Display.ShowDisconnectPopup = true;   // off by default since #555; these count popups
         int popups = 0;
         using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
 
@@ -203,6 +206,7 @@ public class ConnectOverSessionHeadlessTests : IDisposable
         await using var _a = a;
 
         var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        vm.Display.ShowDisconnectPopup = true;   // off by default since #555; these count popups
         int popups = 0;
         using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
 
@@ -221,6 +225,7 @@ public class ConnectOverSessionHeadlessTests : IDisposable
         await using var _a = a;
 
         var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        vm.Display.ShowDisconnectPopup = true;   // off by default since #555; these count popups
         string? popup = null;
         int popups = 0;
         using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; popup = ctx.Input; ctx.SetOutput(Unit.Default); });
@@ -247,6 +252,7 @@ public class ConnectOverSessionHeadlessTests : IDisposable
     public async Task A_failed_first_connect_shows_no_disconnect()
     {
         var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        vm.Display.ShowDisconnectPopup = true;   // off by default since #555; these count popups
         int popups = 0;
         using var h = vm.ShowDisconnectNotice.RegisterHandler(ctx => { popups++; ctx.SetOutput(Unit.Default); });
 
@@ -262,6 +268,7 @@ public class ConnectOverSessionHeadlessTests : IDisposable
     public async Task A_connect_cancels_a_pending_auto_reconnect()
     {
         var vm = new MainWindowViewModel(startup: null, dataDirectoryOverride: _dir);
+        vm.Display.ShowDisconnectPopup = true;   // off by default since #555; these count popups
 
         vm.ScheduleReconnect();                                 // a dropped session's reconnect, counting down
         Assert.True(vm.ReconnectPending);

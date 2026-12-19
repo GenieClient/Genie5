@@ -226,6 +226,53 @@ public sealed class CommandEngine
         return true;
     }
 
+    /// <summary>The <c>#plugin</c> forms that add, install, load or switch a
+    /// plugin. <c>list</c>, <c>sources</c> and <c>folder</c> only show things.</summary>
+    internal static readonly IReadOnlySet<string> TypedOnlyPluginVerbs =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "add", "update", "load", "reload", "enable", "disable", "unload" };
+
+    private bool RefuseUntypedPluginChange(IReadOnlyList<string> parts)
+    {
+        var forwarded = string.Join(" ", parts.Skip(1)).Trim();
+        var verb = forwarded.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        if (!TypedOnlyPluginVerbs.Contains(verb) || CurrentCommandIsTyped) return false;
+        var v = verb.ToLowerInvariant();
+        _host.Echo($"[plugin] #plugin {v} was not carried out: adding, installing, loading or switching a plugin " +
+                   $"changes the code running inside Genie, so only you can do it, by typing #plugin {v} on the " +
+                   $"command line. This came from {CommandSource()}.");
+        return true;
+    }
+
+    /// <summary>
+    /// Where <c>#log</c> writes <paramref name="name"/>: under the Logs folder,
+    /// or null (after saying why) when the name leads outside it, by a full
+    /// path, a <c>..</c> or a drive. The check is on the resolved path, so
+    /// <c>sub\..\x.log</c> is fine and <c>..\Config\settings.cfg</c> is not.
+    /// </summary>
+    private string? LogPathInsideLogDir(string name)
+    {
+        string root, full;
+        try
+        {
+            root = Path.GetFullPath(_config.LogDir);
+            if (!Path.EndsInDirectorySeparator(root)) root += Path.DirectorySeparatorChar;
+            full = Path.GetFullPath(Path.Combine(root, name));
+        }
+        catch (Exception ex)
+        {
+            _host.Echo($"[#log] could not write '{name}': {ex.Message}");
+            return null;
+        }
+        // Case-insensitive, like the script include check: right on Windows
+        // and macOS, and on Linux it only refuses more, never less.
+        if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && full.Length > root.Length)
+            return full;
+        _host.Echo($"[#log] '{name}' was not written: it is outside the Logs folder ({root.TrimEnd(Path.DirectorySeparatorChar)}). " +
+                   "#log writes only inside that folder; use a plain file name, or a folder under it.");
+        return null;
+    }
+
     /// <summary>What sent the command now running, for a refusal line.</summary>
     private string CommandSource() =>
         CurrentOrigin.Length > 0
@@ -400,9 +447,13 @@ public sealed class CommandEngine
             {
                 // Genie 4 #log — append text to a file under <LogDir> (Core/Command.cs:366,
                 // Utility/Log.cs). Two forms:
-                //   #log >filename text   — append "text" + newline to <LogDir>/filename
-                //                           (a filename containing a path separator is used
-                //                           verbatim). No banner (Log.LogLine).
+                //   #log >filename text   — append "text" + newline to <LogDir>/filename.
+                //                           No banner (Log.LogLine). A name with a folder
+                //                           (sub\x.log, or a full path) must stay inside
+                //                           <LogDir>: Genie 4 used such a path as written,
+                //                           which let a script append to any file the
+                //                           player can write (settings.cfg, another
+                //                           script). Refused with a line instead (#553).
                 //   #log text             — append "text" + newline to the default
                 //                           per-character log <LogDir>/<char><game>_<yyyy-MM-dd>.log,
                 //                           prepending a "LOG CREATED" banner on first write
@@ -414,9 +465,7 @@ public sealed class CommandEngine
                 {
                     var fileName = parts[1][1..];
                     if (fileName.Length == 0 || parts.Count < 3) break;   // ">file" with no text
-                    var path = fileName.IndexOf('\\') >= 0 || fileName.IndexOf('/') >= 0
-                        ? fileName
-                        : Path.Combine(_config.LogDir, fileName);
+                    if (LogPathInsideLogDir(fileName) is not { } path) break;
                     WriteLogFile(path, string.Join(" ", parts.Skip(2)), banner: false);
                 }
                 else
@@ -426,8 +475,10 @@ public sealed class CommandEngine
                     globals.TryGetValue("game", out var gameName);
                     if (string.IsNullOrEmpty(charName)) break;   // Genie 4: no character → no-op
                     var name = $"{charName}{gameName}_{DateTime.Now:yyyy-MM-dd}.log";
-                    WriteLogFile(Path.Combine(_config.LogDir, name),
-                                 string.Join(" ", parts.Skip(1)), banner: true);
+                    // $game and $charactername can be set by a script, so the
+                    // name gets the same check as the >file form.
+                    if (LogPathInsideLogDir(name) is not { } logPath) break;
+                    WriteLogFile(logPath, string.Join(" ", parts.Skip(1)), banner: true);
                 }
                 break;
             }
@@ -772,7 +823,12 @@ public sealed class CommandEngine
             case "plugin":
             case "plugins":
                 // #plugin <sub> [args] — forwarded to the App layer, which owns
-                // the plugin loader + Plugins folder.
+                // the plugin loader + Plugins folder. The forms that change what
+                // code runs inside Genie are carried out only for a line the
+                // player typed (#553): from a script, trigger, alias, macro, link
+                // or button, `#plugin add someone/repo` + `#plugin update repo`
+                // would download and run a DLL nobody chose.
+                if (RefuseUntypedPluginChange(parts)) break;
                 _host.PluginCommand(string.Join(" ", parts.Skip(1)));
                 break;
             case "config":
@@ -1007,6 +1063,9 @@ public sealed class CommandEngine
             case "windowlogs":
                 HandleWindowLog(command);
                 break;
+            case "math":
+                HandleMath(parts);
+                break;
             case "eval":
             case "evalmath":
             {
@@ -1040,8 +1099,10 @@ public sealed class CommandEngine
                 {
                     var tname  = parts[1];
                     var tvalue = ResolveValueCommand(ValueTail(command, parts, 2));
+                    var tbefore = CurrentVarValue(tname);
                     _host.SetGlobalVariable(tname, tvalue);
                     _userTvars.Add(tname);
+                    NotifyVariableChanged(tname, tbefore, CurrentVarValue(tname));
                     if (_processInputDepth == 1 && _interactive)
                         _host.Echo($"Global variable set: {tname}={tvalue}");
                 }
@@ -1059,8 +1120,10 @@ public sealed class CommandEngine
             case "untvar":
                 if (parts.Count > 1)
                 {
+                    var ubefore = CurrentVarValue(parts[1]);
                     _host.RemoveGlobalVariable(parts[1]);
                     _userTvars.Remove(parts[1]);
+                    NotifyVariableChanged(parts[1], ubefore, CurrentVarValue(parts[1]));
                     _host.Echo($"Global variable removed: {parts[1]}");
                 }
                 break;
@@ -1337,7 +1400,7 @@ public sealed class CommandEngine
                 if (save) SaveHighlights(); else LoadHighlights();
                 return true;
             case "name": case "names":
-                if (save) SaveNamesFile(); else LoadNamesFile();
+                if (save) SaveNamesFile(); else LoadNames();
                 return true;
             case "preset": case "presets":
                 if (save) SavePresetsFile(); else LoadPresetsFile();
@@ -1948,6 +2011,67 @@ public sealed class CommandEngine
     }
 
     /// <summary>
+    /// <c>#math &lt;variable&gt; &lt;operation&gt; &lt;number&gt;</c> — change a
+    /// <c>$</c> variable in place (public #580; Genie 4 Core/Command.cs
+    /// <c>case "math"</c> + Utility.MathCalc). The current value is read the
+    /// way <c>$name</c> resolves (live global, then the <c>#var</c> store); a
+    /// missing or non-numeric value counts as 0, and a missing, non-numeric or
+    /// negative number counts as 0, as in Genie 4. The result is written with
+    /// <see cref="SetVarValue"/>, so it lands exactly where <c>#var</c> would put
+    /// it. Variables in the arguments are already expanded upstream.
+    /// Genie 5 refuses a division or modulus by 0 and leaves the variable as
+    /// it was; Genie 4 stored Infinity or NaN there.
+    /// </summary>
+    private void HandleMath(IReadOnlyList<string> parts)
+    {
+        if (Variables is null) { _host.Echo("#math is unavailable."); return; }
+        if (parts.Count < 2)
+        {
+            _host.Echo("Usage: #math <variable> <add|subtract|set|multiply|divide|modulus> <number>");
+            return;
+        }
+
+        var name = parts[1];
+        var invalid = "Invalid #math expression: " + string.Join(" ", parts.Skip(1));
+        if (parts.Count < 3) { _host.Echo(invalid); return; }
+
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        const System.Globalization.NumberStyles Num =
+            System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands;
+
+        var current = _host.GetGlobalVariables().TryGetValue(name, out var g) ? g : Variables.Store.Get(name);
+        if (!double.TryParse(current, Num, inv, out var value)) value = 0;
+
+        var numberText = parts.Count > 3 ? string.Join(" ", parts.Skip(3)) : "";
+        if (!double.TryParse(numberText, Num, inv, out var number) || number < 0) number = 0;
+
+        switch (parts[2].ToLowerInvariant())
+        {
+            case "add": case "+":
+                value += number; break;
+            case "subtract": case "sub": case "substract": case "-":
+                value -= number; break;
+            case "set": case "=":
+                value = number; break;
+            case "multiply": case "*":
+                value *= number; break;
+            case "divide": case "/":
+                if (number == 0) { _host.Echo(invalid + " (division by 0)"); return; }
+                value /= number; break;
+            case "modulus": case "mod": case "%":
+                if (value == 0) break;                 // Genie 4: 0 mod n stays 0
+                if (number == 0) { _host.Echo(invalid + " (division by 0)"); return; }
+                value %= number; break;
+            default:
+                _host.Echo(invalid); return;
+        }
+
+        // G15 matches Genie 4's .NET Framework double.ToString(): 0.1 + 0.2
+        // reads "0.3", not "0.30000000000000004"; whole numbers carry no ".0".
+        SetVarValue(name, value.ToString("G15", inv));
+    }
+
+    /// <summary>
     /// Store a <c>#var</c> value. A reserved connection-state name (currently
     /// <c>connected</c>) is routed to the LIVE session globals instead of the
     /// persisted store: Genie 4 had one variable list, so <c>#var connected 0</c>
@@ -1960,6 +2084,13 @@ public sealed class CommandEngine
     /// path, so a store-only write would be silently inert (public #340).
     /// </summary>
     private void SetVarValue(string name, string value)
+    {
+        var before = CurrentVarValue(name);
+        SetVarValueCore(name, value);
+        NotifyVariableChanged(name, before, value);
+    }
+
+    private void SetVarValueCore(string name, string value)
     {
         if (ReservedConnectionVars.Contains(name))
         {
@@ -1999,6 +2130,42 @@ public sealed class CommandEngine
     /// script reading the literal <c>$connected</c> until the next transition.
     /// </summary>
     private void RemoveVarValue(string name)
+    {
+        var before = CurrentVarValue(name);
+        RemoveVarValueCore(name);
+        NotifyVariableChanged(name, before, CurrentVarValue(name));
+    }
+
+    // ── Plugin variable events (public #581) ─────────────────────────────────
+
+    /// <summary>
+    /// Raised with a variable's name (no <c>$</c>) and its new value when
+    /// <c>#var</c>, <c>#tvar</c>, <c>#math</c>, <c>#unvar</c> or <c>#untvar</c>
+    /// changes it: empty when it was removed. Only on a real change, so a
+    /// script setting the same value in a loop doesn't flood listeners. GenieCore
+    /// forwards it to plugins' <c>OnVariableChanged</c>, as Genie 4's
+    /// <c>VariableChanged</c> did for <c>#var</c>, <c>#tvar</c> and <c>#math</c>.
+    /// Game-state globals the engine updates itself (<c>$health</c>, …) are not
+    /// raised here.
+    /// </summary>
+    public Action<string, string>? VariableChanged { get; set; }
+
+    /// <summary>What <c>$name</c> reads now: the live global if there is one,
+    /// else the <c>#var</c> store; null when neither has it.</summary>
+    private string? CurrentVarValue(string name)
+    {
+        if (_host.GetGlobalVariables().TryGetValue(name, out var g)) return g;
+        return Variables?.Store.Get(name);
+    }
+
+    private void NotifyVariableChanged(string name, string? before, string? after)
+    {
+        if (string.Equals(before, after, StringComparison.Ordinal)) return;
+        try { VariableChanged?.Invoke(name, after ?? ""); }
+        catch (Exception ex) { _host.Echo($"[plugin] variable change for {name} failed: {ex.Message}"); }
+    }
+
+    private void RemoveVarValueCore(string name)
     {
         Variables!.Store.Remove(name);
         if (ReservedConnectionVars.Contains(name)) return;
@@ -2661,7 +2828,7 @@ public sealed class CommandEngine
         {
             switch (sub)
             {
-                case "load":  LoadNamesFile(); return;
+                case "load":  LoadNames(); return;
                 case "save":  SaveNamesFile(); return;
                 case "clear": Names.Clear(); _host.Echo("Names Cleared"); return;
                 default:      ListNames(parts[1]); return;   // #names Fred → filtered list
@@ -2730,17 +2897,25 @@ public sealed class CommandEngine
         if (shown == 0) _host.Echo("None.");
     }
 
+    // Since public #534 names.cfg loads at connect, so a save writes what the
+    // other rule types' saves write: the character's own names when the
+    // profile has a shared layer, everything when one folder holds it all.
+    // Writing the shared names too would turn them into the character's own.
     private void SaveNamesFile()
     {
         if (Names is null) return;
-        var path  = Path.Combine(_config.ConfigProfileDir, "names.cfg");
-        var lines = Names.Rules.Select(r =>
-            $"#names add {ConfigPersistence.FormatArg(r.Name)} {ConfigPersistence.FormatArg(r.ForegroundColor)} {ConfigPersistence.FormatArg(r.BackgroundColor)}");
-        if (ConfigPersistence.WriteLines(path, lines))
-            _host.Echo("Names Saved");
-        else
-            _host.Echo($"Failed to save names: {path}");
+        WriteProfileCfg("names.cfg", "Names", CfgFormat.NameLines(OwnEntries(Names.Rules, r => r.Scope)));
     }
+
+    /// <summary><c>#names load</c>: replay the profile's <c>names.cfg</c> and
+    /// keep the shared names it doesn't replace, as the other loads do.</summary>
+    private void LoadNames() =>
+        LoadKeepingShared(() => Names?.Rules, r => r.Scope, r => r.Name, LoadNamesFile,
+            r =>
+            {
+                Names!.Add(r.Name, r.ForegroundColor, r.BackgroundColor);
+                if (Names.Get(r.Name) is { } added) added.Scope = RuleScope.Global;
+            });
 
     // Names / presets were never written by the JSON-misnamed import path, so
     // they only need the no-send guard, not the self-heal.
@@ -2812,16 +2987,12 @@ public sealed class CommandEngine
         if (shown == 0) _host.Echo("None.");
     }
 
+    // As for names (public #534): the character's own presets when there is a
+    // shared layer, so a shared colour isn't copied into the profile's file.
     private void SavePresetsFile()
     {
         if (Presets is null) return;
-        var path  = Path.Combine(_config.ConfigProfileDir, "presets.cfg");
-        var lines = Presets.Presets.Values.Select(r =>
-            $"#preset {ConfigPersistence.FormatArg(r.Id)} {ConfigPersistence.FormatArg(r.ForegroundColor)} {ConfigPersistence.FormatArg(r.BackgroundColor)}");
-        if (ConfigPersistence.WriteLines(path, lines))
-            _host.Echo("Presets Saved");
-        else
-            _host.Echo($"Failed to save presets: {path}");
+        WriteProfileCfg("presets.cfg", "Presets", CfgFormat.PresetLines(OwnEntries(Presets.Presets.Values, r => r.Scope)));
     }
 
     private void LoadPresetsFile()

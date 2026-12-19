@@ -101,6 +101,11 @@ public sealed class ThemeService
                 ? ThemeVariant.Light
                 : ThemeVariant.Dark;
 
+        // Game-text preset colours (#554): every apply, the startup one too,
+        // since they paint only presets still at stock and write nothing.
+        Highlighting.DefaultHighlights.ThemeTextColours = TextColours(theme);
+        Highlighting.UserHighlights.NotifyRulesChanged();
+
         var res = app.Resources;
         foreach (var key in ThemeKeys.BrushKeys)
         {
@@ -156,6 +161,17 @@ public sealed class ThemeService
             if (fill is not null || track is not null)
                 yield return (presetId, fill, track);
         }
+    }
+
+    /// <summary>The game-text preset colours <paramref name="theme"/> gives
+    /// (public #554), by preset id. Only the keys it has; empty for a theme
+    /// with none, which leaves every preset its stock colour.</summary>
+    public static IReadOnlyDictionary<string, string> TextColours(Theme theme)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, presetId) in ThemeKeys.TextPresetKeys)
+            if (theme.Get(key) is { Length: > 0 } colour) map[presetId] = colour;
+        return map;
     }
 
     /// <summary>The echo preset colours <paramref name="theme"/> sets (public #406).
