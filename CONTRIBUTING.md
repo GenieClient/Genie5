@@ -124,6 +124,24 @@ Note: anything that constrains how a player runs the client (e.g. the optional a
 
 PRs that touch parser / scripting / mapper subsystems may want a smoke-test against one or more real recordings; the test harness REPLAY mode is the easiest path.
 
+## Review times
+
+What you can expect once you've opened a PR or an issue:
+
+| What | Target |
+|---|---|
+| First review of a PR | within 3 days of it being opened (or marked ready) |
+| Next review after you push changes from a review | within 3 days |
+| A new issue triaged (labels and milestone) | within 7 days |
+| An answer to a question on an issue you've claimed | within 3 days |
+
+- **A review is a real response**: an approval, requested changes, or a note saying what's blocking it. It isn't always a merge.
+- **Every PR is merged by a maintainer** after review, with CI green.
+- **Draft PRs aren't on the clock.** Mark the PR ready for review when you want one.
+- **Release weeks run slower.** In the week a pre-release is being tested before its third-Saturday stable, fixes for that release are reviewed first, and other PRs may take longer.
+- **If a target slips, ping the PR** or ask in Discord. That's expected, not rude.
+- **Small PRs are reviewed fastest.** One fix or one slice of an `epic` per PR is the quickest way through.
+
 ## AI-assisted contributions
 
 Using AI tools to write code, tests or docs is fine. Genie 5 is built partly that way.
