@@ -19,7 +19,34 @@
   `#layout savedefault global` or `#layout savedefault profile`; `savedefault` on
   its own does what it did ([#506](https://github.com/GenieClient/Genie5/issues/506)).
 
+- **Mapper script variables, as in Genie 4** — beside `$roomid`, the mapper now
+  sets `$northid` … `$downid` (the map id each compass exit leads to, `-1` for
+  none), `$roomcolor`, and `$destination` when a `#goto` or a map click starts a
+  walk; a `#goto` that finds its room answers `DESTINATION FOUND`. `#mapper path
+  <room id>` puts the moves to that room in `$mapperpath`, joined with `|`
+  ([#498](https://github.com/GenieClient/Genie5/issues/498)).
+- **"Mapped exits:" on entering a known room** — the game window lists the room's
+  `go` and `climb` exits that lead to a room on the map, as Genie 4 did, and
+  `$roomportals` holds the same moves. The line uses the new `automapper.exits`
+  preset, and a gag can hide it
+  ([#497](https://github.com/GenieClient/Genie5/issues/497)).
+- **The mapper says why a map or a room didn't load or match** — a map file that
+  can't be read is no longer dropped silently: `[mapper] Skipped <file>: <reason>`
+  names it (for broken XML, the line and position). When no map places the room
+  but the map has one with the same title, the closest are named with their
+  exits. With Record on, a room whose description isn't on the map echoes Genie 4's
+  `Room description mismatch #id`
+  ([#391](https://github.com/GenieClient/Genie5/issues/391)).
+- **A Sound field on the Highlights page** — with a **Browse…** button that opens
+  your Sounds folder, and a Sound column, so a highlight's sound can be added,
+  changed or cleared there, as in Genie 4
+  ([#494](https://github.com/GenieClient/Genie5/issues/494)).
+
 ## 🔄 Changes
+- **The Disconnected popup is off by default**, as Genie 4 had none; the
+  timestamped disconnected line already says the session ended. A setup saved
+  with it on keeps it. `#config disconnectpopup on|off` sets it
+  ([#555](https://github.com/GenieClient/Genie5/issues/555)).
 - **`$monsterlist` and the Mobs panel leave scenery out of creature names.**
   For “You also see a town guard and a city meeting hall.” the name is now
   `a town guard`, so scripts can compare it directly. `$roomobjs` still has
@@ -28,6 +55,15 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **`$prompt` has the status letters with the game's StatusPrompt flag off.**
+  The game then sends a bare `>`, and `$prompt` stayed `>` while the window
+  showed `K>`. It now gets the letters from your status and roundtime, as
+  Genie 4 did with `promptforce` on, so `contains("$prompt", "K")` works either
+  way ([#564](https://github.com/GenieClient/Genie5/issues/564)).
+- **Name highlights and preset colours saved with `#names save` or `#preset save`,
+  or brought over by the Genie 4 import, load at connect.** They were written to
+  `names.cfg` and `presets.cfg`, which connect never read, so they were gone after
+  a restart ([#534](https://github.com/GenieClient/Genie5/issues/534)).
 - **Windowed mode: windows snap to the edges and to each other.** Move or
   resize a window to within 15 pixels of the workspace edge, or of the
   facing edge of the window beside it, and it lands exactly against it, as
