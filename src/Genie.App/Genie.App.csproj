@@ -62,12 +62,12 @@
          published version — which still resolves against core (>= 11.3.9, an
          upgrade of the transitive, not a downgrade). DataGrid is pinned to
          11.3.13: its 11.3 line STOPS there, and asking for 11.3.18 is NU1605. -->
-    <PackageReference Include="Avalonia" Version="11.3.18" />
-    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="11.3.18" />
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="11.3.23" />
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.18" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.ReactiveUI" Version="11.3.9" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.18" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <!-- AvaloniaEdit backs the experimental editor-based Game window
          (GenieConfig.UseEditorGameWindow, default off) and the built-in
          script editor (ScriptEditorWindow, public #243). Pinned to 11.4.1: it
