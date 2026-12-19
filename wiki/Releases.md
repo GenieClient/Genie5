@@ -4,72 +4,29 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 > Genie 5 is **stable** as of v5.0.0. Stable releases are tagged like `v5.0.1` or `v5.1.0`; test builds of the next stable release are published as pre-releases, tagged like `v5.1.0-beta.1` (builds before 5.0.0 were `v5.0.0-alpha.N` and `v5.0.0-beta.N`). **Windows** release binaries are **EV code-signed** under **Shadow Realms LLC**, the project's support partner; **macOS and Linux** builds are unsigned for now and show a first-launch warning — see [Installation](Installation#platform-first-launch-notes).
 
-## Test build: v5.1.0-beta.6
+## Latest: v5.1.0 — Familiar Ground
 
-**The sixth pre-release of 5.1.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.1.0 is due on Saturday 19 December. The quickest way to help is the [Live Walk](Live-Walk), about 30 minutes in one sitting.
+**The second feature release of Genie 5, and most of it makes Genie 5 do what Genie 4 did.** Installs on the stable and beta channels are both offered it: open **Help → Check for Updates** and update. It was tested as six pre-releases, `5.1.0-beta.1` to `beta.6`. **Close every Genie window when you update**: a window still running 5.0 saves your profile list the old way and can undo changes made in the others until it is closed.
 
 > **⚠ Some things behave differently, most of them to match Genie 4.** A script holds one action per trigger, so two different commands on the same trigger no longer both run. Loading a map turns Record off. A typed `#` command no longer sets off a trigger. Dragging over text in the game window now copies it, replacing what was on the clipboard (`#config copyonselect off` turns that off). A vitals preset's background colours the bar's label, and the track has a preset of its own (`health.track` and the like); saved colours move over by themselves. A script, trigger, alias or macro can no longer change the settings that start a program (`lichargs`, `lichpath`, `editor` and the like); type them instead. The Lich modes use Lich's names: the old **Lich proxy (local)** is now **Headless Lich (detachable client)**, and a startup shortcut's `--mode=proxy` now means the **Lich proxy (Genie 4 style)**; use `--mode=headless` for the headless attach.
 
-**New since beta.5:**
-
-- **Configuration no longer saves over a rule file it couldn't read** — if `triggers.json` or another rule file is locked or damaged when Configuration opens a profile that isn't connected, the tab says so instead of showing an empty list that a save would write over the file ([#575](https://github.com/GenieClient/Genie5/issues/575)).
-- **Save Default Layout follows a rename** — rename the profile's default in **Manage Layouts** and **Save Default Layout** saves to the new name instead of creating `Default` ([#571](https://github.com/GenieClient/Genie5/issues/571)).
-- **Living creatures with "dead" in their names count again** — an Elpalzi deadeye shows up in the Mobs panel and `$monstercount` ([#568](https://github.com/GenieClient/Genie5/issues/568)).
-- **The flags check at login is a short table** — a row for each flag that differs, with what that setting does ([#562](https://github.com/GenieClient/Genie5/issues/562)).
-
-**From beta.5:**
-
-- **The Lich modes use Lich's own names** — **Headless Lich (detachable client)** attaches to a Lich that logged in itself; **Lich proxy (Genie 4 style)** is Genie 4's `#lc`. Saved profiles keep their mode. A shortcut whose `--mode=proxy` points at a port other than the game's now stops with a message instead of sending your login there.
-- **A Lich on another machine is confirmed before Genie sends it your login** — the first Lich proxy connect to a remote `#config lichserver` asks first, with No as the default, and remembers a Yes for that machine. `--host=127.0.0.1` now wins over `#config lichserver` ([#539](https://github.com/GenieClient/Genie5/issues/539)).
-- **A step-by-step Lich guide** — [Lich 5 Integration](Lich-5-Integration) now walks through installing Lich, both modes, the settings, `#lc`, Lich's logs and what to check when it doesn't connect ([#451](https://github.com/GenieClient/Genie5/issues/451)).
-
-**From beta.4:**
-
-- **Scripts can't change the settings that start a program** — `lichruby`, `lichpath`, `lichargs`, `lichautolaunch`, `lichserver`, `lichport`, `editor`, `plugindir` and `configdir` are set only from a line you type; from a script, trigger, alias or macro the change is refused with a line saying why ([#538](https://github.com/GenieClient/Genie5/issues/538)).
-- **A word with a period in it is text in a script condition** — with `%magicloop` holding `.cax`, `if (%magicloop != 0)` is now true; plain decimals such as `1.5` are still numbers ([#561](https://github.com/GenieClient/Genie5/issues/561)).
-- **The flags check at login names only flags Genie reads** — BattleBrief, CombatBrief, ConciseThoughts and HidePreStrings are off the list ([#562](https://github.com/GenieClient/Genie5/issues/562)).
-
-**From beta.3:**
-
-- **Hyphenated words in script conditions** — with `%bag` holding `multi-strapped carryall`, `if (%bag != 0)` is now true, as in Genie 4; subtraction such as `%count-1` is unchanged ([#556](https://github.com/GenieClient/Genie5/issues/556)).
-- **Updating a loaded plugin works on Windows** — the update no longer fails with "Access to the path is denied", and a new DLL that does not load is taken out again ([#523](https://github.com/GenieClient/Genie5/issues/523)).
-
-**From beta.2:**
-
-- **Direct login through Lich** — Genie logs in and plays through Lich, as Genie 4's `#lc` did, so Lich needs no saved login; see [Lich 5 Integration](Lich-5-Integration) ([#447](https://github.com/GenieClient/Genie5/issues/447)).
-- **Load Layout ▸ Browse for Layout…** — loads a layout file from any folder, a Genie 4 `.layout` included ([#481](https://github.com/GenieClient/Genie5/issues/481)).
-- **Genie starts in the global default layout** — windowed if it was saved windowed, before any connection ([#505](https://github.com/GenieClient/Genie5/issues/505)).
-- **`#layout load` takes Genie 4 names** — `default.layout`, `Hunting.layout` and imported layouts by their Genie 4 name ([#507](https://github.com/GenieClient/Genie5/issues/507)).
-- **Configuration for another profile** — the Layout tab changes the picked profile and not the open windows ([#528](https://github.com/GenieClient/Genie5/issues/528)), and Names and Presets open with what is saved for it ([#517](https://github.com/GenieClient/Genie5/issues/517)).
-- **The Room window uses its own font, size and colours** — and the `roomdesc` preset ([#424](https://github.com/GenieClient/Genie5/issues/424)).
-- **Switching character no longer looks like a disconnect** — no `disconnected` line or popup while the new login goes ahead ([#490](https://github.com/GenieClient/Genie5/issues/490)).
-- **Short commands stay out of the Up-arrow history** — under 3 characters, as in Genie 4; `#config historyminlength 1` keeps them all ([#509](https://github.com/GenieClient/Genie5/issues/509)).
-- **Two Genie windows no longer undo each other's saved profiles** ([#443](https://github.com/GenieClient/Genie5/issues/443)).
-- **Spell Timer variables** — `$SpellTimer.<Spell>.active` reads 0 only for a spell seen on that character ([#531](https://github.com/GenieClient/Genie5/issues/531)).
-- **Also** — a `#goto` to another map arrives in the right room ([#516](https://github.com/GenieClient/Genie5/issues/516)), the flags check runs on a direct login ([#526](https://github.com/GenieClient/Genie5/issues/526)), the first command has no stray bytes in front ([#514](https://github.com/GenieClient/Genie5/issues/514)), a second character starts with its own names and presets ([#519](https://github.com/GenieClient/Genie5/issues/519)), layout renames ([#521](https://github.com/GenieClient/Genie5/issues/521)) and Save Default Layout ([#527](https://github.com/GenieClient/Genie5/issues/527)) leave other layouts alone, plugin update checks compare the right versions ([#523](https://github.com/GenieClient/Genie5/issues/523)), and a failed update check no longer reads as "up to date".
-
-**From beta.1:**
-
+- **Log in through Lich, as Genie 4's `#lc` did** — Genie logs in and plays through Lich, so Lich needs no saved login. A Lich on another machine is confirmed before your login goes there, and [Lich 5 Integration](Lich-5-Integration) is now a step-by-step guide ([#447](https://github.com/GenieClient/Genie5/issues/447), [#539](https://github.com/GenieClient/Genie5/issues/539), [#451](https://github.com/GenieClient/Genie5/issues/451)).
 - **Plugins load when Genie starts** — as in Genie 4, with no connect or typed command needed first ([#487](https://github.com/GenieClient/Genie5/issues/487)).
-- **Vitals presets colour the label** — background is the label text; `health.track`, `mana.track` and the rest colour the track ([#461](https://github.com/GenieClient/Genie5/issues/461)).
-- **Dragging over game text copies it** — as in Genie 4, with a brief notice; `#config copyonselect off` turns it off ([#485](https://github.com/GenieClient/Genie5/issues/485)).
-- **Layouts** — **Layout ▸ Save Default Layout** saves what is on screen as the startup layout in one click ([#479](https://github.com/GenieClient/Genie5/issues/479)), and **Save Layout As** opens with the loaded layout's name and asks before replacing one ([#477](https://github.com/GenieClient/Genie5/issues/477)).
-- **The title names the character when not connected** — so a window that dropped says whose it is; floating windows are titled after what they hold ([#483](https://github.com/GenieClient/Genie5/issues/483)).
-- **A rule you switched off stays off after `#save all`** — the switch, case sensitivity and a highlight's windows are kept ([#460](https://github.com/GenieClient/Genie5/issues/460)).
-- **A typed line fires a trigger once** — it ran the trigger list twice with `triggeroninput` on.
-- **Scripts across a logout** — a script goes on after the connection ends ([#453](https://github.com/GenieClient/Genie5/issues/453)) and is given Genie 4's "Connection closed." line to match on ([#454](https://github.com/GenieClient/Genie5/issues/454)).
-- **Genie 4 script parity** — one action per trigger ([#473](https://github.com/GenieClient/Genie5/issues/473)), variables with brackets in the name such as `%direction(1)` ([#503](https://github.com/GenieClient/Genie5/issues/503)), and `$SpellTimer` variables that read 0 before a spell is first seen ([#448](https://github.com/GenieClient/Genie5/issues/448)).
-- **The game window keeps lines in order** — a script's commands and the game's replies no longer show out of step ([#452](https://github.com/GenieClient/Genie5/issues/452)).
-- **Mapper** — no more guessing between rooms that look the same ([#407](https://github.com/GenieClient/Genie5/issues/407)), `#mapper reset` finds your map when another is showing ([#459](https://github.com/GenieClient/Genie5/issues/459)), a map load turns Record off ([#401](https://github.com/GenieClient/Genie5/issues/401)), and Update and Repair Maps say what they did ([#423](https://github.com/GenieClient/Genie5/issues/423)).
-- **Empaths** — a wound and a scar on the same part both show, and the Healing window fills from `health` ([#458](https://github.com/GenieClient/Genie5/issues/458)).
-- **Memory and redraw** — loading a layout no longer grows memory ([#469](https://github.com/GenieClient/Genie5/issues/469)), and a flashing unread tab no longer keeps the window redrawing ([#471](https://github.com/GenieClient/Genie5/issues/471)).
-- **Also** — the rested-EXP gauge under an hour ([#496](https://github.com/GenieClient/Genie5/issues/496)), Lich's `-dir` path flags ([#456](https://github.com/GenieClient/Genie5/issues/456)), and no binding error lines for docked windows ([#394](https://github.com/GenieClient/Genie5/issues/394)).
+- **Layouts** — **Layout ▸ Save Default Layout** in one click ([#479](https://github.com/GenieClient/Genie5/issues/479)); **Load Layout ▸ Browse for Layout…** loads a layout file from any folder, a Genie 4 `.layout` included ([#481](https://github.com/GenieClient/Genie5/issues/481)); Genie starts in your global default layout ([#505](https://github.com/GenieClient/Genie5/issues/505)); `#layout load` takes Genie 4 names ([#507](https://github.com/GenieClient/Genie5/issues/507)); **Save Layout As** opens with the loaded layout's name ([#477](https://github.com/GenieClient/Genie5/issues/477)); renames are safe and followed ([#521](https://github.com/GenieClient/Genie5/issues/521), [#571](https://github.com/GenieClient/Genie5/issues/571), [#527](https://github.com/GenieClient/Genie5/issues/527)).
+- **Dragging over game text copies it** — as in Genie 4, with a brief notice ([#485](https://github.com/GenieClient/Genie5/issues/485)).
+- **Vitals presets colour the label** — background is the label text; `health.track` and the rest colour the track ([#461](https://github.com/GenieClient/Genie5/issues/461)).
+- **Scripts written for Genie 4** — a script goes on after a logout and gets Genie 4's "Connection closed." line ([#453](https://github.com/GenieClient/Genie5/issues/453), [#454](https://github.com/GenieClient/Genie5/issues/454)); one action per trigger ([#473](https://github.com/GenieClient/Genie5/issues/473)); `%direction(1)` reads back ([#503](https://github.com/GenieClient/Genie5/issues/503)); hyphenated names and words with a period are text in a condition ([#556](https://github.com/GenieClient/Genie5/issues/556), [#561](https://github.com/GenieClient/Genie5/issues/561)); `$SpellTimer` variables read 0 for a spell seen on the character ([#531](https://github.com/GenieClient/Genie5/issues/531)); and the game window keeps commands and replies in order ([#452](https://github.com/GenieClient/Genie5/issues/452)).
+- **Rules and Configuration** — a rule you switched off stays off after `#save all` ([#460](https://github.com/GenieClient/Genie5/issues/460)); a typed line fires a trigger once; Configuration for a profile that is not connected edits that profile and won't save over a rule file it couldn't read ([#528](https://github.com/GenieClient/Genie5/issues/528), [#517](https://github.com/GenieClient/Genie5/issues/517), [#575](https://github.com/GenieClient/Genie5/issues/575)).
+- **Mapper** — no more guessing between rooms that look the same ([#407](https://github.com/GenieClient/Genie5/issues/407)), `#mapper reset` finds your map when another is showing ([#459](https://github.com/GenieClient/Genie5/issues/459)), a map load turns Record off ([#401](https://github.com/GenieClient/Genie5/issues/401)), `#goto` to another map arrives in the right room ([#516](https://github.com/GenieClient/Genie5/issues/516)), and Update and Repair Maps say what they did ([#423](https://github.com/GenieClient/Genie5/issues/423)).
+- **Connecting** — switching character no longer looks like a disconnect ([#490](https://github.com/GenieClient/Genie5/issues/490)), the flags check at login is a short table of only the flags Genie reads ([#562](https://github.com/GenieClient/Genie5/issues/562)), and two Genie windows no longer undo each other's saved profiles ([#443](https://github.com/GenieClient/Genie5/issues/443)).
+- **The Room window uses its own font, size and colours** — and the `roomdesc` preset ([#424](https://github.com/GenieClient/Genie5/issues/424)).
+- **Also** — plugin updates work on Windows ([#523](https://github.com/GenieClient/Genie5/issues/523)), short commands stay out of the Up-arrow history ([#509](https://github.com/GenieClient/Genie5/issues/509)), Empath wounds and scars ([#458](https://github.com/GenieClient/Genie5/issues/458)), the rested-EXP gauge ([#496](https://github.com/GenieClient/Genie5/issues/496)), living creatures with "dead" in their names ([#568](https://github.com/GenieClient/Genie5/issues/568)), layout memory ([#469](https://github.com/GenieClient/Genie5/issues/469)) and tab redraw ([#471](https://github.com/GenieClient/Genie5/issues/471)).
 
-Thanks @syntaki, @dylb0t, @mrhoribu and @Azothy for the reports and fixes in these builds.
+Thanks @syntaki, @mrhoribu, @dylb0t, @Tirost and @Azothy for the reports, the fixes and the testing in this release.
 
-[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.1.0-beta.6)
+[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.1.0)
 
-## Latest: v5.0.1 — Safe Keeping
+## v5.0.1 — Safe Keeping
 
 **A fixes release, with one addition.** Installs on the stable and beta channels are both offered it: open **Help → Check for Updates** and update. It was tested as five pre-releases, `5.0.1-beta.1` to `beta.5`. One fault found in testing is not fixed in it: a typed save such as `#save all` turns rules you had switched off back on at the next start ([#460](https://github.com/GenieClient/Genie5/issues/460)).
 
