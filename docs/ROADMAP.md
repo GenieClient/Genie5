@@ -17,7 +17,7 @@ Items are grouped into **horizons**, not hard dates:
 
 **Release cadence.** From 5.0.0 on there is **one stable release a month, on
 the third Saturday**: 5.1 on 19 December 2026, 5.2 on 16 January 2027, 5.3 on
-20 February, 5.4 on 20 March. Each is published as a pre-release a week
+20 February, 5.4 on 20 March, 5.5 on 17 April. Each is published as a pre-release a week
 earlier and promoted to stable once that week of testing is clean, so the date
 is fixed and anything not ready moves to the next month. Crashes, data loss,
 security fixes, login failures and regressions that break Genie 4 scripts or
@@ -209,11 +209,13 @@ The tracks are independent.
 most good:
 
 1. **Track A (security)** — the first priority, and the one with the longest
-   tail. Three items aimed at 5.1 slipped; see the track.
+   tail. Two items aimed at 5.1 slipped and are now aimed at 5.3; see the track.
 2. **Track D (player reports)** — the Genie 4 regressions players have reported
    against the current release. This is most of the
    [5.2 milestone](https://github.com/GenieClient/Genie5/milestone/7).
-3. **Tracks B, C and E are done** — server dialogs render as real panels (#156),
+3. **Track F (stability)** — four grouped fixes from the stability review,
+   aimed at 5.3. Several are good first contributions.
+4. **Tracks B, C and E are done** — server dialogs render as real panels (#156),
    self-update is verified end-to-end on all three platforms (#27), and the
    in-app script editor shipped in beta.9.7 after the script validator landed
    as `#scriptcheck`
@@ -238,24 +240,35 @@ regexes shipped before 5.0.0. Since then:
 Still open:
 
 - Plugin DLLs are loaded without signature/hash verification. A plugin runs
-  with your user's rights, so install only plugins you trust.
-- Stored-password key derivation uses a non-secret machine name — harden to a
-  per-user PBKDF2/Argon2 derivation.
+  with your user's rights, so install only plugins you trust. The fix checks a
+  plugin from the curated registry against a pinned hash every time it loads
+  ([#582](https://github.com/GenieClient/Genie5/issues/582), aimed at 5.3).
+- Stored-password key derivation uses a non-secret machine name — move the key
+  to the OS keystore (DPAPI, Keychain, Secret Service), migrating saved logins
+  transparently ([#583](https://github.com/GenieClient/Genie5/issues/583), aimed
+  at 5.3).
 - No dependency vulnerability scanning yet, and GitHub Actions are pinned by
   tag rather than commit
   ([#546](https://github.com/GenieClient/Genie5/issues/546), aimed at 5.2).
 - The rest of the script lockdown that #538 started: `#log >` writing outside
   the Logs folder and `#plugin add` / `update` from a script
   ([#553](https://github.com/GenieClient/Genie5/issues/553),
-  [#558](https://github.com/GenieClient/Genie5/issues/558), aimed at 5.2 as
-  design questions).
+  [#558](https://github.com/GenieClient/Genie5/issues/558), fixed for 5.2).
+- No adversarial testing of the parser against a hostile stream yet — a fuzz
+  harness and hard caps on the parser's buffers
+  ([#584](https://github.com/GenieClient/Genie5/issues/584), aimed at 5.4, help
+  wanted).
 - AI-pipeline redaction is documented but not yet enforced on the send path
-  (must land before any AI surface ships — see Horizon 3).
+  (must land before any AI surface ships — see Horizon 3). The pipeline moves
+  out of `Genie.Core` into an optional assembly, with redaction on its send
+  path ([#609](https://github.com/GenieClient/Genie5/issues/609), aimed at 5.3).
 
-This track is tracked privately during triage because some items are live
-attack surface; the fixes ship in the open. **It is the first priority for the
-monthly releases.** Plugin hash verification and the password key derivation
-were aimed at 5.1 and did not make it; neither has a release yet.
+These items now have public issues, labelled
+[`security-hardening`](https://github.com/GenieClient/Genie5/issues?q=is%3Aissue+is%3Aopen+label%3Asecurity-hardening).
+A live vulnerability still goes through [SECURITY.md](../SECURITY.md), not an
+issue. **This track is the first priority for the monthly releases.** Plugin
+hash verification and the password key were aimed at 5.1 and did not make it;
+both are now aimed at 5.3.
 
 ### Track B — Server-driven dialog windows ✅ *done*
 
@@ -337,6 +350,26 @@ places where Genie 5 behaves differently from Genie 4:
 The full list is the
 [5.2 milestone](https://github.com/GenieClient/Genie5/milestone/7).
 
+### Track F — Stability and performance
+
+A stability and performance review of the connection, parser, game-state and
+UI layers found a set of races, leaks and hot-path allocations. None is a
+known field crash, but each can turn into one under the right timing. They are
+grouped into four issues, all aimed at 5.3, and each issue's numbered items
+can land as separate small PRs:
+
+- Connection lifecycle: the send/teardown race during a reconnect, a BOM on
+  the first command, swallowed send failures, a TLS read-idle misreport, and
+  stopping Genie's own Lich by a reused PID
+  ([#585](https://github.com/GenieClient/Genie5/issues/585)).
+- The character-status set read from other threads while the game thread
+  writes it, which can let AutoWalk keep walking while stunned
+  ([#586](https://github.com/GenieClient/Genie5/issues/586), a good first issue).
+- Parser hot-path allocations
+  ([#587](https://github.com/GenieClient/Genie5/issues/587), help wanted).
+- UI and `.js` resource leaks, and a UI freeze when rules are applied to a long
+  scrollback ([#588](https://github.com/GenieClient/Genie5/issues/588)).
+
 ### Track E — In-app script editor ✅ *shipped in beta.9.7*
 
 `#edit`, Script Manager ▸ Edit and the Script Bar open an in-app editor with
@@ -357,8 +390,11 @@ speaks — so it earns its own near-term track rather than a spot at the far
 horizon.
 
 **DragonRealms shipped first**, as planned: stable 5.0 did not wait on it.
-GemStone has no milestone yet; the build proceeds *in parallel* with Horizons
-2–3 rather than waiting behind them.
+The first step is in 5.5: a game-module seam in `Genie.Core` that makes
+DragonRealms module #1 with no behaviour change ([#607](https://github.com/GenieClient/Genie5/issues/607)), and a time-boxed
+GemStone spike on top of it: log in, render text, show vitals ([#608](https://github.com/GenieClient/Genie5/issues/608)). The
+full five-phase build below is committed only if GemStone players turn up to
+test the spike. If that's you, say so on [#608](https://github.com/GenieClient/Genie5/issues/608).
 
 Why near-term and not "someday": the connection layer already speaks SGE with a
 game code, and GemStone mirrors DR's instance shape — **Prime / Platinum /
@@ -402,11 +438,11 @@ window, and the largest of them), SpellInfo
 ([#267](https://github.com/GenieClient/Genie5/issues/267), as `/spellinfo`) and
 per-window logging
 ([#270](https://github.com/GenieClient/Genie5/issues/270), as `#windowlog`).
-Bank Tracker and BestiaryQuery are still to come; their rows on the
-[#271](https://github.com/GenieClient/Genie5/issues/271) tracker carry the
-decisions (Bank Tracker is sequenced behind the structured bank dialog from
-[#156](https://github.com/GenieClient/Genie5/issues/156); BestiaryQuery's
-original wiki query is dead and needs a replacement source).
+Bank Tracker and BestiaryQuery are still to come, each with its own issue.
+Bank Tracker ([#595](https://github.com/GenieClient/Genie5/issues/595)) is waiting for a captured bank dialog: if you see a
+`[dialogs] … captured` line at a bank, `#dialogs report` unblocks it.
+BestiaryQuery ([#596](https://github.com/GenieClient/Genie5/issues/596)) needs a live data source, because its original wiki
+query is dead.
 
 Two are retired rather than pending. ExpEcho's behaviour shipped built-in with
 the beta.7 Experience window. Combat Tracker
@@ -431,6 +467,21 @@ of the last *N* lines. Genie 4 is also per-line, so this is a superset, not a
 compat break. Tracked as
 [#22](https://github.com/GenieClient/Genie5/issues/22), aimed at 5.4.
 
+### Scripting platform — aimed at 5.4
+
+Lich scripts query typed game objects and lean on a shared library of
+battle-tested helpers. Genie scripts mostly match flat strings and hand-roll
+their own retry logic. Four issues close most of that gap without leaving
+`.cmd` / `.js`:
+
+- Structured game state for `.js` scripts: `genie.room`, `genie.injuries`,
+  `genie.effects()`, `genie.skills()`, plus an enumeration primitive for `.cmd`
+  ([#589](https://github.com/GenieClient/Genie5/issues/589)). It exposes state Genie already has, so no parser work is needed.
+- Interval timers, connect/disconnect scripts and a script autostart list
+  ([#590](https://github.com/GenieClient/Genie5/issues/590)). Nothing runs without a connected, attended session.
+- Script updates that never overwrite a script you edited locally ([#591](https://github.com/GenieClient/Genie5/issues/591)).
+- A shared retry/recovery library, `commons.cmd` / `commons.js` ([#592](https://github.com/GenieClient/Genie5/issues/592), a
+  design question: help wanted from experienced scripters).
 ### Trigger / substitute quality (Genie 4 parity)
 
 Small, well-shaped items sourced from the Genie 4 tracker — credit the original
@@ -438,7 +489,8 @@ reporters when implemented. One is left:
 
 - **Ignore a leading timestamp when matching** — user-timestamped log lines
   still fire their triggers. Genie 4
-  [#168](https://github.com/GenieClient/Genie4/issues/168).
+  [#168](https://github.com/GenieClient/Genie4/issues/168); tracked as
+  [#593](https://github.com/GenieClient/Genie5/issues/593), aimed at 5.5 (a good first issue).
 
 Shipped from this list: whole-word-only substitutes (`wholeword`, Genie 4
 [#123](https://github.com/GenieClient/Genie4/issues/123)), global variables in
@@ -483,7 +535,8 @@ Genie 4 map files are UTF-16 BOM LE; UTF-8 was requested (Genie 4
 [#166](https://github.com/GenieClient/Genie4/issues/166)). Tension with the
 "map format cannot change — many forks depend on it" constraint; the likely
 resolution is **read both, write UTF-8**. Needs a deliberate decision before any
-change.
+change, and first a Genie 4 tester to check whether Genie 4 loads a UTF-8 map.
+Tracked as [#594](https://github.com/GenieClient/Genie5/issues/594).
 
 ### Server room ids in the community maps
 
@@ -496,6 +549,13 @@ how players contribute ids back and whether Genie 4 saving a map (which drops
 the attribute) is acceptable. **A Genie 4 tester on Windows is needed** before
 any ids go into the maps repo. Tracked as
 [#499](https://github.com/GenieClient/Genie5/issues/499), aimed at 5.3.
+
+### Genie 4 `#mapper` subcommands
+
+Genie 4's `#mapper roomid <N>` (used by some imported Genie 4 triggers) and a
+handful of other `#mapper` subcommands aren't in Genie 5. An audit will decide,
+command by command, whether each is supported, replaced or intentionally
+dropped ([#610](https://github.com/GenieClient/Genie5/issues/610), aimed at 5.3, help wanted).
 
 ---
 
@@ -519,7 +579,9 @@ atmospherics), and per-rule Speak. What remains is the screen-reader half:
 Avalonia automation-peer support and labelling of the game window, vitals, and
 hands strips so assistive tech (NVDA, Narrator, VoiceOver) can navigate the
 client itself. Inclusive, compliance-free, and a clear differentiator. A
-strong first pick for Horizon 3.
+strong first pick for Horizon 3. Tracked as [#598](https://github.com/GenieClient/Genie5/issues/598), aimed at 5.5, starting
+with Windows and macOS. Testing by a screen-reader user is the most valuable
+help here.
 
 ### Avalonia 12 migration
 
@@ -535,13 +597,17 @@ Avalonia 11.3 line still receives patch releases in parallel with 12.x. A
 time-boxed spike is approved
 ([#290](https://github.com/GenieClient/Genie5/issues/290)) and aimed at 5.3;
 if the spike does not pass, the migration moves to a later release rather
-than holding that one.
+than holding that one. Before the migration itself, the main window's
+8,600-line view-model is split into feature view-models with no behaviour
+change ([#606](https://github.com/GenieClient/Genie5/issues/606), aimed at 5.3, one slice per PR), so the migration lands as
+reviewable pieces instead of one large diff.
 
 ### Plugin marketplace + signing / trust
 
 Browse, install, and update plugins in-app, with a signed-package trust model as
-the security substrate. Reference implementation is parked until the plugin
-hash verification in Horizon 1 Track A lands; that has no release yet.
+the security substrate ([#602](https://github.com/GenieClient/Genie5/issues/602)). Reference implementation is parked until the
+plugin hash verification in Horizon 1 Track A ([#582](https://github.com/GenieClient/Genie5/issues/582)) lands; that is aimed at
+5.3.
 
 ### Hunting / combat analytics with history
 
@@ -549,33 +615,34 @@ The EXP tracker captures a point-in-time view; persisting history and charting
 trends (XP/hour, kills/hour, skill-gain curves, deaths-by-creature) is the new
 part. Sticky for the hunting-optimization users who drive script usage. Solo
 analytics ship freely; any party/group analytics need explicit per-player
-opt-in (other players' data).
+opt-in (other players' data). Tracked as [#601](https://github.com/GenieClient/Genie5/issues/601).
 
 ### Community content packaging
 
 Extend the signing/trust model beyond DLLs to a signed "Genie package" bundling
 scripts + triggers + highlights + map edits, with one-click import/export. The
 plugin-trust model is the substrate; this is the distribution layer that grows
-the ecosystem.
+the ecosystem. Tracked as [#603](https://github.com/GenieClient/Genie5/issues/603).
 
 ### Script debugger — breakpoints + live state inspector
 
 The in-app **editor** shipped in beta.9.7 (Horizon 1, Track E). The step
 beyond Genie 4 that comes later is the **debugger** layered on top of it:
 breakpoints and a live `$variable` / script-state inspector for both `.cmd` and
-`.js`. Much of the runtime introspection already exists.
+`.js`. Much of the runtime introspection already exists. Tracked as [#599](https://github.com/GenieClient/Genie5/issues/599).
 
 ### Full-text search across archived sessions
 
 In-session Find already exists. Making the on-disk session history (Session
 Recorder + AutoLog) searchable in-app — "find every time X whispered me" — is
-mostly index + UI over data that's already on disk.
+mostly index + UI over data that's already on disk. Tracked as [#600](https://github.com/GenieClient/Genie5/issues/600).
 
 ### Desktop notifications for unfocused events
 
 OS toast notifications when the window isn't focused (someone whispers you,
 you're attacked, roundtime cleared). Policy-safe by construction — it *notifies*,
 it never *acts*. Reuses the existing sound-on-trigger stream classification.
+Tracked as [#597](https://github.com/GenieClient/Genie5/issues/597), aimed at 5.5 (help wanted).
 
 ### AI-assisted advisor mode ⚠ compliance-gated
 
@@ -584,7 +651,8 @@ highlighted text; "your buff expires in 90 seconds") the user reads and chooses
 to apply. The Core AI foundation (`AiConfig`, `AiContextBuffer`) exists, but the
 advisory/agentive wall and the redaction enforcement (Horizon 1 Track A) must
 land **first**. Advisory-only ships behind a ToS read; the agentive path is a
-hard never.
+hard never. The first step, moving the AI pipeline out of `Genie.Core` into an
+optional assembly with redaction on its send path, is [#609](https://github.com/GenieClient/Genie5/issues/609).
 
 ### Cloud sync / cross-device profiles ⚠ compliance-gated
 
@@ -593,6 +661,7 @@ passwords are already AES-256-GCM encrypted; the gap for sync is the
 machine-bound key. The additive design is a user-passphrase KDF layer
 (Argon2id / PBKDF2) on top, zero-knowledge — the passphrase never leaves the
 device. The passphrase UX and sync server are the real lift, not the crypto.
+Tracked as [#605](https://github.com/GenieClient/Genie5/issues/605); it builds on the keystore work in [#583](https://github.com/GenieClient/Genie5/issues/583).
 
 ---
 
@@ -642,7 +711,7 @@ authors are OK shipping the assets under the repo licence and credit them;
 (2) cut theme-aware (transparent, light/dark) variants — several bake in a dark
 background that won't theme cleanly. Mapping is easy — posture ties to the
 existing stance/status state, effect icons to status flags the parser already
-tracks.
+tracks. Tracked as [#604](https://github.com/GenieClient/Genie5/issues/604) (a good first issue once the licence gate clears).
 
 ---
 
