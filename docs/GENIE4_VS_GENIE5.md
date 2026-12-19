@@ -1,6 +1,6 @@
 # Genie 4 vs Genie 5 — Comprehensive Side-by-Side Comparison (V3)
 
-**Prepared:** 2026-05-26 · **Re-baselined:** 2026-08-02 (beta.3) · 2026-11-22 (5.0.0)
+**Prepared:** 2026-05-26 · **Re-baselined:** 2026-08-02 (beta.3) · 2026-11-22 (5.0.0) · **Roadmap dates refreshed:** 2026-12-14 (5.1.0)
 **Genie 5 version:** v5.0.0 "True Colours" — the first stable release (published 2026-11-22)
 **Genie 4 reference:** local clone at `_refs/Genie4/` (143 source files, WinForms + .NET 6, GenieClient/Genie4 upstream)
 **Purpose:** Track feature parity with Genie 4 and list the gaps that remain after the first stable release. (V1 audited parity *before the alpha shipped*; V2 re-baselined to beta.3. See the change log at the bottom.)
@@ -272,14 +272,14 @@ Verified against beta.3 source (2026-08-02); the three open rows were re-checked
 | `sizeinputtogame` | False | Align input bar to game width | ✅ shipped (Layout ▸ Align Input to Game Window) |
 | `connectscript` | empty | Auto-run a named script on connect | ✅ shipped (`GenieCore.cs:1153`; per data-root/profile, not per-character) |
 | `connectstring` | `FE:GENIE...` | Client-ID announcement string | ✅ shipped (engine-controlled) |
-| `requiresignedplugins` | False | Plugin signature verification | 🎯 Roadmap (not present in `src/`; plugin hash verification is Horizon 1 Track A, aimed at 5.1) |
+| `requiresignedplugins` | False | Plugin signature verification | 🎯 Roadmap (not present in `src/`; plugin hash verification is Horizon 1 Track A — aimed at 5.1, slipped, no release yet) |
 | `servertimeout` + `servertimeoutcommand` | 180s / fatigue | Keep-alive verb on idle | ⚠️ not carried over — Genie 5 has one idle timer, `activitytimeout` (default 300s, 60–3600, `0` = off): a dead-link watchdog that disconnects after that long with nothing from the server. It never sends a keep-alive verb. The importer says so (`Genie4Importer.cs:801`) |
 | `usertimeout` + `usertimeoutcommand` | 300s / quit | User-side idle disconnect verb | ⚠️ not carried over — same note; Genie 5 does not send `quit` for an idle user |
 | Per-data-dir overrides (`artdir`, `logdir`, `configdir`, `plugindir`, `mapdir`, `scriptdir`, `sounddir`) | local relative dirs | user-settable keys, validated + resolved via `LocalDirectoryService` (`mapdir`/`plugindir` resolve against the shared root) | ✅ shipped (`GenieConfig.cs:594`) |
 | Repository URLs (`scriptrepo`, `maprepo`, `pluginrepo`, `artrepo`) | empty | superseded by `update-feeds.json` | 🆕 maps + plugin + **script** feeds shipped (`ScriptsUpdater.cs`); art not yet |
 | Lich integration (`rubypath`, `cmdpath`, `lichpath`, `licharguments`, `lichserver`, `lichport`, `lichstartpause`) | typical | ✅ auto-launch shipped (`LichLauncher.cs`); Genie 4's Lich mode (Genie logs in, Lich proxies the game) is **Lich proxy (Genie 4 style)**, `ConnectionMode.LichProxy`, with `lichserver` / `lichport` (`LichGameProxy.cs`) | ✅ **shipped since V1** — `#lc`/`#lconnect`/`#lichconnect` launch + log in through Lich (Genie 4) or attach to a headless Lich; `cmdpath` is not needed (Ruby is started directly) |
 
-**Only three config keys have no direct equivalent:** `servertimeout` and `usertimeout` (replaced by the single `activitytimeout` dead-link watchdog, which neither sends a keep-alive verb nor quits an idle user) and `requiresignedplugins` (plugin verification, aimed at 5.1).
+**Only three config keys have no direct equivalent:** `servertimeout` and `usertimeout` (replaced by the single `activitytimeout` dead-link watchdog, which neither sends a keep-alive verb nor quits an idle user) and `requiresignedplugins` (plugin verification — aimed at 5.1, slipped, no release yet).
 
 ### Reconnect — now implemented (attended-session form)
 
@@ -475,7 +475,7 @@ Genie 4 is WinForms MDI. Genie 5 is Avalonia + Dock.Avalonia, docked by default,
 |---|---|---|---|
 | Plugin host (.NET DLL API) | ✅ `Core/PluginHost.cs` + `Core/LegacyPluginHost.cs` | ✅ `Genie.Plugins.Abstractions` (`IGeniePlugin`/`IPluginHost`/`IGameStateView`) + `PluginManager` | ✅ |
 | Plugin DLL loading | ✅ | ✅ collectible `AssemblyLoadContext` (`PluginLoadContext`); `DiscoverAndLoad` from `{AppData}/Genie5/Plugins/`; load / unload / reload | ✅ |
-| Plugin signature verification | ✅ `requiresignedplugins` | ❌ plugins load without a signature or hash check | 🎯 Roadmap — hash verification is Horizon 1 Track A, aimed at 5.1; signing follows with the marketplace |
+| Plugin signature verification | ✅ `requiresignedplugins` | ❌ plugins load without a signature or hash check | 🎯 Roadmap — hash verification is Horizon 1 Track A (aimed at 5.1, slipped, no release yet); signing follows with the marketplace |
 | Plugin manager UI | ✅ `Forms/FormPlugins.cs` | ⚠️ Plugins menu + `#plugin`; no dedicated manager dialog | ⚠️ |
 | Plugin `/commands` from scripts, aliases and triggers | ✅ | ✅ (#325, #326) | ✅ |
 | Text transform hooks (`OnGameText` / `OnEcho` / `OnInput`) | ✅ | ✅ | ✅ |
@@ -498,7 +498,7 @@ The 21 Genie 4 plugins are audited one by one in [#271](https://github.com/Genie
 
 **Plugin rollup:**
 - Plugin host **shipped**: UI-free contract, collectible-ALC loader, Plugins menu + `#plugin`, built-in extensions.
-- A plugin runs with your user's rights and is not verified on load — install only plugins you trust until hash verification ships (5.1).
+- A plugin runs with your user's rights and is not verified on load — install only plugins you trust until hash verification ships.
 - G4 plugin DLLs still need a recompile against `Genie.Plugins.Abstractions` (WinForms/Windows-only); the interface shape is kept familiar to ease porting. The contract is UI-free, so a plugin whose value is a clickable window needs a built-in-panel decision first.
 
 ---
@@ -577,7 +577,7 @@ The 21 Genie 4 plugins are audited one by one in [#271](https://github.com/Genie
 
 **Updater rollup:**
 - Integrated updater **shipped** on all three platforms, superseding LAMP 2.0.
-- Remaining is hardening, not features (Horizon 1 Track A): validating update download URLs (HTTPS + host pinning, aimed at 5.0.1) and a signed manifest.
+- Update downloads are HTTPS-only from a GitHub host, checked at every redirect (5.0.1). Remaining is hardening, not features (Horizon 1 Track A): a signed manifest.
 
 ---
 
@@ -629,7 +629,7 @@ The 21 Genie 4 plugins are audited one by one in [#271](https://github.com/Genie
 | Per-profile layout state | ✅ | ✅ Save/Load Layout with per-profile scope | ✅ **shipped since V1** |
 | Profile notes | ✅ via `DialogProfileNote` | ❌ | 🗓 |
 | Character display format (`Char-Acct`) | n/a | ✅ (`CharacterIdentity.cs:23`) | ✅ **shipped since V1** |
-| OS keystore (DPAPI/Keychain/libsecret) | ❌ | ❌ | 🎯 Roadmap — Track A hardens the key derivation to per-user PBKDF2/Argon2 (aimed at 5.1) and restricts profile-file permissions (aimed at 5.0.1); no OS-keystore work is scheduled |
+| OS keystore (DPAPI/Keychain/libsecret) | ❌ | ❌ | 🎯 Roadmap — Track A hardens the key derivation to per-user PBKDF2/Argon2 (aimed at 5.1, slipped, no release yet); the profile file is owner-only on Linux and macOS since 5.0.1; no OS-keystore work is scheduled |
 
 **Profile management rollup:**
 - Materially safer than Genie 4 (AES-GCM vs XOR), and an interrupted `profiles.json` write can no longer lock you out.
@@ -707,9 +707,9 @@ Every row above that is not ✅ or 🆕, in one place.
 - The aim timer from the server dialogs is not drawn (#436).
 
 ### Security hardening (Horizon 1 Track A)
-- Plugin DLLs load without hash or signature verification — 5.1.
-- Update download URLs are not yet validated; profile files are written without restrictive permissions — 5.0.1.
-- Stored-password key derivation, script-regex match timeout, dependency scanning — 5.1.
+- Shipped: update downloads HTTPS-only from GitHub and owner-only profile files on Linux/macOS (5.0.1); scripts can't change the settings that start a program or redirect the login (5.1.0, #538).
+- Plugin DLLs load without hash or signature verification; stored-password key derivation — aimed at 5.1, slipped, no release yet.
+- Dependency scanning and SHA-pinned Actions (#546), and the rest of the script lockdown (#553, #558) — 5.2.
 
 ### Roadmap (see [ROADMAP.md](ROADMAP.md))
 - **Horizon 2:** Bank Tracker and BestiaryQuery ports (#271), multi-line regex matching (#22), ignore-leading-timestamp matching, the map file encoding decision.
@@ -723,13 +723,16 @@ Every row above that is not ✅ or 🆕, in one place.
 
 **Genie 5 at 5.0.0 has cleared every gap V1 called a blocker and every large gap V2 listed.** Server dialog windows, the MDI workspace, working presets, the community automapper script, and self-update on all three platforms shipped between beta.4 and 5.0.0.
 
-**What is left is a short list of small Genie 4 behaviours** — evaluated triggers and the class-name loose ends in the rule engines are the ones a migrating Genie 4 user is most likely to notice — plus a security-hardening track that comes first in 5.0.1 and 5.1.
+**What is left is a short list of small Genie 4 behaviours** — evaluated triggers and the class-name loose ends in the rule engines are the ones a migrating Genie 4 user is most likely to notice — plus a security-hardening track that comes first in the monthly releases.
 
 **Trigger phrase to revisit this doc:** "review the Genie 4 vs Genie 5 comparison" or "what's in the comparison audit."
 
 ---
 
 ## Change log
+
+**V3.1 — 2026-12-14 (roadmap dates only, for the 5.1.0 cut):**
+- Not a re-audit: only the Track A security rows that named 5.0.1 / 5.1 were brought in line with what shipped (update-URL validation and profile-file permissions in 5.0.1, #538 in 5.1.0) and what slipped (plugin hash verification and key derivation). Parity rows are still as of 5.0.0.
 
 **V3 — 2026-11-22 (re-baseline to 5.0.0 stable):**
 - Retitled from beta.3 to v5.0.0 "True Colours"; replaced the "road to v1.0" / "v1.0+" wording with the ROADMAP.md horizons and rewrote the Executive Summary, Remaining Gaps and Closing notes.

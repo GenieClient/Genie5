@@ -1,14 +1,14 @@
 # Genie 5 Roadmap
 
-This is the public roadmap — what shipped in `5.0.0`, what comes first after
-it, and what's planned beyond that. The goal is to
+This is the public roadmap — what has shipped through `5.1.0`, what comes
+next, and what's planned beyond that. The goal is to
 keep contributors and testers oriented on where the project is going and where
 help is most welcome.
 
 Items are grouped into **horizons**, not hard dates:
 
-- **Horizon 1 — Hardening after 5.0.0**: the short list that comes first now
-  that 5.0.0 is out. This is where help moves the needle most.
+- **Horizon 1 — Hardening after 5.0.0**: the short list that comes first in
+  the monthly releases. This is where help moves the needle most.
 - **Horizon 2 — Near-term wins**: low-risk parity and quality-of-life items
   that can ship in a point release without an architecture debate.
 - **Horizon 3 — Differentiators**: the features that make Genie 5 more
@@ -31,12 +31,53 @@ item, the same PR that adds the first commit should move it to the shipped list.
 
 ---
 
-## Where we are — v5.0.0 "True Colours"
+## Where we are — v5.1.0
 
-Genie 5 is a working, cross-platform DragonRealms client, and **5.0.0 is its
-first stable release**. The core experience is feature-complete; the work now is
-hardening, polish, and closing the last parity gaps. The beta releases that led
-here: **beta.5** moved the whole solution to
+Genie 5 is a working, cross-platform DragonRealms client. **5.0.0 "True
+Colours"** (22 November 2026) was its first stable release, and the monthly
+releases since then are hardening and Genie 4 parity — most of their changes
+come from player reports and from Genie 4 scripts that behave differently here.
+The open work for each month is on the
+[milestones](https://github.com/GenieClient/Genie5/milestones), which are more
+current than this page.
+
+**5.1.0** (19 December, tested as six pre-releases) is the first monthly
+release. Plugins load when Genie starts, as in Genie 4. Genie can log in
+through Lich the way Genie 4's `#lc` did (**Lich proxy (Genie 4 style)**, #447),
+the Lich modes now use Lich's own names, and a Lich on another machine is
+confirmed before Genie sends it your login (#539). Scripts, triggers and aliases
+can no longer change the settings that start a program or redirect the login
+(#538). The Layout menu gains **Save Default Layout** and **Browse for
+Layout…**, and Genie starts in the global default layout, as in Genie 4. Around
+that, a long run of Genie 4 behaviour fixes: scripts get Genie 4's "Connection
+closed." line and carry on after a disconnect, bracketed variable names read
+back, hyphenated and dotted words in a condition are text rather than
+arithmetic, a typed line fires a trigger once, disabled rules stay off after
+`#save all`, and the mapper stops guessing between rooms that look the same.
+Plugin updates work on Windows, and a failed update check no longer reads as
+"up to date".
+
+**5.0.1 "Safe Keeping"** (3 December) was a fixes release: `#config automapper`
+is the mapper's on/off switch again, `#save` / `#load` are back and `#save all`
+leaves shared rules alone, Linux memory no longer grows when a font is missing
+(#393), the saved-logins file is private to your user on Linux and macOS, and
+map, script and plugin updates download from GitHub over HTTPS and nowhere
+else. It also lets the Mapper sit as a small docked minimap.
+
+**5.0.0** made the Presets tab work as it did in Genie 4: presets colour typed
+and script commands, script output, the vitals bars, the map and the window
+chrome, and repaint at once. It added roundtime as a countdown bar, a combined
+spell timer, two windowed-mode layouts and opt-in festival maps, drew
+column-aligned output in a monospace font on Linux with the Mono font setting
+restored, and fixed two crashes and a run of script-timing and map-boundary
+travel bugs found in Linux testing (largely contributor changes). The updater
+gained a real stable channel: stable releases and pre-releases are published
+separately from then on.
+
+<details>
+<summary>How we got to 5.0.0 — the beta releases</summary>
+
+**beta.5** moved the whole solution to
 .NET 10; beta.5.1 was built almost entirely from player reports; **beta.6**
 put every timer on the server's clock (#261), hardened the script engine
 (#242), landed the mapper-tracking batch, and brought Alteration Buddy
@@ -92,31 +133,32 @@ indexing, base-10 `log()`).
 **beta.9.8** is a fixes-only follow-up: the mapper no longer overwrites a good
 map link on a wrong room match, `#mapper reset` reloads the zone from disk,
 and a coloured `#echo >window` keeps its colour.
-**5.0.0** is the first stable release. It makes the Presets tab work as it did in
-Genie 4: presets colour typed and script commands, script output, the vitals bars, the
-map and the window chrome, and repaint at once. It adds roundtime as a countdown bar, a
-combined spell timer, two windowed-mode layouts and opt-in festival maps, draws
-column-aligned output in a monospace font on Linux with the Mono font setting restored,
-and fixes two crashes and a run of script-timing and map-boundary travel bugs found in
-Linux testing (largely contributor changes). The updater now has a real stable channel:
-stable releases and pre-releases are published separately from here on.
-**beta.9.10.1** is a small fixes release: Healing-window right-click transfers outside
-wounds and scars too, the Mobs ignore list scrolls, the mana pulse is a typed event
-instead of an unknown tag, and Find on the experimental editor renderer opens the
-editor's own search panel (a contributor change). **beta.9.10** is an Empath release: the Healing window draws the Injuries window's body as four figures or one overlay, with bulk-take options, partial takes and patient link messages, and AutoLog falls back to a numbered file when another copy holds the day's log. **beta.9.9.1** is a small fixes release: the Injuries panel reads nerve damage and the
-tail from `health` with the server dialog winning on conflicts, AutoLog rolls to the new
-day's file at midnight, and Cross-Zone Connections loads again. **beta.9.9** is a mapper release: return portals (Fang Cove's EXIT portal) route back to
-where you entered, the map editor gains **Add Room Here** and **Link to…**, the
-Cross-Zone Connections editor picks zones and rooms from lists, Record starts off every
-session, and the mapper stops overwriting links or confusing identical rooms.
-Self-update is now **verified end-to-end on all three platforms** (#27 —
-thanks @dylb0t for the macOS validation).
+
+**beta.9.9** is a mapper release: return portals (Fang Cove's EXIT portal) route
+back to where you entered, the map editor gains **Add Room Here** and **Link
+to…**, the Cross-Zone Connections editor picks zones and rooms from lists,
+Record starts off every session, and the mapper stops overwriting links or
+confusing identical rooms. **beta.9.9.1** is a small fixes release: the Injuries
+panel reads nerve damage and the tail from `health` with the server dialog
+winning on conflicts, AutoLog rolls to the new day's file at midnight, and
+Cross-Zone Connections loads again. **beta.9.10** is an Empath release: the
+Healing window draws the Injuries window's body as four figures or one overlay,
+with bulk-take options, partial takes and patient link messages, and AutoLog
+falls back to a numbered file when another copy holds the day's log.
+**beta.9.10.1** is a small fixes release: Healing-window right-click transfers
+outside wounds and scars too, the Mobs ignore list scrolls, the mana pulse is a
+typed event instead of an unknown tag, and Find on the experimental editor
+renderer opens the editor's own search panel (a contributor change).
+Self-update was **verified end-to-end on all three platforms** along the way
+(#27 — thanks @dylb0t for the macOS validation).
+
+</details>
 
 Highlights of what works today:
 
 - **Connection** — SGE direct auth (TLS on 7910 by default, plaintext 7900
-  fallback), Lich 5 (headless Lich and Lich proxy modes, with owned-Lich auto-launch and `#config lichdebug`
-  diagnostics), and dev-replay from recorded XML sessions.
+  fallback), Lich 5 (Headless Lich and Lich proxy (Genie 4 style) modes,
+  `#lc`, owned-Lich auto-launch and `#config lichdebug` diagnostics), and dev-replay from recorded XML sessions.
 - **Parser** — stateful StormFront XML + bare-text parser with a large typed
   event vocabulary; handles the merge-seam, preset, hand-body, and stream-
   routing edge cases documented in [SGE_PROTOCOL.md](SGE_PROTOCOL.md) and
@@ -160,50 +202,62 @@ For the full per-release history see [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 
 ## Horizon 1 — Hardening after 5.0.0 🎯
 
-5.0.0 is out. This is the short list that comes first in the 5.0.x and 5.1
-releases. The tracks are independent.
+This is the short list that comes first in the monthly releases after 5.0.0.
+The tracks are independent.
 
 **Rough order of attack.** If you're looking for where the next commit does the
 most good:
 
 1. **Track A (security)** — the first priority, and the one with the longest
-   tail.
-2. **Track D (player reports)** — the Genie 4 regressions and platform bugs
-   players have reported against the current build.
-3. **Track B** (server-driven dialogs) — the renderer shipped in beta.9; player
-   `#dialogs` reports feed what is left.
-4. **Tracks C and E are done** — self-update is verified end-to-end on all three
-   platforms (#27), and the in-app script editor shipped in beta.9.7 after the
-   script validator landed as `#scriptcheck`
+   tail. Three items aimed at 5.1 slipped; see the track.
+2. **Track D (player reports)** — the Genie 4 regressions players have reported
+   against the current release. This is most of the
+   [5.2 milestone](https://github.com/GenieClient/Genie5/milestone/7).
+3. **Tracks B, C and E are done** — server dialogs render as real panels (#156),
+   self-update is verified end-to-end on all three platforms (#27), and the
+   in-app script editor shipped in beta.9.7 after the script validator landed
+   as `#scriptcheck`
    ([#239](https://github.com/GenieClient/Genie5/issues/239)). Breakpoints and a
    live debugger are a later item.
 
 ### Track A — Security-hardening backlog 🔒
 
 The security review run during the beta produced a hardening backlog. Login
-over TLS, the session-key logging fix and the path-traversal fixes in the
-updaters and in script includes have shipped. What is still open, several of
-them P2:
+over TLS, the session-key logging fix, the path-traversal fixes in the
+updaters and in script includes, and a match timeout on script and rule
+regexes shipped before 5.0.0. Since then:
+
+- **Shipped in 5.0.1:** map, script and plugin updates download only from a
+  GitHub host over HTTPS, checked at every redirect; the profile file that
+  holds saved logins is readable by your user only on Linux and macOS.
+- **Shipped in 5.1.0:** scripts, triggers, aliases and macros can no longer
+  change the settings that start a program or redirect the login — `lichpath`,
+  `lichargs`, `lichserver`, `editor`, `plugindir` and the rest are set only
+  from a line you type ([#538](https://github.com/GenieClient/Genie5/issues/538)).
+
+Still open:
 
 - Plugin DLLs are loaded without signature/hash verification. A plugin runs
   with your user's rights, so install only plugins you trust.
-- Update download URLs are not yet validated (HTTPS + host pinning).
-- Script-engine regexes can bypass the match-timeout (ReDoS).
 - Stored-password key derivation uses a non-secret machine name — harden to a
   per-user PBKDF2/Argon2 derivation.
-- Profile files with encrypted passwords are written without restrictive
-  permissions.
-- No dependency vulnerability scanning yet (Dependabot / `dotnet --vulnerable`).
+- No dependency vulnerability scanning yet, and GitHub Actions are pinned by
+  tag rather than commit
+  ([#546](https://github.com/GenieClient/Genie5/issues/546), aimed at 5.2).
+- The rest of the script lockdown that #538 started: `#log >` writing outside
+  the Logs folder and `#plugin add` / `update` from a script
+  ([#553](https://github.com/GenieClient/Genie5/issues/553),
+  [#558](https://github.com/GenieClient/Genie5/issues/558), aimed at 5.2 as
+  design questions).
 - AI-pipeline redaction is documented but not yet enforced on the send path
   (must land before any AI surface ships — see Horizon 3).
 
 This track is tracked privately during triage because some items are live
 attack surface; the fixes ship in the open. **It is the first priority for the
-releases after 5.0.0.** Download-URL validation and the profile-file
-permissions are aimed at 5.0.1; plugin hash verification, the password key
-derivation, the regex timeout and dependency scanning are aimed at 5.1.
+monthly releases.** Plugin hash verification and the password key derivation
+were aimed at 5.1 and did not make it; neither has a release yet.
 
-### Track B — Server-driven dialog windows ✅ *renderer shipped in beta.9*
+### Track B — Server-driven dialog windows ✅ *done*
 
 A generic renderer for the `<dialogData>` panels DR sends — bank, store, spell
 prep, feats, character profile, TDP, and friends. The parser already captures
@@ -249,12 +303,39 @@ wiki.
 
 ### Track D — Player reports
 
-Burn down what players report against the current release. The `#config
-automapper` and Linux memory items are aimed at 5.0.1, the rest at 5.1. The
-current set:
+Burn down what players report against the current release. 5.0.1 and 5.1.0
+were built mostly from these reports. The set aimed at 5.2, most of them
+places where Genie 5 behaves differently from Genie 4:
 
-- Linux: memory grows when a configured font is not installed
-  ([#393](https://github.com/GenieClient/Genie5/issues/393)).
+- **Script variables:** `$lastcommand` ignores commands a script sent
+  ([#577](https://github.com/GenieClient/Genie5/issues/577)), `$prompt` lacks
+  its status letters unless the game's StatusPrompt flag is on
+  ([#564](https://github.com/GenieClient/Genie5/issues/564)), `$monsterlist`
+  runs a creature's name into the next object
+  ([#566](https://github.com/GenieClient/Genie5/issues/566)), and a hyphen next
+  to a digit is still read as subtraction
+  ([#560](https://github.com/GenieClient/Genie5/issues/560)).
+- **Mapper script variables:** `$northid`…`$downid`, `$roomcolor`,
+  `$destination`, `$mapperpath`, the "Mapped exits:" echo and `$roomportals`
+  ([#498](https://github.com/GenieClient/Genie5/issues/498),
+  [#497](https://github.com/GenieClient/Genie5/issues/497)), and map parse
+  errors surfaced in the game window
+  ([#391](https://github.com/GenieClient/Genie5/issues/391)).
+- **Layouts and windowed mode:** sized layouts, snapping, per-character or
+  global Save Default Layout, and adding your own windows in Configuration
+  ([#493](https://github.com/GenieClient/Genie5/issues/493),
+  [#492](https://github.com/GenieClient/Genie5/issues/492),
+  [#506](https://github.com/GenieClient/Genie5/issues/506),
+  [#500](https://github.com/GenieClient/Genie5/issues/500),
+  [#501](https://github.com/GenieClient/Genie5/issues/501)).
+- **Settings:** names and presets from a Genie 4 import not loaded at connect
+  ([#534](https://github.com/GenieClient/Genie5/issues/534)), faint text on the
+  light themes ([#554](https://github.com/GenieClient/Genie5/issues/554)), and
+  the disconnect popup off by default
+  ([#555](https://github.com/GenieClient/Genie5/issues/555)).
+
+The full list is the
+[5.2 milestone](https://github.com/GenieClient/Genie5/milestone/7).
 
 ### Track E — In-app script editor ✅ *shipped in beta.9.7*
 
@@ -275,9 +356,9 @@ the [Wrayth protocol](https://gswiki.play.net/Wrayth_protocol) the parser alread
 speaks — so it earns its own near-term track rather than a spot at the far
 horizon.
 
-**It does not gate stable 5.0** — DragonRealms ships first. Scoping starts as
-stable comes into view, and the build proceeds *in parallel* with Horizons 2–3
-rather than waiting behind them.
+**DragonRealms shipped first**, as planned: stable 5.0 did not wait on it.
+GemStone has no milestone yet; the build proceeds *in parallel* with Horizons
+2–3 rather than waiting behind them.
 
 Why near-term and not "someday": the connection layer already speaks SGE with a
 game code, and GemStone mirrors DR's instance shape — **Prime / Platinum /
@@ -348,30 +429,25 @@ All four pattern engines (trigger / highlight / substitute / gag) match one line
 at a time. Add a per-rule `MultiLine` flag that matches against a rolling buffer
 of the last *N* lines. Genie 4 is also per-line, so this is a superset, not a
 compat break. Tracked as
-[#22](https://github.com/GenieClient/Genie5/issues/22).
+[#22](https://github.com/GenieClient/Genie5/issues/22), aimed at 5.4.
 
 ### Trigger / substitute quality (Genie 4 parity)
 
 Small, well-shaped items sourced from the Genie 4 tracker — credit the original
-reporters when implemented:
+reporters when implemented. One is left:
 
 - **Ignore a leading timestamp when matching** — user-timestamped log lines
   still fire their triggers. Genie 4
   [#168](https://github.com/GenieClient/Genie4/issues/168).
-- **Whole-word-only substitutes** — a per-rule toggle so `take` doesn't match
-  inside `mistake`. Genie 4
-  [#123](https://github.com/GenieClient/Genie4/issues/123).
-- **Global variables in substitute replacement text**. Genie 4
-  [#91](https://github.com/GenieClient/Genie4/issues/91).
-- **`$scriptlistpaused` / `$scriptlistactive`** reserved vars + `#script` over
-  user-defined lists. Genie 4
-  [#47](https://github.com/GenieClient/Genie4/issues/47).
 
-### Route output to a named window (`#shunt`)
-
-Send specific lines to a chosen dockable panel instead of the main game window
-— a natural fit for the Dock layout. Genie 4
-[#81](https://github.com/GenieClient/Genie4/issues/81).
+Shipped from this list: whole-word-only substitutes (`wholeword`, Genie 4
+[#123](https://github.com/GenieClient/Genie4/issues/123)), global variables in
+substitute replacement text (Genie 4
+[#91](https://github.com/GenieClient/Genie4/issues/91)), and
+`$scriptlistpaused` / `$scriptlistactive` with `#script` over a list (Genie 4
+[#47](https://github.com/GenieClient/Genie4/issues/47)). Routing output to a
+named window, `#shunt` (Genie 4
+[#81](https://github.com/GenieClient/Genie4/issues/81)), shipped in beta.9.7.
 
 ### Compatibility regression tests ✅ *both cases closed*
 
@@ -408,6 +484,18 @@ Genie 4 map files are UTF-16 BOM LE; UTF-8 was requested (Genie 4
 "map format cannot change — many forks depend on it" constraint; the likely
 resolution is **read both, write UTF-8**. Needs a deliberate decision before any
 change.
+
+### Server room ids in the community maps
+
+The game names the room you are in (`<nav rm="…"/>`), but the community maps
+don't carry that id, so the mapper works the room out from its title,
+description and exits — which is where twin rooms and day/night descriptions
+send it wrong. Stamping a `server_id` on each map node would let it place you
+with certainty. Genie 5 already reads and writes the attribute; what's open is
+how players contribute ids back and whether Genie 4 saving a map (which drops
+the attribute) is acceptable. **A Genie 4 tester on Windows is needed** before
+any ids go into the maps repo. Tracked as
+[#499](https://github.com/GenieClient/Genie5/issues/499), aimed at 5.3.
 
 ---
 
@@ -453,7 +541,7 @@ than holding that one.
 
 Browse, install, and update plugins in-app, with a signed-package trust model as
 the security substrate. Reference implementation is parked until the plugin
-hash verification in Horizon 1 Track A lands, which is aimed at 5.1.
+hash verification in Horizon 1 Track A lands; that has no release yet.
 
 ### Hunting / combat analytics with history
 
