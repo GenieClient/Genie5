@@ -178,6 +178,10 @@ Modifiers go on top of those:
 - `design-question` — needs a design decision or community input before code.
   These skip the priority and size until the decision is made.
 - `good first issue` — small and self-contained; a good place to start.
+- `help wanted` — scoped and ready, with nobody on it yet. Larger than a good
+  first issue, but nothing to decide before you start.
+- `security-hardening` — hardening work that is safe to discuss in public.
+  A live vulnerability goes through [SECURITY.md](SECURITY.md), never an issue.
 - `epic` — an umbrella issue with a checklist of slices, each of which can be
   its own PR. Claim a slice in a comment.
 
