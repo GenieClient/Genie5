@@ -20,6 +20,7 @@ namespace Genie.Core.Tests;
 /// a refused URL must never be contacted at all, since for an internal address
 /// the request itself is the damage.</para>
 /// </summary>
+[Collection(GithubApiBudgetCollection.Name)]
 public class UpdateDownloadUrlGuardTests
 {
     /// <summary>A fake network: canned replies by exact URL, and a record of

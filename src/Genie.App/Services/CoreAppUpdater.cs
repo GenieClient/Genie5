@@ -170,6 +170,18 @@ public sealed class CoreAppUpdater : IUpdater
                 Notes:           null);
         }
 
+        // Velopack's GitHub source lists releases through the anonymous API —
+        // one request per check. Don't spend it on a certain refusal.
+        if (Genie.Core.Update.Sources.GithubApiBudget.IsLimited(out _))
+        {
+            _pendingUpdate = null;
+            return new UpdateCheckResult(
+                UpdateAvailable: false,
+                LatestVersion:   UpdateCheckFailure.RateLimitedMessage,
+                Notes:           null,
+                Failed:          true);
+        }
+
         try
         {
             _pendingUpdate = await _mgr.CheckForUpdatesAsync();
@@ -194,6 +206,10 @@ public sealed class CoreAppUpdater : IUpdater
             // Failed, not "up to date": the caller must not report a check
             // that never got an answer as a clean bill of health.
             _pendingUpdate = null;
+            // Velopack hides GitHub's reset header, so back off for the
+            // default window; the other update sources honour it too.
+            if (UpdateCheckFailure.IsRateLimited(ex))
+                Genie.Core.Update.Sources.GithubApiBudget.NoteLimited();
             return UpdateCheckFailure.ToResult(ex);
         }
     }

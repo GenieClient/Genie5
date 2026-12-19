@@ -2020,7 +2020,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             await ShowUpdatesDialog.Handle(vm);
             // Re-run a background check so the badge reflects post-dialog state
             // (a successful update during the session should clear the dot).
-            _ = CheckForUpdatesInBackgroundAsync();
+            // Core is NOT re-checked: each Velopack check spends one of
+            // GitHub's 60 anonymous requests an hour. If the dialog checked
+            // Core, take its answer; otherwise keep the startup check's.
+            if (vm.CoreCanUpdate && !vm.CoreCheckFailed
+                && vm.CoreLatestVersion != "(not checked yet)")
+                _coreUpdateAvailable = vm.CoreUpdateAvailable;
+            _ = CheckForUpdatesInBackgroundAsync(includeCore: false);
         });
 
         // Help → About — version, links, license, credits. No input/output.
@@ -2140,6 +2146,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 OpenIssueDraft(gapDraft, "the XML gap report");
             XmlGapNotice = "";
         });
+        // Listings cache + rate-limit deadline, shared by every Genie window
+        // (see GithubApiBudget) — keeps re-checks off GitHub's hourly quota.
+        Genie.Core.Update.Sources.GithubApiBudget.CacheDirectory =
+            Path.Combine(Path.GetDirectoryName(_configDir)!, "Cache", "github");
         _ = CheckForUpdatesInBackgroundAsync();
 
         this.WhenAnyValue(x => x.UpdatesAvailable)
@@ -2839,7 +2849,10 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     // Velopack to install on exit — never a surprise restart). Results drive
     // the Help-menu ● badge and the status-bar UpdateNotice strip. Failures
     // are silent — we'd rather a flaky network not produce a misleading badge.
-    private async Task CheckForUpdatesInBackgroundAsync()
+    /// <summary>The last Core check's answer, reused when a re-check skips Core.</summary>
+    private bool _coreUpdateAvailable;
+
+    private async Task CheckForUpdatesInBackgroundAsync(bool includeCore = true)
     {
         try
         {
@@ -2915,18 +2928,26 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             // Core app — only meaningful when running from a Velopack install
             // (CoreAppUpdater short-circuits with "(dev build)" otherwise, so
             // there's no risk of spurious badges from dev runs).
-            if (cfg.CorePolicy.CheckOnStartup)
+            if (!includeCore)
+            {
+                if (_coreUpdateAvailable) available.Add("Genie");
+            }
+            else if (cfg.CorePolicy.CheckOnStartup)
                 try
                 {
                     var coreUrl = $"https://github.com/{cfg.Core.Owner}/{cfg.Core.Repo}";
                     var core    = new Services.CoreAppUpdater(coreUrl, channel);
                     var chk     = await core.CheckAsync();
+                    if (!chk.Failed) _coreUpdateAvailable = false;
                     if (chk.UpdateAvailable)
                     {
                         if (cfg.CorePolicy.AutoApply && (await core.StageOnExitAsync()).Succeeded)
                             applied.Add($"Genie v{chk.LatestVersion} (installs on exit)");
                         else
+                        {
                             available.Add("Genie");
+                            _coreUpdateAvailable = true;
+                        }
                     }
                 }
                 catch { /* silent — see method header */ }

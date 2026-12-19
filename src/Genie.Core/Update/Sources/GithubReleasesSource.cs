@@ -57,12 +57,9 @@ public sealed class GithubReleasesSource : IReleaseSource
         var url = $"https://api.github.com/repos/{_owner}/{_repo}/releases/latest";
         try
         {
-            using var resp = await GithubHttp.GetAsync(_http, url, ct);
-            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
-                return null;     // repo has no releases (or all are drafts/prereleases)
-            resp.EnsureSuccessStatusCode();
-
-            var json    = await resp.Content.ReadAsStringAsync(ct);
+            // Null = 404: repo has no releases (or all are drafts/prereleases).
+            var json = await GithubHttp.GetApiStringAsync(_http, url, allowNotFound: true, ct);
+            if (json is null) return null;
             var release = JsonSerializer.Deserialize<RawRelease>(json);
             return release is null ? null : Map(release);
         }
