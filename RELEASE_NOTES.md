@@ -59,7 +59,8 @@
   The game then sends a bare `>`, and `$prompt` stayed `>` while the window
   showed `K>`. It now gets the letters from your status and roundtime, as
   Genie 4 did with `promptforce` on, so `contains("$prompt", "K")` works either
-  way ([#564](https://github.com/GenieClient/Genie5/issues/564)).
+  way. The flags check at login no longer names StatusPrompt
+  ([#564](https://github.com/GenieClient/Genie5/issues/564)).
 - **Name highlights and preset colours saved with `#names save` or `#preset save`,
   or brought over by the Genie 4 import, load at connect.** They were written to
   `names.cfg` and `presets.cfg`, which connect never read, so they were gone after

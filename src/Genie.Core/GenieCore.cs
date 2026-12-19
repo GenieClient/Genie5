@@ -1911,9 +1911,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// BattleBrief, CombatBrief, ConciseThoughts and HidePreStrings are left out
     /// (#562): they change combat wording, thought length and other players'
     /// titles, which only a player's own triggers and scripts read. StatusPrompt
-    /// stays until #564: with it OFF $prompt is a bare ">" and a script that
-    /// tests it for a status letter finds none. The other ~24 flags are
-    /// cosmetic/social. Keyed case-insensitively on DR's own spelling.</summary>
+    /// is left out too since #564: with it OFF $prompt still gets the status
+    /// letters (PromptStatus). The other ~24 flags are cosmetic/social. Keyed case-insensitively on DR's own spelling.</summary>
     private static readonly IReadOnlyDictionary<string, bool> VerifiedFlagBaseline =
         new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
         {
@@ -1921,7 +1920,6 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             ["Description"]     = true,    // room-desc <preset> present
             ["RoomBrief"]       = false,   // full (not brief) room text
             ["MonsterBold"]     = true,    // creatures wrapped in <pushBold> (ties to #160)
-            ["StatusPrompt"]    = true,    // status letters in the prompt text, which $prompt holds
             ["HidePostStrings"] = false,
             ["ShowRoomID"]      = true,    // room IDs shown on LOOK
         };
@@ -1935,7 +1933,6 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             ["Description"]     = "The game window shows no room descriptions.",
             ["RoomBrief"]       = "Room descriptions in the game window are shortened.",
             ["MonsterBold"]     = "Creatures are not bold, so Genie counts none.",
-            ["StatusPrompt"]    = "Scripts that read $prompt see no status letters.",
             ["HidePostStrings"] = "Text after a name is shortened, e.g. \"(dead)\".",
             ["ShowRoomID"]      = "Room titles in the game window omit the room number.",
         };

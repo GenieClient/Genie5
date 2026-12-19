@@ -39,8 +39,9 @@ public class FlagsCheckAtLoginTests
         "For other setting options, see AVOID, SET, and TOGGLE.\n" +
         "<prompt time=\"2\">&gt;</prompt>\n";
 
-    // The game's report, cut down. ShowRoomID and StatusPrompt differ from the
-    // verified baseline, and so do two flags the check no longer looks at (#562).
+    // The game's report, cut down. ShowRoomID differs from the verified
+    // baseline, and so do flags the check no longer looks at: BattleBrief and
+    // CombatBrief (#562) and StatusPrompt (#564).
     private const string Report =
         ReportHead +
         "  RoomNames          ON   Display the name of the room in which you are located.\n" +
@@ -281,10 +282,9 @@ public class FlagsCheckAtLoginTests
         {
             Header,
             "",
-            "  StatusPrompt  OFF   Scripts that read $prompt see no status letters.",
-            "  ShowRoomID    OFF   Room titles in the game window omit the room number.",
+            "  ShowRoomID  OFF   Room titles in the game window omit the room number.",
             "",
-            "  To change a flag type: flag StatusPrompt <on|off>",
+            "  To change a flag type: flag ShowRoomID <on|off>",
             HideLine,
         }, Notice(seen));
     }
@@ -301,14 +301,15 @@ public class FlagsCheckAtLoginTests
     }
 
     [Fact]
-    public async Task StatusPrompt_is_still_named_beside_the_four()
+    public async Task StatusPrompt_off_gives_no_line_either()
     {
-        // With StatusPrompt OFF $prompt has no status letters (#564), so the
-        // flag stays on the list and the same report now gives a line.
-        var seen = await ConnectAsync(Game.Login, Warned,
+        // With StatusPrompt OFF $prompt still gets the status letters (#564),
+        // so the flag is off the list like the four.
+        var seen = await ConnectAsync(Game.Login, s => s.Text.Contains(AfterReport),
                                       report: ReportOfFlagsOffTheList.Replace(StatusPromptOn, StatusPromptOff));
 
-        Assert.Equal(new[] { "StatusPrompt OFF" }, Rows(seen));   // that one and no other
+        Assert.Contains(AfterReport, seen.Text);            // the report was read through
+        Assert.DoesNotContain(seen.Echoed, l => l.Contains("flags check"));
     }
 
     [Fact]
@@ -316,11 +317,11 @@ public class FlagsCheckAtLoginTests
     {
         var seen = await ConnectAsync(Game.Login, Warned, report: ReportOfEveryFlagFlipped);
 
-        // Those seven and no other, each with its state.
+        // Those six and no other, each with its state.
         Assert.Equal(new[]
         {
             "RoomNames OFF", "Description OFF", "RoomBrief ON", "MonsterBold OFF",
-            "StatusPrompt OFF", "HidePostStrings ON", "ShowRoomID OFF",
+            "HidePostStrings ON", "ShowRoomID OFF",
         }, Rows(seen));
 
         // Every row says what the flag does, and the columns line up: the state
@@ -343,7 +344,7 @@ public class FlagsCheckAtLoginTests
         // with Script text; a plain message would be neither for the rows.
         var seen = await ConnectAsync(Game.Login, Warned);
 
-        Assert.Equal(7, Notice(seen).Count);
+        Assert.Equal(6, Notice(seen).Count);   // header, blank, one row (ShowRoomID), blank, two closing lines
         Assert.Equal(Notice(seen), seen.Notices);
     }
 

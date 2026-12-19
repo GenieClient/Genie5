@@ -24,7 +24,7 @@ public class NoticeLineHeadlessTests
         new() { ShowScriptText = script, ShowEchoText = echo };
 
     private const string Header = "[genie] flags check: these flag settings may not be supported";
-    private const string Row    = "  StatusPrompt  OFF   Scripts that read $prompt see no status letters.";
+    private const string Row    = "  ShowRoomID  OFF   Room titles in the game window omit the room number.";
 
     [AvaloniaFact]
     public void A_notice_line_is_set_in_the_mono_font()

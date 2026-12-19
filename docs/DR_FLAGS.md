@@ -43,8 +43,7 @@ meaning ourselves.
 
 ## Stream-affecting flags (the parser cares)
 
-Six of these 7 change the room text the parser reads; `StatusPrompt` changes
-the prompt text that scripts read from `$prompt`. The connect-time probe warns
+These 6 change the room text the parser reads. The connect-time probe warns
 when any differs from the **Verified** column.
 
 | Flag | Verified | If flipped, the parser input changes… |
@@ -53,13 +52,13 @@ when any differs from the **Verified** column.
 | `Description`     | ON  | room-desc `<preset id='roomDesc'>` disappears |
 | `RoomBrief`       | OFF | brief (truncated) room text instead of full |
 | `MonsterBold`     | ON  | creatures wrapped in `<pushBold>` — see #160 / `BoldElementTests` |
-| `StatusPrompt`    | ON  | status letters in the prompt text, which goes to `$prompt` as it comes: with it OFF `$prompt` is a bare `>` and a script that tests it for a status letter finds none. Nothing built in reads the text; the flag stays on this list until the fix for #564 is in |
 | `HidePostStrings` | OFF | elaborate LOOK / room-window output |
 | `ShowRoomID`      | ON  | room IDs shown on LOOK |
 
 ## Flags that change text Genie itself does not read (enumerated, not warned)
 
-These four change what the player sees, and the probe named them until #562.
+These five change what the player sees. The probe named the first four until
+#562, and `StatusPrompt` until #564.
 Nothing built in matches the text they change, so the parser works with either
 state. A player's own triggers and scripts may match it; which state those
 need is the player's to set. The state is the one recorded on 2026-07-09.
@@ -70,6 +69,7 @@ need is the player's to set. The state is the one recorded on 2026-07-09.
 | `CombatBrief`     | ON  | the same, own lines against those of others |
 | `ConciseThoughts` | OFF | thought/gweth message length; thoughts are shown as they come |
 | `HidePreStrings`  | OFF | other players' titles in "Also here". The Players panel and `$roomplayers` take a name with or without its title |
+| `StatusPrompt`    | ON  | status letters in the prompt text. With it OFF the game sends a bare `>`, and Genie puts the letters in the window's prompt and in `$prompt` itself (`promptforce`, on by default; #564) |
 
 ## Cosmetic / social flags (enumerated, not warned)
 
@@ -99,11 +99,10 @@ but don't change the structure the parser depends on:
   ```
   [genie] flags check: these flag settings may not be supported
 
-    StatusPrompt     OFF   Scripts that read $prompt see no status letters.
     HidePostStrings   ON   Text after a name is shortened, e.g. "(dead)".
     ShowRoomID       OFF   Room titles in the game window omit the room number.
 
-    To change a flag type: flag StatusPrompt <on|off>
+    To change a flag type: flag HidePostStrings <on|off>
     (To hide this notice type: #config flagscheck off)
   ```
 - **Toggle:** `#config flagscheck off` disables the probe (default on). A
