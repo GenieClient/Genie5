@@ -218,7 +218,7 @@ public sealed class ScriptGlobalsSync : IDisposable
         // `contains("$prompt", "H")` worked either way; the window's prompt
         // line does the same (PromptStatus).
         Set("prompt", PromptStatus.ScriptPrompt(
-            p.Indicator, _promptForce(), _state.ActiveStatuses.Contains, _state.Combat.InRoundTime));
+            p.Indicator, _promptForce(), _state.ActiveStatuses.ContainsKey, _state.Combat.InRoundTime));
 
         // $roundtime / $roundtimeremaining — re-mirror from live state on every
         // prompt, which is the only thing that ever walks them back DOWN to 0.

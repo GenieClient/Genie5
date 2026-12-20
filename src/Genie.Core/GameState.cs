@@ -209,7 +209,7 @@ public sealed class GameState
     public InventoryState Inventory { get; } = new();
 
     // Status flags (from indicators)
-    public HashSet<CharacterStatus> ActiveStatuses { get; } = [];
+    public ConcurrentDictionary<CharacterStatus, byte> ActiveStatuses { get; } = new();
 
     /// <summary>
     /// Current injuries by body region (raw dialog region id — "head",

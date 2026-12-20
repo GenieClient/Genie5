@@ -592,11 +592,11 @@ public sealed partial class AutoWalkService : ReactiveObject
     /// character can move. (Posture states need a stand first; stun/web pin you.)</summary>
     private static string? MovementBlocker(GameState st)
     {
-        if (st.ActiveStatuses.Contains(CharacterStatus.Stunned))  return "stunned";
-        if (st.ActiveStatuses.Contains(CharacterStatus.Webbed))   return "webbed";
-        if (st.ActiveStatuses.Contains(CharacterStatus.Prone))    return "prone";
-        if (st.ActiveStatuses.Contains(CharacterStatus.Kneeling)) return "kneeling";
-        if (st.ActiveStatuses.Contains(CharacterStatus.Sitting))  return "sitting";
+        if (st.ActiveStatuses.ContainsKey(CharacterStatus.Stunned))  return "stunned";
+        if (st.ActiveStatuses.ContainsKey(CharacterStatus.Webbed))   return "webbed";
+        if (st.ActiveStatuses.ContainsKey(CharacterStatus.Prone))    return "prone";
+        if (st.ActiveStatuses.ContainsKey(CharacterStatus.Kneeling)) return "kneeling";
+        if (st.ActiveStatuses.ContainsKey(CharacterStatus.Sitting))  return "sitting";
         return null;
     }
 

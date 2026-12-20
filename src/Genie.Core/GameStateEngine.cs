@@ -604,9 +604,9 @@ public sealed partial class GameStateEngine : IDisposable
         if (status is null) return;
 
         if (ind.Visible)
-            _state.ActiveStatuses.Add(status.Value);
+            _state.ActiveStatuses[status.Value] = 0;
         else
-            _state.ActiveStatuses.Remove(status.Value);
+            _state.ActiveStatuses.TryRemove(status.Value, out _);
     }
 
     private static Stance ParseStance(string text) =>

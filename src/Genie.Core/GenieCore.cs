@@ -848,8 +848,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                 Scripts.Tick();
                 Commands.Tick(
                     _state.Combat.InRoundTime,
-                    _state.ActiveStatuses.Contains(Models.CharacterStatus.Webbed),
-                    _state.ActiveStatuses.Contains(Models.CharacterStatus.Stunned));
+                    _state.ActiveStatuses.ContainsKey(Models.CharacterStatus.Webbed),
+                    _state.ActiveStatuses.ContainsKey(Models.CharacterStatus.Stunned));
             });
         }
 
