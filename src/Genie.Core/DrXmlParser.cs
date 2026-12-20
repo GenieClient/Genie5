@@ -732,18 +732,25 @@ public sealed partial class DrXmlParser : IDisposable
 
         _textLineBuffer.Append(text);
 
+        // The retained buffer never holds a '\n', so a fragment without '\n'
+        // cannot finish a line — avoid copying and clearing on every inline split.
+        if (!text.Contains('\n')) return;
+
         // Flush every complete '\n'-terminated line.
         var buf = _textLineBuffer.ToString();
+        var start = 0;
         int nlPos;
-        while ((nlPos = buf.IndexOf('\n')) >= 0)
+        while ((nlPos = buf.IndexOf('\n', start)) >= 0)
         {
-            var line = buf[..nlPos].TrimEnd('\r');
+            var end = nlPos;
+            while (end > start && buf[end - 1] == '\r') end--;
+            var line = buf[start..end];
             SplitOpenStyleSpan(line.Length);
             EmitLine(line);
-            buf = buf[(nlPos + 1)..];
+            start = nlPos + 1;
         }
         _textLineBuffer.Clear();
-        if (buf.Length > 0) _textLineBuffer.Append(buf);
+        if (start < buf.Length) _textLineBuffer.Append(buf, start, buf.Length - start);
     }
 
     // Flush any partial line still in the buffer (called at logical boundaries like <prompt>).

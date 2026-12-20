@@ -653,7 +653,8 @@ public sealed class GameConnection : IAsyncDisposable
 
     private void Publish(string chunk)
     {
-        _log.LogTrace("← {Chunk}", chunk.TrimEnd());
+        if (_log.IsEnabled(LogLevel.Trace))
+            _log.LogTrace("← {Chunk}", chunk.TrimEnd());
 
         if (_loop is { } loop)
         {
