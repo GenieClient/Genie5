@@ -86,16 +86,8 @@ updates:
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
 
-  # global.json. Stays on .NET 10; a new major is a deliberate upgrade.
-  - package-ecosystem: dotnet-sdk
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: build
-    ignore:
-      - dependency-name: "*"
-        update-types: ["version-update:semver-major"]
+  # No dotnet-sdk entry on purpose. global.json sets the LOWEST SDK allowed to
+  # build Genie (rollForward: latestFeature), not the one to use, and CI
+  # installs the newest 10.0 anyway. Raising the floor (10.0.100 -> 10.0.405
+  # was proposed) stops anyone on an older 10.0 SDK from building at all, so
+  # it moves by hand, only when Genie needs a newer SDK.
