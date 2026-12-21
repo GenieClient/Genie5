@@ -128,7 +128,7 @@
          so SapiTextToSpeech is [SupportedOSPlatform("windows")] and is only
          constructed behind OperatingSystem.IsWindows(). macOS / Linux system
          voices use the say / spd-say / espeak-ng CLIs instead. -->
-    <PackageReference Include="System.Speech" Version="10.0.0" />
+    <PackageReference Include="System.Speech" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
