@@ -107,7 +107,7 @@
          EXE replace on Windows, the .app bundle swap on macOS, and the
          AppImage replace on Linux. The publish-side step is `vpk pack`,
          documented in docs/internal/UPDATE_SYSTEM.md. -->
-    <PackageReference Include="Velopack" Version="1.1.1" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <!-- Offline neural TTS (Piper VITS models via ONNX). Apache-2.0, bundles
          native libs for all desktop RIDs incl. osx-x64. Lives in the App (not
          Core) so Genie.Core stays native-lib-free for the Mudlet-embed path.
