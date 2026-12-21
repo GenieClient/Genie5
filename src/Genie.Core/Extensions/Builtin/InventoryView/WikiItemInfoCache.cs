@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Genie.Core.Extensions.Builtin.InventoryView;
@@ -21,17 +22,19 @@ public sealed record WikiItemInfo(
         get
         {
             if (Length is null && Width is null && Height is null) return "";
-            static string P(int? v) => v?.ToString() ?? "?";
+            static string P(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "?";
             return $"{P(Length)}×{P(Width)}×{P(Height)}";
         }
     }
 
-    /// <summary>Whole stones without a decimal tail; empty when unknown.</summary>
+    /// <summary>Whole stones without a decimal tail; empty when unknown.
+    /// Always "2.5", never "2,5": the game and the wiki are in English, so the
+    /// PC's own number format doesn't apply.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string WeightText =>
         Weight is null ? "" : Weight.Value == Math.Floor(Weight.Value)
-            ? ((long)Weight.Value).ToString()
-            : Weight.Value.ToString("0.#");
+            ? ((long)Weight.Value).ToString(CultureInfo.InvariantCulture)
+            : Weight.Value.ToString("0.#", CultureInfo.InvariantCulture);
 }
 
 /// <summary>

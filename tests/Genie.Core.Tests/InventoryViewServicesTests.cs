@@ -109,6 +109,23 @@ public class InventoryViewServicesTests : IDisposable
         Assert.Equal("",      new WikiItemInfo("x", null, null, null, null, null).WeightText);
     }
 
+    [Fact]
+    public void Weight_text_uses_a_point_whatever_the_PCs_number_format()
+    {
+        // A PC set to Swedish (or German, French…) writes 2.5 as "2,5".
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("sv-SE");
+        try
+        {
+            Assert.Equal("2.5", new WikiItemInfo("x", 2.5, null, null, null, null).WeightText);
+            Assert.Equal("40",  new WikiItemInfo("x", 40,  null, null, null, null).WeightText);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = saved;
+        }
+    }
+
     /// <summary>Existence response: Item:Vault book exists (after case
     /// normalization); every candidate for "made-up gizmo" is missing.</summary>
     private const string ExistJson = """
