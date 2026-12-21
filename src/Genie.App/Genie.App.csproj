@@ -117,7 +117,7 @@
     <!-- Pure-managed archive lib (MIT) for the TTS voice installer: sherpa-onnx
          Piper voices ship as .tar.bz2 and .NET has no built-in bzip2.
          VoiceInstaller streams the download → extracts via ReaderFactory. -->
-    <PackageReference Include="SharpCompress" Version="0.48.1" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
     <!-- Streaming PCM output for TTS (TtsPlayer). Callback-based; lets a busy
          read-aloud stream interrupt mid-utterance (barge-in) — which the v1
          temp-WAV/winmm path could not. Same author/runtime family as sherpa. -->
