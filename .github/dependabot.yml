@@ -81,6 +81,10 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "PortAudioSharp2"
         update-types: ["version-update:semver-major"]
+      # Microsoft.Extensions 11.x goes with .NET 11; Genie targets .NET 10, so
+      # these move up with the runtime, not on their own.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
 
   # global.json. Stays on .NET 10; a new major is a deliberate upgrade.
   - package-ecosystem: dotnet-sdk
