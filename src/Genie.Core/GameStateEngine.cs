@@ -640,6 +640,40 @@ public sealed partial class GameStateEngine : IDisposable
         _state.Room.MonsterCount = _state.Room.Creatures.Count;
     }
 
+    private sealed record IgnoreRegexCache(string Pattern, System.Text.RegularExpressions.Regex? Regex);
+    private static IgnoreRegexCache? _ignoreRegexCache;
+
+    private static System.Text.RegularExpressions.Regex? GetIgnoreRegex(string rawPattern)
+    {
+        var cached = _ignoreRegexCache;
+        if (cached is not null && string.Equals(cached.Pattern, rawPattern, StringComparison.Ordinal))
+            return cached.Regex;
+
+        // Genie 4 matched "(dead)" literally. Older settings and scripts still
+        // supply its default pair, sometimes followed by custom alternatives.
+        // Keep capture 1 so backreferences in those alternatives don't shift.
+        var pattern = rawPattern;
+        const string legacy = "appears dead|(dead)";
+        if (pattern == legacy || pattern.StartsWith(legacy + "|", StringComparison.Ordinal))
+            pattern = @"appears dead|\((dead)\)" + pattern[legacy.Length..];
+
+        System.Text.RegularExpressions.Regex? rx;
+        try
+        {
+            rx = new System.Text.RegularExpressions.Regex(
+                pattern,
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+        }
+        catch
+        {
+            rx = null; // bad pattern → don't drop anything
+        }
+
+        _ignoreRegexCache = new IgnoreRegexCache(rawPattern, rx);
+        return rx;
+    }
+
     /// <summary>
     /// Exclude bold creature phrases that match the monster-count ignore list.
     /// An empty or malformed regular expression keeps all creatures.
@@ -650,17 +684,8 @@ public sealed partial class GameStateEngine : IDisposable
         if (boldNames is null || boldNames.Count == 0) return System.Array.Empty<string>();
         if (string.IsNullOrWhiteSpace(ignoreList)) return boldNames;
 
-        // Genie 4 matched "(dead)" literally. Older settings and scripts still
-        // supply its default pair, sometimes followed by custom alternatives.
-        // Keep capture 1 so backreferences in those alternatives don't shift.
-        const string legacy = "appears dead|(dead)";
-        if (ignoreList == legacy || ignoreList.StartsWith(legacy + "|", StringComparison.Ordinal))
-            ignoreList = @"appears dead|\((dead)\)" + ignoreList[legacy.Length..];
-
-        System.Text.RegularExpressions.Regex? rx = null;
-        try { rx = new System.Text.RegularExpressions.Regex(ignoreList,
-                       System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
-        catch { return boldNames; }   // bad pattern → don't drop anything
+        var rx = GetIgnoreRegex(ignoreList);
+        if (rx is null) return boldNames;
 
         var kept = new List<string>(boldNames.Count);
         foreach (var name in boldNames)
