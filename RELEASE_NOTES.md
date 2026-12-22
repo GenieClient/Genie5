@@ -61,6 +61,22 @@
   Genie 4 did with `promptforce` on, so `contains("$prompt", "K")` works either
   way. The flags check at login no longer names StatusPrompt
   ([#564](https://github.com/GenieClient/Genie5/issues/564)).
+- **Highlights match with timestamps on.** A highlight anchored to the start of
+  the line (`^You …`, or Begins With) never fired once timestamps were turned on,
+  because it was matched against the stamped line; name highlights had the same
+  problem, in the game window and in stream windows. Highlights now match the
+  text after the timestamp, as triggers, substitutes and gags already did. Thanks
+  @frsaghna for the fix and @hat071af for the original report
+  ([#593](https://github.com/GenieClient/Genie5/issues/593)).
+- **A possible crash when your status changed while something read it** (a
+  script, the auto-walk, the prompt): the set of active statuses is now safe to
+  read and change at the same time. Thanks @vidde7
+  ([#586](https://github.com/GenieClient/Genie5/issues/586)).
+- **Less work per line of game text.** The parser no longer copies the text it
+  has collected again for every tag inside a line, and the creature ignore list
+  is no longer recompiled on every room update, which matters most in busy rooms
+  and long lines. Thanks @vidde7
+  ([#587](https://github.com/GenieClient/Genie5/issues/587)).
 - **Name highlights and preset colours saved with `#names save` or `#preset save`,
   or brought over by the Genie 4 import, load at connect.** They were written to
   `names.cfg` and `presets.cfg`, which connect never read, so they were gone after
