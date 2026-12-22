@@ -381,16 +381,19 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
         if (!isPrompt && Genie.Core.Parsing.InlineClickMarkup.MightContain(text))
             (text, links, bolds, presets) = Genie.Core.Parsing.InlineClickMarkup.Apply(text, links, bolds, presets);
 
+        var timestampPrefixLength = 0;
         if (!isPrompt && Settings?.Timestamp == true)
         {
             var prefix = WindowTimestamp.Prefix();
             var shift  = prefix.Length;
+            timestampPrefixLength = shift;
             text    = prefix + text;
             links   = links?.Select(s   => s with { Start = s.Start + shift }).ToList();
             bolds   = bolds?.Select(s   => s with { Start = s.Start + shift }).ToList();
             presets = presets?.Select(s => s with { Start = s.Start + shift }).ToList();
         }
-        Lines.Add(new TextLine(text, color, links, bolds, presets, Mono: mono, EchoPreset: echoPreset));
+        Lines.Add(new TextLine(text, color, links, bolds, presets, Mono: mono, EchoPreset: echoPreset,
+                               TimestampPrefixLength: timestampPrefixLength));
         TrimScrollback();
         // Only a prompt line arms the dedup; every other line clears it so the
         // next prompt is allowed through (Genie 4 LastRowWasPrompt semantics).
@@ -579,7 +582,8 @@ public record TextLine(string Text, StreamColor Color,
                        bool Mono = false,
                        string Window = "main",
                        InlineImage? Image = null,
-                       string? EchoPreset = null)
+                       string? EchoPreset = null,
+                       int TimestampPrefixLength = 0)
 {
     public bool IsEcho => Color == StreamColor.System;
 
@@ -655,7 +659,8 @@ public record TextLine(string Text, StreamColor Color,
             // maps, stat tables, appraisals — keeps its highlights but renders
             // in the monospace font, so a proportional game font doesn't break
             // the column alignment (public #178).
-            var inlines = DefaultHighlights.Tokenize(Text, Links, BoldSpans, PresetSpans, Window);
+            var inlines = DefaultHighlights.Tokenize(Text, Links, BoldSpans, PresetSpans, Window,
+                                                     TimestampPrefixLength);
             if (Mono)
                 foreach (var inl in inlines)
                 {
