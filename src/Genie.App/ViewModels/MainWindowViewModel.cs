@@ -2153,7 +2153,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // (see GithubApiBudget) — keeps re-checks off GitHub's hourly quota.
         Genie.Core.Update.Sources.GithubApiBudget.CacheDirectory =
             Path.Combine(Path.GetDirectoryName(_configDir)!, "Cache", "github");
-        _ = CheckForUpdatesInBackgroundAsync();
+        if (StartupUpdateCheckEnabled)
+            _ = CheckForUpdatesInBackgroundAsync();
 
         this.WhenAnyValue(x => x.UpdatesAvailable)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(HelpMenuHeader)));
@@ -2854,6 +2855,14 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     // are silent — we'd rather a flaky network not produce a misleading badge.
     /// <summary>The last Core check's answer, reused when a re-check skips Core.</summary>
     private bool _coreUpdateAvailable;
+
+    /// <summary>
+    /// Whether a new window checks GitHub for updates as it opens. The test
+    /// assemblies turn it off: a check from a test reaches the network, writes
+    /// the GitHub cache into the test's data folder, and with Maps auto-apply
+    /// on can install maps there, so a test's result would depend on GitHub.
+    /// </summary>
+    internal static bool StartupUpdateCheckEnabled { get; set; } = true;
 
     private async Task CheckForUpdatesInBackgroundAsync(bool includeCore = true)
     {
