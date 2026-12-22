@@ -6992,8 +6992,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (_core is { } c)
             c.Commands.Tick(
                 c.State.Combat.InRoundTime,
-                c.State.ActiveStatuses.Contains(Genie.Core.Models.CharacterStatus.Webbed),
-                c.State.ActiveStatuses.Contains(Genie.Core.Models.CharacterStatus.Stunned));
+                c.State.ActiveStatuses.ContainsKey(Genie.Core.Models.CharacterStatus.Webbed),
+                c.State.ActiveStatuses.ContainsKey(Genie.Core.Models.CharacterStatus.Stunned));
     }
 
     // ── Auto-reconnect (Genie 4 parity: Game.cs CheckReconnect) ───────────────

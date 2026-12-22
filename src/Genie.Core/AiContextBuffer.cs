@@ -224,7 +224,7 @@ public sealed class AiContextBuffer : IDisposable
         PlayersPresent = _gameState.Room.Players,
         PreparedSpell  = _gameState.Combat.PreparedSpell,
         Stance         = _gameState.Combat.Stance.ToString(),
-        ActiveStatuses = [.. _gameState.ActiveStatuses.Select(s => s.ToString())],
+        ActiveStatuses = [.. _gameState.ActiveStatuses.Keys.Select(s => s.ToString())],
         LeftHand       = _gameState.Inventory.LeftHand,
         RightHand      = _gameState.Inventory.RightHand,
         InRoundTime    = _gameState.Combat.InRoundTime,

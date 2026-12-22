@@ -39,7 +39,7 @@ public class PromptStatusLettersTests
     public void A_bare_prompt_gets_the_status_letters()
     {
         using var r = new Rig();
-        r.State.ActiveStatuses.Add(CharacterStatus.Kneeling);
+        r.State.ActiveStatuses[CharacterStatus.Kneeling] = 0;
         Assert.Equal("K>", r.Prompt(">"));
     }
 
@@ -49,7 +49,7 @@ public class PromptStatusLettersTests
         using var r = new Rig();
         foreach (var s in new[] { CharacterStatus.Joined, CharacterStatus.Hidden, CharacterStatus.Bleeding,
                                   CharacterStatus.Kneeling, CharacterStatus.Stunned })
-            r.State.ActiveStatuses.Add(s);
+            r.State.ActiveStatuses[s] = 0;
         r.State.Combat.RoundTimeEnd = DateTimeOffset.UtcNow.AddSeconds(30);
         Assert.Equal("KSH!JR>", r.Prompt(">"));
     }
@@ -58,8 +58,8 @@ public class PromptStatusLettersTests
     public void Dead_shows_DEAD_instead_of_letters()
     {
         using var r = new Rig();
-        r.State.ActiveStatuses.Add(CharacterStatus.Dead);
-        r.State.ActiveStatuses.Add(CharacterStatus.Prone);
+        r.State.ActiveStatuses[CharacterStatus.Dead] = 0;
+        r.State.ActiveStatuses[CharacterStatus.Prone] = 0;
         Assert.Equal("DEAD>", r.Prompt(">"));
     }
 
@@ -75,7 +75,7 @@ public class PromptStatusLettersTests
     {
         // StatusPrompt flag on: the game's own text wins.
         using var r = new Rig();
-        r.State.ActiveStatuses.Add(CharacterStatus.Hidden);
+        r.State.ActiveStatuses[CharacterStatus.Hidden] = 0;
         Assert.Equal("K>", r.Prompt("K>"));
     }
 
@@ -83,7 +83,7 @@ public class PromptStatusLettersTests
     public void Promptforce_off_leaves_the_games_text()
     {
         using var r = new Rig { PromptForce = false };
-        r.State.ActiveStatuses.Add(CharacterStatus.Kneeling);
+        r.State.ActiveStatuses[CharacterStatus.Kneeling] = 0;
         Assert.Equal(">", r.Prompt(">"));
     }
 
