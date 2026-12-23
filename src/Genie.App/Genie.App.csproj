@@ -113,7 +113,7 @@
          Core) so Genie.Core stays native-lib-free for the Mudlet-embed path.
          Backs TtsService / #speak. Native libs self-extract in single-file
          publish (IncludeNativeLibrariesForSelfExtract already set above). -->
-    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.3" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
     <!-- Pure-managed archive lib (MIT) for the TTS voice installer: sherpa-onnx
          Piper voices ship as .tar.bz2 and .NET has no built-in bzip2.
          VoiceInstaller streams the download → extracts via ReaderFactory. -->
@@ -121,7 +121,7 @@
     <!-- Streaming PCM output for TTS (TtsPlayer). Callback-based; lets a busy
          read-aloud stream interrupt mid-utterance (barge-in) — which the v1
          temp-WAV/winmm path could not. Same author/runtime family as sherpa. -->
-    <PackageReference Include="PortAudioSharp2" Version="1.0.4" />
+    <PackageReference Include="PortAudioSharp2" Version="1.0.6" />
     <!-- Windows SAPI5 system voices for TTS (public #368: Microsoft David/Zira,
          Ivona 2 …). MIT, part of the .NET runtime family. Referenced for every
          RID: the managed assembly compiles everywhere and only works on Windows,
