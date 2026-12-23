@@ -411,6 +411,38 @@ public sealed partial class PerceiveHealthParser
     public static string SeverityName(WoundSeverity severity) =>
         severity == WoundSeverity.None ? "none" : Ladder[(int)severity - 1];
 
+    /// <summary>The line an empath gets over the link when a transfer has
+    /// emptied one of the patient's wounds: "You sense that Renucci's internal
+    /// right arm wounds are fully healed." (live log 2026-12-22).</summary>
+    private static readonly Regex HealedRe = HealedRegex();
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*You sense that (?<name>.+?)'s (?<depth>internal|external) (?<region>[a-z ]+?) (?<kind>wounds|scars) are fully healed\.?\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex HealedRegex();
+
+    /// <summary>
+    /// Read a "fully healed" line: whose wound it was, the region (the same
+    /// ids a block uses) and which of the four axes emptied. False for any
+    /// other text.
+    /// </summary>
+    public static bool TryParseHealed(string? line, out string patient, out string region, out InjuryAxis axis)
+    {
+        patient = region = "";
+        axis = default;
+        if (line is null) return false;
+        var m = HealedRe.Match(line);
+        if (!m.Success) return false;
+
+        patient = m.Groups["name"].Value.Trim();
+        var words = m.Groups["region"].Value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        region = words.Length == 2
+                 && (words[0].Equals("left", StringComparison.OrdinalIgnoreCase)
+                     || words[0].Equals("right", StringComparison.OrdinalIgnoreCase))
+            ? SidedRegionId(words[0], words[1])
+            : RegionId(string.Join(' ', words));
+        axis = AxisOf(m.Groups["kind"].Value.StartsWith("wound", StringComparison.OrdinalIgnoreCase) ? "Fresh" : "Scars",
+                      m.Groups["depth"].Value);
+        return patient.Length > 0 && region.Length > 0;
+    }
+
     private static string RegionId(string part)
         => RegionIds.TryGetValue(part, out var id) ? id : part.ToLowerInvariant();
 

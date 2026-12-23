@@ -309,3 +309,127 @@ public class PerceiveHealthPipelineTests
         Assert.Empty(f.Charts);
     }
 }
+
+/// <summary>
+/// An empath's transfer finishing: "You sense that X's … are fully healed."
+/// is the only thing DR sends, so the patient's chart and the player's own
+/// both move on that line (live log 2026-12-22).
+/// </summary>
+public class HealedLinePipelineTests
+{
+    private sealed class Feed : IObservable<GameEvent>
+    {
+        private readonly List<IObserver<GameEvent>> _subs = new();
+        public IDisposable Subscribe(IObserver<GameEvent> observer)
+        {
+            _subs.Add(observer);
+            return new Unsub(() => _subs.Remove(observer));
+        }
+        public void Push(GameEvent e) { foreach (var s in _subs.ToArray()) s.OnNext(e); }
+        private sealed class Unsub(Action a) : IDisposable
+        {
+            public void Dispose() => a();
+        }
+    }
+
+    private static (Feed feed, Genie.Core.Models.GameState state, List<GameEvent> emitted) Make()
+    {
+        var feed = new Feed();
+        var state = new Genie.Core.Models.GameState();
+        var emitted = new List<GameEvent>();
+        var engine = new GameStateEngine(feed, state, NullLogger<GameStateEngine>.Instance);
+        engine.Emit = emitted.Add;
+        return (feed, state, emitted);
+    }
+
+    private static void Touch(Feed feed)
+    {
+        foreach (var l in new[]
+        {
+            "Renucci's injuries include...",
+            "Wounds to the RIGHT ARM:",
+            "  Fresh External:  light scratches -- negligible",
+            "  Fresh Internal:  slightly tender -- insignificant",
+            "Wounds to the CHEST:",
+            "  Scars External:  slight discoloration -- negligible",
+            "Renucci has normal vitality.",
+        })
+            feed.Push(new TextEvent("main", l));
+    }
+
+    [Theory]
+    [InlineData("You sense that Renucci's internal right arm wounds are fully healed.", "Renucci", "rightArm", InjuryAxis.FreshInternal)]
+    [InlineData("You sense that Renucci's external left leg scars are fully healed.",   "Renucci", "leftLeg",  InjuryAxis.ScarExternal)]
+    [InlineData("You sense that Renucci's internal chest scars are fully healed.",      "Renucci", "chest",    InjuryAxis.ScarInternal)]
+    public void The_healed_line_is_read(string line, string who, string region, InjuryAxis axis)
+    {
+        Assert.True(PerceiveHealthParser.TryParseHealed(line, out var p, out var r, out var a));
+        Assert.Equal(who, p);
+        Assert.Equal(region, r);
+        Assert.Equal(axis, a);
+    }
+
+    [Fact]
+    public void Other_text_is_not_a_healed_line()
+        => Assert.False(PerceiveHealthParser.TryParseHealed(
+            "You sense nothing wrong with Renucci.", out _, out _, out _));
+
+    [Fact]
+    public void A_healed_wound_leaves_the_patients_chart()
+    {
+        var (feed, state, emitted) = Make();
+        Touch(feed);
+
+        feed.Push(new TextEvent("main", "You sense that Renucci's external right arm wounds are fully healed."));
+
+        var arm = state.PatientHealth["Renucci"].Regions["rightArm"];
+        Assert.Equal(WoundSeverity.None,          arm[InjuryAxis.FreshExternal]);
+        Assert.Equal(WoundSeverity.Insignificant, arm[InjuryAxis.FreshInternal]);
+        Assert.Equal("normal", state.PatientHealth["Renucci"].VitalityWord);
+        // The patient's chart is published last, so it is the one left showing.
+        Assert.Equal("Renucci", emitted.OfType<PatientHealthEvent>().Last().Health.Patient);
+
+        feed.Push(new TextEvent("main", "You sense that Renucci's internal right arm wounds are fully healed."));
+        feed.Push(new TextEvent("main", "You sense that Renucci's external chest scars are fully healed."));
+        Assert.Empty(state.PatientHealth["Renucci"].Regions);
+    }
+
+    [Fact]
+    public void The_taken_wound_lands_on_the_players_own_chart_as_an_estimate()
+    {
+        var (feed, state, _) = Make();
+        Touch(feed);
+
+        feed.Push(new TextEvent("main", "You sense that Renucci's external right arm wounds are fully healed."));
+
+        var self = state.PatientHealth[PatientHealth.SelfPatient];
+        Assert.True(self.IsEstimate);
+        Assert.Equal(WoundSeverity.Negligible, self.Regions["rightArm"][InjuryAxis.FreshExternal]);
+    }
+
+    [Fact]
+    public void A_healed_line_with_no_chart_on_file_still_marks_the_player()
+    {
+        var (feed, state, _) = Make();
+
+        feed.Push(new TextEvent("main", "You sense that Renucci's internal left leg scars are fully healed."));
+
+        Assert.False(state.PatientHealth.ContainsKey("Renucci"));
+        Assert.Equal(WoundSeverity.Insignificant,
+            state.PatientHealth[PatientHealth.SelfPatient].Regions["leftLeg"][InjuryAxis.ScarInternal]);
+    }
+
+    [Fact]
+    public void A_healed_line_quoted_in_speech_changes_nothing()
+    {
+        var (feed, state, emitted) = Make();
+        Touch(feed);
+        var before = emitted.Count;
+
+        feed.Push(new TextEvent("thoughts", "You sense that Renucci's external right arm wounds are fully healed."));
+
+        Assert.Equal(before, emitted.Count);
+        Assert.Equal(WoundSeverity.Negligible,
+            state.PatientHealth["Renucci"].Regions["rightArm"][InjuryAxis.FreshExternal]);
+    }
+}

@@ -460,6 +460,82 @@ public sealed partial class GameStateEngine : IDisposable
     }
 
     /// <summary>
+    /// "You sense that Renucci's internal right arm wounds are fully healed."
+    /// The transfer an empath started has finished, and DR sends nothing else:
+    /// no new block for the patient, and no report of the wound arriving on the
+    /// empath. So both charts are moved here. The patient's loses that one
+    /// reading; the player's own gains it at the rung the patient had, marked
+    /// as an estimate until a `health` or `perceive health self` measures it.
+    ///
+    /// <para>A touch block shows one reading per side of a part, the fresh
+    /// wound hiding any scar under it, so the patient's chart cannot say what
+    /// the healed wound uncovered. That takes another touch.</para>
+    /// </summary>
+    private void ApplyHealedLine(string text)
+    {
+        if (!Health.PerceiveHealthParser.TryParseHealed(text, out var patient, out var region, out var axis))
+            return;
+
+        var taken = Health.WoundSeverity.None;
+        _state.PatientHealth.TryGetValue(patient, out var theirs);
+        if (theirs is not null && theirs.Regions.TryGetValue(region, out var had))
+            taken = had[axis];
+
+        // The player's own chart first: listeners show the newest reading, and
+        // the patient being worked on is the one that should stay in front.
+        _state.PatientHealth.TryGetValue(Health.PatientHealth.SelfPatient, out var mine);
+        var gained = (Health.WoundSeverity)Math.Max((int)taken, (int)Health.WoundSeverity.Insignificant);
+        var own = mine is not null && mine.Regions.TryGetValue(region, out var ownRegion)
+            ? ownRegion[axis] : Health.WoundSeverity.None;
+        if (gained > own)
+            Publish(WithAxis(mine, Health.PatientHealth.SelfPatient, region, axis, gained, estimate: true));
+
+        if (theirs is not null && taken != Health.WoundSeverity.None)
+            Publish(WithAxis(theirs, theirs.Patient, region, axis, Health.WoundSeverity.None, theirs.IsEstimate));
+
+        void Publish(Health.PatientHealth chart)
+        {
+            _state.PatientHealth[chart.Patient] = chart;
+            Emit?.Invoke(new PatientHealthEvent(chart));
+        }
+    }
+
+    /// <summary>A copy of <paramref name="chart"/> (or an empty chart for
+    /// <paramref name="patient"/>) with one axis of one region set; None
+    /// removes it, and a region left with no reading is dropped.</summary>
+    private Health.PatientHealth WithAxis(
+        Health.PatientHealth? chart, string patient, string region,
+        Health.InjuryAxis axis, Health.WoundSeverity severity, bool estimate)
+    {
+        var regions = new Dictionary<string, Health.RegionInjuries>(StringComparer.OrdinalIgnoreCase);
+        if (chart is not null)
+            foreach (var (id, r) in chart.Regions) regions[id] = r;
+
+        var axes = new Dictionary<Health.InjuryAxis, Health.WoundSeverity>();
+        if (regions.TryGetValue(region, out var current))
+            foreach (var (a, s) in current.Axes) axes[a] = s;
+        if (severity == Health.WoundSeverity.None) axes.Remove(axis);
+        else axes[axis] = severity;
+
+        if (axes.Count == 0) regions.Remove(region);
+        else regions[region] = new Health.RegionInjuries { Region = region, Axes = axes };
+
+        return new Health.PatientHealth
+        {
+            Patient            = patient,
+            Regions            = regions,
+            VitalityPercent    = chart?.VitalityPercent,
+            VitalityRawPercent = chart?.VitalityRawPercent,
+            VitalityWord       = chart?.VitalityWord,
+            IsPoisoned         = chart?.IsPoisoned ?? false,
+            PoisonLines        = chart?.PoisonLines ?? 0,
+            IsDiseased         = chart?.IsDiseased ?? false,
+            CapturedAt         = _utcNow(),
+            IsEstimate         = estimate,
+        };
+    }
+
+    /// <summary>
     /// Turn the `health` summary into the player's own chart (public #458), so
     /// everything that reads a perceive reading — the Healing window's figures,
     /// the Injuries panel's wound-and-scar detail — fills from a plain `health`.
@@ -559,8 +635,9 @@ public sealed partial class GameStateEngine : IDisposable
             // block and reports false, because the terminator is not part of
             // the block and still has to reach its own consumers. Gating on it
             // would drop exactly the readings that ended the normal way.
-            _perceive.Feed(text);
+            var inBlock = _perceive.Feed(text);
             PublishPerceive();
+            if (!inBlock) ApplyHealedLine(text);
         }
 
         if (text.Contains("Showing all skills", StringComparison.Ordinal))
