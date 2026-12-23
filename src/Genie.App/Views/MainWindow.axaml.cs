@@ -653,7 +653,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
         if (_closeConfirmed)     return;   // second pass after user said Yes
         // Unsaved script edits (public #243) come first: they are lost for good,
         // a connection is not.
-        if (!_editorsResolved && ViewModel?.ScriptEditors.HasUnsavedChanges == true)
+        if (!_editorsResolved && ViewModel?.Scripting.ScriptEditors.HasUnsavedChanges == true)
         {
             e.Cancel = true;
             ResolveUnsavedScriptsAndMaybeReclose();
@@ -714,7 +714,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
     private async void ResolveUnsavedScriptsAndMaybeReclose()
     {
         if (ViewModel is not { } vm) return;
-        var dirty = vm.ScriptEditors.DirtyWindows;
+        var dirty = vm.Scripting.ScriptEditors.DirtyWindows;
         var names = string.Join(", ", dirty.Select(w => System.IO.Path.GetFileName(w.FilePath)));
         var dlg = new ConfirmDialog(
             "Unsaved scripts",
@@ -724,7 +724,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
             dirty.Count == 1 ? "_Save" : "_Save All", "_Discard", "_Cancel");
         var answer = await dlg.ShowDialog<bool?>(this);
         if (answer is null) return;
-        if (answer == true && !vm.ScriptEditors.SaveAll()) return;
+        if (answer == true && !vm.Scripting.ScriptEditors.SaveAll()) return;
 
         _editorsResolved = true;
         Close();
@@ -735,7 +735,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
         base.OnClosed(e);
         // The editors are separate top-level windows, so the app would stay up
         // for them after the main window closes. Their edits were settled above.
-        ViewModel?.ScriptEditors.CloseAll();
+        ViewModel?.Scripting.ScriptEditors.CloseAll();
         ViewModel?.OnMainWindowClosed();
     }
 
@@ -829,7 +829,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
         if (_tabMatches is null || _tabPrefix != prefix)
         {
             _tabPrefix  = prefix;
-            _tabMatches = vm.GetScriptCompletions(prefix);
+            _tabMatches = vm.Scripting.GetScriptCompletions(prefix);
             _tabIndex   = reverse ? _tabMatches.Count - 1 : 0;
         }
         else

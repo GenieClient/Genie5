@@ -17,7 +17,7 @@
                Margin="0,0,0,12"/>
 
     <!-- Supported file types. Keep this list in sync with
-         MainWindowViewModel.SupportedScriptExtensions. .cmd is the default. -->
+         ScriptingViewModel.SupportedScriptExtensions. .cmd is the default. -->
     <StackPanel Grid.Row="1" Spacing="6">
       <RadioButton x:Name="CmdOption" GroupName="type" IsChecked="True"
                    Content=".cmd  —  Genie/Wizard script (default)"/>

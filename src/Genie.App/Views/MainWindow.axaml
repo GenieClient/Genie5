@@ -66,7 +66,7 @@
                     Command="{Binding OpenMapsFolderCommand}"
                     ToolTip.Tip="The map zone XML files the Mapper reads (shared across all characters)."/>
           <MenuItem Header="_Scripts"
-                    Command="{Binding OpenScriptsFolderCommand}"
+                    Command="{Binding Scripting.OpenScriptsFolderCommand}"
                     ToolTip.Tip="Your .cmd and .js script files."/>
           <MenuItem Header="_Plugins"
                     Command="{Binding OpenPluginsFolderCommand}"
@@ -692,31 +692,31 @@
                   ToolTip.Tip="Browse, run, and edit your script library, and manage running scripts (.cmd and .js) — pause, stop, reload, vars, trace. Also opens via #script explorer."/>
         <Separator/>
         <MenuItem Header="_List Running Scripts"
-                  Command="{Binding ListRunningScriptsCommand}"
+                  Command="{Binding Scripting.ListRunningScriptsCommand}"
                   ToolTip.Tip="Echo the names of currently running scripts to the Game window. Same as #scripts."/>
         <Separator/>
         <MenuItem Header="_Pause All Scripts"
-                  Command="{Binding PauseAllScriptsCommand}"
+                  Command="{Binding Scripting.PauseAllScriptsCommand}"
                   ToolTip.Tip="Pause every running script. State is preserved; resume with the entry below. Same as #pauseall."/>
         <MenuItem Header="_Resume All Scripts"
-                  Command="{Binding ResumeAllScriptsCommand}"
+                  Command="{Binding Scripting.ResumeAllScriptsCommand}"
                   ToolTip.Tip="Clear UserPaused on every script. Same as #resumeall."/>
         <MenuItem Header="_Abort All Scripts"
-                  Command="{Binding AbortAllScriptsCommand}"
+                  Command="{Binding Scripting.AbortAllScriptsCommand}"
                   ToolTip.Tip="Stop every running script. Same as #stopall."/>
         <Separator/>
         <MenuItem Header="_Trace All Scripts"
                   ToolTip.Tip="Apply a debug / tracing level to every running script. 0 disables; higher values surface more script-internal echoes. Same as #traceall N.">
           <MenuItem Header="_Off (no traces)"
-                    Command="{Binding TraceAllScriptsCommand}" CommandParameter="0"/>
+                    Command="{Binding Scripting.TraceAllScriptsCommand}" CommandParameter="0"/>
           <MenuItem Header="_1 — minimal"
-                    Command="{Binding TraceAllScriptsCommand}" CommandParameter="1"/>
+                    Command="{Binding Scripting.TraceAllScriptsCommand}" CommandParameter="1"/>
           <MenuItem Header="_3 — moderate"
-                    Command="{Binding TraceAllScriptsCommand}" CommandParameter="3"/>
+                    Command="{Binding Scripting.TraceAllScriptsCommand}" CommandParameter="3"/>
           <MenuItem Header="_5 — verbose"
-                    Command="{Binding TraceAllScriptsCommand}" CommandParameter="5"/>
+                    Command="{Binding Scripting.TraceAllScriptsCommand}" CommandParameter="5"/>
           <MenuItem Header="_10 — maximum"
-                    Command="{Binding TraceAllScriptsCommand}" CommandParameter="10"/>
+                    Command="{Binding Scripting.TraceAllScriptsCommand}" CommandParameter="10"/>
         </MenuItem>
         <Separator/>
         <!-- External editor for Edit Script (Script Manager, Script Bar ✏,
@@ -738,7 +738,7 @@
         </MenuItem>
         <Separator/>
         <MenuItem Header="_Open Scripts Folder"
-                  Command="{Binding OpenScriptsFolderCommand}"
+                  Command="{Binding Scripting.OpenScriptsFolderCommand}"
                   ToolTip.Tip="Open the per-character Scripts directory in your OS file browser (the folder where .cmd scripts are loaded from)."/>
       </MenuItem>
 

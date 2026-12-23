@@ -11,7 +11,7 @@ namespace Genie.App.Views;
 /// <c>null</c> on Cancel / Esc / close-box.
 ///
 /// <para>The offered types mirror
-/// <see cref="ViewModels.MainWindowViewModel.SupportedScriptExtensions"/> —
+/// <see cref="ViewModels.ScriptingViewModel.SupportedScriptExtensions"/> —
 /// keep the two lists in sync.</para>
 /// </summary>
 public partial class NewScriptTypeDialog : Window
