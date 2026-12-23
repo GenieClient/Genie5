@@ -36,15 +36,17 @@ namespace Genie.Core.AI;
 ///     the AI vendor.
 ///
 /// G2. <b>Strip other-player content before any external send.</b> The
-///     raw XML buffer currently captures EVERYTHING — including
+///     raw XML buffer captures EVERYTHING — including
 ///     &lt;preset id="whisper"&gt;, &lt;preset id="speech"&gt;,
 ///     &lt;pushStream id='talk|whispers|thoughts|familiar'&gt; — i.e. other
 ///     players' utterances. Per Simu's ToS, public-area player content is
-///     licensed to Simu, not to us. <b>Shipping it to the AI vendor without a
-///     filter is the single highest-risk byte in the whole Genie 5 design
-///     surface.</b> Before any non-Parser-Analysis mode is enabled in a
-///     public build, <see cref="SnapshotBuffer"/> (or a wrapper around it)
-///     must strip those tag/stream classes.
+///     licensed to Simu, not to us.
+///     <b>ENFORCED:</b> every analysis send goes through
+///     <see cref="SnapshotRedactedBuffer"/>, which runs
+///     <see cref="Capture.CaptureRedactor.RedactRawXml"/> over the whole
+///     snapshot before truncation. No unredacted-snapshot method exists on
+///     this class; keep it that way — a new send surface must reuse
+///     <see cref="SnapshotRedactedBuffer"/>.
 ///
 /// G3. <b>InCharacterAdvisor mode stays feature-flagged off entirely.</b>
 ///     Even with G2's filter, the advisor mode poses additional ToS
@@ -136,7 +138,9 @@ public sealed class AiContextBuffer : IDisposable
     public void InjectRaw(string xml) => OnRawChunk(xml);
 
     /// <summary>
-    /// Returns and clears the current buffered raw XML (for inspection/logging).
+    /// Returns and clears the current buffered raw XML (for LOCAL inspection
+    /// and logging only — this is the unredacted stream and must never feed an
+    /// external send; those go through <see cref="SnapshotRedactedBuffer"/>).
     /// </summary>
     public string DrainBuffer()
     {
@@ -174,6 +178,14 @@ public sealed class AiContextBuffer : IDisposable
     private async Task AnalyzeBufferAsync(AiAnalysisMode mode,
         CancellationToken ct = default)
     {
+        // G3 in code, not just comments: the advisor mode must not run until
+        // the shipping gate is deliberately opened in config (never defaulted).
+        if (mode == AiAnalysisMode.InCharacterAdvisor && !_cfg.EnableInCharacterAdvisor)
+        {
+            _log.LogWarning("InCharacterAdvisor is shipping-gated (G3) and was not run.");
+            return;
+        }
+
         if (_rawChunks.IsEmpty)
         {
             _log.LogDebug("AI analysis requested but buffer is empty.");
@@ -182,7 +194,7 @@ public sealed class AiContextBuffer : IDisposable
 
         try
         {
-            var rawXml   = SnapshotBuffer();
+            var rawXml   = SnapshotRedactedBuffer();
             var context  = BuildContextSnapshot();
             var prompt   = BuildAnalysisPrompt(mode, rawXml, context);
             var response = await CallAiAsync(prompt, ct);
@@ -195,14 +207,40 @@ public sealed class AiContextBuffer : IDisposable
         }
     }
 
-    private string SnapshotBuffer()
+    /// <summary>
+    /// The ONLY path from the raw buffer to an external send — gate G2 enforced
+    /// by construction. Snapshot (non-destructive) → drop an orphan stream-block
+    /// head → <see cref="Capture.CaptureRedactor.RedactRawXml"/> → truncate.
+    /// <para>Order is load-bearing twice over. The buffer's memory trim can
+    /// dequeue an opening <c>&lt;pushStream&gt;</c> and leave its social body
+    /// sitting bare at the head, where the span regexes can't see it — so a head
+    /// that closes a block before opening one is dropped up to that close. And
+    /// truncation runs AFTER redaction: truncating first could slice a social
+    /// block's opening tag, letting its body evade the span pass.</para>
+    /// </summary>
+    internal string SnapshotRedactedBuffer()
     {
-        // Take a snapshot without clearing (analysis is non-destructive)
         var sb = new StringBuilder();
         foreach (var chunk in _rawChunks)
             sb.Append(chunk);
-        // Limit to last N characters so we don't send huge prompts
         var full = sb.ToString();
+
+        var firstPop = full.IndexOf("<popStream", StringComparison.OrdinalIgnoreCase);
+        if (firstPop >= 0)
+        {
+            var firstPush = full.IndexOf("<pushStream", StringComparison.OrdinalIgnoreCase);
+            if (firstPush < 0 || firstPop < firstPush)
+            {
+                var end = full.IndexOf('>', firstPop);
+                full = end >= 0 ? full[(end + 1)..] : "";
+            }
+        }
+
+        // Fresh redactor per snapshot: its hit counters are mutable, and the
+        // timer and a manual Analyze can snapshot concurrently.
+        full = new Capture.CaptureRedactor().RedactRawXml(full);
+
+        // Limit to last N characters so we don't send huge prompts.
         if (full.Length <= _cfg.MaxContextChars)
             return full;
         return "[...truncated...]\n" + full[^_cfg.MaxContextChars..];
@@ -324,8 +362,14 @@ public sealed class AiContextBuffer : IDisposable
     // don't control. Everything in this codebase that we DO own uses
     // neutral AI-vendor language.
 
+    /// <summary>Test seam: replaces the vendor call so tests can assert on the
+    /// exact outbound prompt without network. Never set in production code.</summary>
+    internal Func<string, CancellationToken, Task<string>>? SendOverride;
+
     private async Task<string> CallAiAsync(string prompt, CancellationToken ct)
     {
+        if (SendOverride is not null) return await SendOverride(prompt, ct);
+
         _log.LogDebug("Sending {Chars} chars to AI vendor", prompt.Length);
 
         var request = new MessageParameters
@@ -430,4 +474,12 @@ public sealed class AiConfig
     public int    MaxContextChars          { get; init; } = 8_000;    // chars sent to AI vendor
     public int    MaxResponseTokens        { get; init; } = 1_024;
     public int    AutoAnalysisIntervalSeconds { get; init; } = 0;     // 0 = manual only
+
+    /// <summary>
+    /// Gate G3: the in-character advisor mode is refused unless this is
+    /// deliberately set. It must NEVER default on, and no public build may set
+    /// it, until there is a written legal read on Simu's perpetual-licence
+    /// clause for public-area player content.
+    /// </summary>
+    public bool   EnableInCharacterAdvisor { get; init; } = false;
 }
