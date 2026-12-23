@@ -330,8 +330,10 @@ public sealed class AiContextBuffer : IDisposable
 
         var request = new MessageParameters
         {
-            // Vendor model constant — external API surface.
-            Model      = AnthropicModels.Claude35Sonnet,
+            // Model id as a plain string: SDK 5 removed the constant this used
+            // (its model had been retired), and a literal can't be removed out
+            // from under us again. Current mid-tier successor of the old pick.
+            Model      = "claude-sonnet-5-6",
             MaxTokens  = _cfg.MaxResponseTokens,
             Messages   =
             [
