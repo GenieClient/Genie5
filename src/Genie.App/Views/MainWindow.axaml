@@ -63,7 +63,7 @@
                     Command="{Binding OpenRecordingsFolderCommand}"
                     ToolTip.Tip="Session logs and raw-XML recordings — Auto Log text files and File ▸ Record Session `.xml` captures both save here."/>
           <MenuItem Header="_Maps"
-                    Command="{Binding OpenMapsFolderCommand}"
+                    Command="{Binding MapperGlue.OpenMapsFolderCommand}"
                     ToolTip.Tip="The map zone XML files the Mapper reads (shared across all characters)."/>
           <MenuItem Header="_Scripts"
                     Command="{Binding Scripting.OpenScriptsFolderCommand}"
@@ -949,14 +949,14 @@
                   Command="{Binding Mapper.RepairMapsCommand}"
                   ToolTip.Tip="Re-download EVERY zone, ignoring which revisions are already installed. Fixes maps damaged by older builds — missing portal/climb exit types, hidden flags and room descriptions — which a normal update cannot repair because it only rewrites zones that changed upstream. Your own notes, colours and roundtimes are preserved."/>
         <MenuItem Header="_Open Maps Folder"
-                  Command="{Binding OpenMapsFolderCommand}"
+                  Command="{Binding MapperGlue.OpenMapsFolderCommand}"
                   ToolTip.Tip="Open the current Maps directory in your file browser so you can see / hand-edit the .xml zone files."/>
         <MenuItem Header="C_hange Maps Directory..."
-                  Command="{Binding SetMapsDirectoryCommand}"
+                  Command="{Binding MapperGlue.SetMapsDirectoryCommand}"
                   ToolTip.Tip="Pick a DIFFERENT folder to use as your Maps directory. Useful for pointing at a local git clone of github.com/GenieClient/Maps for git workflow (pull / push / pull-request)."/>
         <Separator/>
         <MenuItem Header="Cross-_Zone Connections..."
-                  Command="{Binding ZoneConnectionsCommand}"
+                  Command="{Binding MapperGlue.ZoneConnectionsCommand}"
                   ToolTip.Tip="Open the meta-graph editor: transit links between zones (boats, climb-walls, ferry crossings) that the multi-zone pathfinder consults. Saves to {MapsDirectory}/ZoneConnections.xml."/>
       </MenuItem>
       <!-- Alterations — the Genie 4 Alteration Buddy plugin (Djordje, GPL-3.0)

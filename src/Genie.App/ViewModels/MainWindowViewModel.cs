@@ -159,15 +159,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public Interaction<DisplaySettings, bool>             ShowDisplaySettingsDialog{ get; } = new();
     public Interaction<ConfigurationViewModel, Unit>      ShowConfigurationDialog  { get; } = new();
     public Interaction<Genie4ImportViewModel, Unit>       ShowGenie4ImportDialog   { get; } = new();
-    public Interaction<EditExitViewModel, bool>           ShowEditExitDialog       { get; } = new();
-    public Interaction<LinkRoomsViewModel, bool>          ShowLinkRoomsDialog      { get; } = new();
-    public Interaction<ZoneConnectionsViewModel, Unit>    ShowZoneConnectionsDialog{ get; } = new();
     public ReactiveCommand<Unit, Unit>                    ConnectCommand           { get; }
     public ReactiveCommand<Unit, Unit>                    DisconnectCommand        { get; }
     public ReactiveCommand<Unit, Unit>                    DisplaySettingsCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    ConfigurationCommand     { get; }
     public ReactiveCommand<Unit, Unit>                    Genie4ImportCommand      { get; }
-    public ReactiveCommand<Unit, Unit>                    ZoneConnectionsCommand   { get; }
     public ReactiveCommand<Unit, Unit>                    SaveLayoutAsCommand      { get; }
     public ReactiveCommand<Unit, Unit>                    SaveDefaultLayoutCommand { get; }
     /// <summary>Layout ▸ Save Default Layout ▸ For &lt;Character&gt; (public #506).</summary>
@@ -239,6 +235,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// reflected <c>HandleConfigCommand</c>/<c>_configCommandTyped</c> shell
     /// stay on this host.</summary>
     public ConfigurationGlueViewModel ConfigGlue { get; }
+
+    /// <summary>The mapper glue beyond <see cref="Mapper"/> itself: the
+    /// <c>#mapper</c> dispatcher, Maps-directory menu actions, the Cross-Zone
+    /// Connections editor, and the map-canvas dialog round-trips. The Mapper's
+    /// dock/float behaviour and constructor-time setup stay on this host.</summary>
+    public MapperGlueViewModel MapperGlue { get; }
 
     // ── Help menu (About) ───────────────────────────────────────────────────
     public ReactiveCommand<Unit, Unit>                    ShowAboutCommand         { get; }
@@ -548,23 +550,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     public ReactiveCommand<Unit, Unit>                    ResetLayoutCommand       { get; }
     public ReactiveCommand<Unit, Unit>                    ExitCommand              { get; }
-    /// <summary>
-    /// File → Maps Directory... — opens a folder picker so the user can point
-    /// Genie at a different Maps location, e.g. their own <c>git clone</c> of
-    /// GenieClient/Maps. Persists to <c>paths.json</c>, then re-scans the new
-    /// directory for zones and rebuilds the auto-detect server-id index.
-    /// </summary>
-    public ReactiveCommand<Unit, Unit>                    SetMapsDirectoryCommand  { get; }
-
-    /// <summary>
-    /// File → Open Maps Folder — opens the CURRENT Maps directory in the OS
-    /// file browser so the user can see their XML zone files directly.
-    /// Complements <see cref="SetMapsDirectoryCommand"/> (which is for
-    /// *changing* the directory, not viewing it — a folder picker hides
-    /// files which surprised users who clicked it expecting to see maps).
-    /// </summary>
-    public ReactiveCommand<Unit, Unit>                    OpenMapsFolderCommand    { get; }
-
     /// <summary>
     /// Opens the recordings directory (`{AppData}/Genie5/Logs/`) in the OS
     /// file browser. Helps users find raw-XML recordings they captured via
@@ -1176,6 +1161,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 ex  => Diagnostics.ErrorLog.Log("ConfigCommand.OpenDialog", ex)),
             // Host-resident field — the App suite sets it by reflection here.
             configCommandTyped: () => _configCommandTyped);
+        MapperGlue = new MapperGlueViewModel(
+            core:       () => _core,
+            mapper:     Mapper,
+            gameText:   GameText,
+            openFolder: OpenFolder,
+            paths:      () => Paths,
+            pathsPath:  _pathsPath);
 
         // ── One-time migration: Config\Maps → Maps ─────────────────────────
         // Earlier builds defaulted to Config\Maps. If that folder exists with
@@ -1473,25 +1465,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 globalLayouts:  _globalLayouts,
                 profileLayouts: profileDir is not null ? new Settings.LayoutStore(Path.Combine(profileDir, "Layouts")) : null);
             await ShowGenie4ImportDialog.Handle(importVm);
-        });
-
-        // File -> Cross-Zone Connections...
-        // Opens the meta-graph editor where users curate transit links
-        // between zones (boats, climb-walls, etc.). The file lives at
-        // {MapsDirectory}/ZoneConnections.xml — same dir as the zone
-        // XMLs, so the community Maps repo absorbs it on `git pull`.
-        ZoneConnectionsCommand = ReactiveCommand.CreateFromTask(async () =>
-        {
-            var mapsDir = Mapper.MapsDirectory;
-            if (string.IsNullOrWhiteSpace(mapsDir))
-            {
-                GameText.AddSystemLine("[mapper] No Maps directory set — pick one via File → Change Maps Directory first.");
-                return;
-            }
-            var repo = new Genie.Core.Mapper.ZoneConnectionsRepository(
-                System.IO.Path.Combine(mapsDir, "ZoneConnections.xml"));
-            var vm = new ZoneConnectionsViewModel(repo, mapsDir);
-            await ShowZoneConnectionsDialog.Handle(vm);
         });
 
         // ── Layout save/load (Workspace presets) ──────────────────────────
@@ -2289,8 +2262,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 desktop.Shutdown();
         });
 
-        SetMapsDirectoryCommand     = ReactiveCommand.CreateFromTask(SetMapsDirectoryAsync);
-        OpenMapsFolderCommand       = ReactiveCommand.Create(OpenMapsFolder);
         OpenRecordingsFolderCommand = ReactiveCommand.Create(OpenRecordingsFolder);
         OpenLogInEditorCommand      = ReactiveCommand.Create(OpenLogInEditor);
         // File ▸ Open Directory: data root + active config dir (Logs/Maps/
@@ -2613,24 +2584,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             Trigger:    trigger);
     }
 
-    private void OpenMapsFolder()
-    {
-        var dir = Mapper.MapsDirectory;
-        if (string.IsNullOrWhiteSpace(dir))
-        {
-            ErrorLog.Log("OpenMapsFolder", new InvalidOperationException(
-                "Maps directory is not configured."));
-            return;
-        }
-
-        // First-run users typically haven't pulled the Maps repo yet, so
-        // OpenFolder creates the configured directory when missing.
-        OpenFolder(dir, "OpenMapsFolder");
-    }
-
     /// <summary>
     /// Opens the recordings folder in the OS file browser. Mirrors
-    /// <see cref="OpenMapsFolder"/>. Creates the directory if it doesn't
+    /// <see cref="MapperGlueViewModel.OpenMapsFolderCommand"/>. Creates the directory if it doesn't
     /// exist yet (user may have installed but never recorded).
     /// </summary>
     private void OpenRecordingsFolder() => OpenFolder(_logsDir, "OpenRecordingsFolder");
@@ -2692,44 +2648,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         }
     }
 
-
-    private async Task SetMapsDirectoryAsync()
-    {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
-            return;
-        if (desktop.MainWindow?.StorageProvider is not { } sp) return;
-
-        IStorageFolder? startLocation = null;
-        if (Directory.Exists(Mapper.MapsDirectory))
-        {
-            try   { startLocation = await sp.TryGetFolderFromPathAsync(Mapper.MapsDirectory); }
-            catch { /* picker just falls back to its default location */ }
-        }
-
-        var picked = await sp.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title              = "Choose Maps directory",
-            AllowMultiple      = false,
-            SuggestedStartLocation = startLocation,
-        });
-
-        var folder = picked?.FirstOrDefault();
-        if (folder is null) return;
-
-        var path = folder.Path.LocalPath;
-        if (string.IsNullOrWhiteSpace(path)) return;
-
-        Paths.MapsDirectory = path;
-        try   { Paths.Save(_pathsPath); }
-        catch (Exception ex) { ErrorLog.Log("SaveMapsDirectory", ex); }
-
-        // Re-point the Mapper VM and re-scan. RefreshAvailableZones runs on the
-        // current (UI) thread and is cheap; RebuildServerIdIndexAsync kicks
-        // off a background scan. Both fire off the MapsDirectory change so
-        // the auto-zone-detect index stays in sync with the new location.
-        Mapper.MapsDirectory = path;
-        Mapper.OnMapsDirectoryChanged();
-    }
 
     /// <summary>
     /// File picker for Alteration Buddy's <c>alterations.csv</c> — open when
@@ -5071,17 +4989,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         };
         _core.Config.DisconnectPopup = Display.ShowDisconnectPopup;
 
-        // #goto / #go2 … from the command bar or a script — resolve the room
-        // against the active zone and start an attended walk. UI-thread-bound
-        // because it touches the mapper VM + AutoWalk timer state.
-        _core.MapperGotoRequested     += args =>
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => Mapper.GotoByName(args));
-
-        // #mapper save/load/clear/zone/color/allowdupes/record (#146) — reset is
-        // handled in Core; the rest touch the mapper VM (zone files, canvas
-        // colours), so run on the UI thread.
-        _core.MapperCommandRequested  += args =>
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => HandleMapperCommand(args));
+        // The mapper glue: #goto / #mapper relays and the map-canvas dialog
+        // round-trips (Edit Exit, Link Rooms) — see MapperGlueViewModel.
+        MapperGlue.AttachCore(_core);
 
         // #connect / #reconnect / #lichconnect from the command bar or a script —
         // resolve to a config (reconnect-last / saved profile / explicit creds)
@@ -5090,34 +5000,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // same request through TryHandleColdConnect in SendCommand.
         _core.ConnectRequested        += req =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = HandleConnectRequest(req));
-
-        // Mapper Edit-Exit requests — user right-clicks a map node, picks
-        // "Edit Exit ▶ {verb}". MapperViewModel raises the event, we open
-        // the dialog, and on save we ask the mapper to persist the zone.
-        Mapper.EditExitRequested += (node, exit) =>
-            Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
-            {
-                var fromTitle = node.Title;
-                var toTitle   = exit.DestinationId.HasValue
-                                && _core.AutoMapper.ActiveZone.Nodes.TryGetValue(exit.DestinationId.Value, out var toNode)
-                    ? toNode.Title
-                    : "(unknown)";
-                var editVm = new EditExitViewModel(exit, fromTitle, toTitle);
-                var ok = await ShowEditExitDialog.Handle(editVm);
-                if (ok) Mapper.SaveCurrentZone();
-            });
-
-        // Mapper "Link to…": the target room was picked — ask for the command(s),
-        // then create the link. The zone stays unsaved until the user saves.
-        Mapper.LinkRoomsRequested += (from, to) =>
-            Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
-            {
-                var dlg = new LinkRoomsViewModel($"#{from.Id}  {from.Title}", $"#{to.Id}  {to.Title}");
-                if (await ShowLinkRoomsDialog.Handle(dlg))
-                    Mapper.ApplyLink(from, to, dlg.Verb, dlg.AddReturn, dlg.ReturnVerb);
-                else
-                    Mapper.BeginLinkCommand.Execute(null).Subscribe();
-            });
 
         // ── Container noun map: harvest <container target='#NNNN' title='…'/>
         // events into a per-session dict so BuildLinkEcho can substitute
@@ -6062,146 +5944,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     //   #layout default <name>         set <name> as default in its scope
     //   #layout delete <name>          delete <name> from its scope
     //   #layout reset                  built-in default layout
-    /// <summary>#mapper save/load/clear/zone/color/allowdupes/record/path (#146, #498),
-    /// dispatched on the UI thread from the command engine (`reset` is handled in
-    /// Core). Unknown subcommands echo usage; nothing reaches the game.</summary>
-    private void HandleMapperCommand(string args)
-    {
-        void Echo(string m) => GameText.AddSystemLine(m);
-        var parts = (args ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var sub   = parts.Length > 0 ? parts[0].ToLowerInvariant() : "";
-
-        switch (sub)
-        {
-            case "save":
-                Mapper.SaveCurrentZone();
-                Echo($"[mapper] {Mapper.LoadStatus}");
-                break;
-
-            case "load":
-                var reloaded = Mapper.ReloadActiveZone();
-                Echo(reloaded is null ? "[mapper] No zone loaded." : $"[mapper] Reloaded {reloaded}.");
-                break;
-
-            // Second half of `#mapper reset` (Core already re-resolved the room).
-            // Reload the zone from disk so arcs lost in memory come back — unless
-            // Record mode holds unsaved work in memory (MapperViewModel decides).
-            case "reset":
-                if (Mapper.ReloadForReset() is { } resetMsg) Echo(resetMsg);
-                break;
-
-            case "clear":
-                Mapper.ClearActiveZone();
-                Echo("[mapper] Current zone cleared in memory — #mapper save to persist, or #mapper load to undo.");
-                break;
-
-            case "zone":
-                if (parts.Length > 1)
-                {
-                    var target = string.Join(" ", parts.Skip(1));
-                    Echo(Mapper.SwitchZone(target)
-                        ? $"[mapper] Zone: {Mapper.ZoneName} (id {Mapper.DisplayedZoneId})"
-                        : $"[mapper] No zone matching '{target}'.");
-                }
-                // DisplayedZoneId, not CurrentZoneId: this reports the map that
-                // is loaded, and CurrentZoneId is deliberately held at the
-                // character's zone while browsing (#273).
-                else Echo($"[mapper] Current zone: {Mapper.ZoneName} (id {Mapper.DisplayedZoneId})");
-                break;
-
-            case "color":
-            case "colour":
-                HandleMapperColor(parts, Echo);
-                break;
-
-            case "allowdupes":
-                var dup = parts.Length > 1 ? ParseOnOff(parts[1], Mapper.AllowDuplicate) : !Mapper.AllowDuplicate;
-                Mapper.AllowDuplicate = dup;
-                Echo($"[mapper] Allow duplicate rooms: {(dup ? "on" : "off")}");
-                break;
-
-            case "record":
-                // Record (auto-map as you walk) = `automapperrecord`; `automapper`
-                // is the mapper's on/off switch, as in Genie 4 (#401).
-                var rec = parts.Length > 1 ? ParseOnOff(parts[1], _core!.Config.AutoMapperRecord) : !_core!.Config.AutoMapperRecord;
-                _core.Config.SetSetting("automapperrecord", rec.ToString(), showException: false);
-                Echo($"[mapper] Record (auto-map as you walk): {(rec ? "on" : "off")}");
-                break;
-
-            // Room tags — the write path for #goto @tag. `#mapper tag add bank`
-            // tags the current room; `#mapper tags` lists the zone's tags.
-            case "tag":
-                Echo(Mapper.TagCommand(parts.Length > 1 ? parts[1] : "",
-                                       parts.Length > 2 ? string.Join(" ", parts.Skip(2)) : ""));
-                break;
-            case "tags":
-                Echo(Mapper.TagCommand("zone", ""));
-                break;
-
-            // Genie 4 `#automapper note <text>` (and its label/notes/labels
-            // aliases): append a #goto note to the current room; bare = list.
-            case "note": case "notes": case "label": case "labels":
-                Echo(Mapper.NoteCommand(RestAfterFirstToken(args)));
-                break;
-
-            // Genie 4 `#mapper path <id>`: the path to a room, into $mapperpath (#498).
-            case "path":
-                Echo(Mapper.PathCommand(parts.Length > 1 ? parts[1] : ""));
-                break;
-
-            // Return portals (a connection marked "returns you to where you came from"):
-            // show where each would take you now, or forget the remembered origins.
-            case "portal": case "portals":
-                if (parts.Length > 1 && parts[1].Equals("clear", StringComparison.OrdinalIgnoreCase))
-                {
-                    Mapper.PortalOrigins.Clear();
-                    Echo("[mapper] Portal origins cleared.");
-                }
-                else if (Mapper.PortalOrigins.Origins.Count == 0)
-                    Echo("[mapper] No portal origin remembered — a return portal is used only after you enter a zone through a portal.");
-                else
-                    foreach (var kv in Mapper.PortalOrigins.Origins)
-                        Echo($"[mapper] Return portal in {kv.Key} → {kv.Value.Zone} room {kv.Value.Room}");
-                break;
-
-            default:
-                Echo("[mapper] Usage: #mapper reset | save | load | clear | zone [<id|name>] | " +
-                     "color <bg|text> <colour> | allowdupes [on|off] | record [on|off] | " +
-                     "tag add|remove <tag> | tag list | tags | note [<text>] | path <room id> | portal [clear]");
-                break;
-        }
-    }
-
-    private void HandleMapperColor(string[] parts, Action<string> echo)
-    {
-        if (parts.Length < 3) { echo("[mapper] Usage: #mapper color <bg|text> <colour>"); return; }
-        if (!Avalonia.Media.Color.TryParse(parts[2], out var c)) { echo($"[mapper] Not a colour: {parts[2]}"); return; }
-        switch (parts[1].ToLowerInvariant())
-        {
-            case "bg": case "background": Mapper.MapBackground = c; echo($"[mapper] Map background: {parts[2]}"); break;
-            case "text": case "fg": case "foreground": Mapper.MapTextColor = c; echo($"[mapper] Map text colour: {parts[2]}"); break;
-            default: echo("[mapper] Usage: #mapper color <bg|text> <colour>"); break;
-        }
-    }
-
-    /// <summary>Everything after the first whitespace-delimited token of
-    /// <paramref name="args"/>, original spacing and case intact — for
-    /// subcommands whose argument is free text (a room note).</summary>
-    private static string RestAfterFirstToken(string? args)
-    {
-        var s = (args ?? string.Empty).TrimStart();
-        var cut = s.IndexOfAny(new[] { ' ', '\t' });
-        return cut < 0 ? string.Empty : s[(cut + 1)..].Trim();
-    }
-
-    /// <summary>Parse an on/off/toggle flag argument; anything unrecognised toggles.</summary>
-    private static bool ParseOnOff(string token, bool current) => token.ToLowerInvariant() switch
-    {
-        "on" or "true" or "yes" or "1"  => true,
-        "off" or "false" or "no" or "0" => false,
-        _                               => !current,
-    };
-
     internal void HandleLayoutCommand(string args)
     {
         var trimmed = (args ?? string.Empty).Trim();

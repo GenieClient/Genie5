@@ -264,7 +264,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 ctx.SetOutput(System.Reactive.Unit.Default);
             }));
 
-            d(ViewModel!.ShowEditExitDialog.RegisterHandler(async ctx =>
+            d(ViewModel!.MapperGlue.ShowEditExitDialog.RegisterHandler(async ctx =>
             {
                 try
                 {
@@ -279,7 +279,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 }
             }));
 
-            d(ViewModel!.ShowLinkRoomsDialog.RegisterHandler(async ctx =>
+            d(ViewModel!.MapperGlue.ShowLinkRoomsDialog.RegisterHandler(async ctx =>
             {
                 try
                 {
@@ -294,7 +294,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 }
             }));
 
-            d(ViewModel!.ShowZoneConnectionsDialog.RegisterHandler(async ctx =>
+            d(ViewModel!.MapperGlue.ShowZoneConnectionsDialog.RegisterHandler(async ctx =>
             {
                 try
                 {
