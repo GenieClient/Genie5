@@ -1,6 +1,5 @@
 ﻿using System.Reactive.Linq;
 using System.Reflection;
-using Genie.Core.AI;
 using Genie.Core.Aliases;
 using Genie.Core.Classes;
 using Genie.Core.Commanding;
@@ -197,9 +196,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
 
     // Stored at construction so BuildConnection() can (re)build the per-connection
     // layer on each connect: the logger factory makes new GameConnection/parser/
-    // state-engine loggers; the AI config (if any) gates a fresh AiContextBuffer.
+    // state-engine loggers.
     private readonly ILoggerFactory _loggerFactory;
-    private readonly AiConfig?      _aiConfig;
 
     /// <summary>Loaded configuration. Survives across sessions.</summary>
     public GenieConfig Config { get; }
@@ -396,10 +394,6 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// <summary>Current live game state snapshot. One persistent instance for the
     /// core's life (reset in place per connect), so consumers can hold it by ref.</summary>
     public Models.GameState             State           => _state;
-
-    /// <summary>AI context buffer and analyzer. Null until a connect builds it (and
-    /// only when an AiConfig was provided). Rebuilt per connect.</summary>
-    public AiContextBuffer?             AiBuffer        { get; private set; }
 
     /// <summary>Resolved per-character profile directory chosen at construction time.</summary>
     public string                       ProfileDirectory { get; private set; } = string.Empty;
@@ -605,12 +599,10 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
 
     public GenieCore(
         string?         dataDirectoryOverride = null,
-        AiConfig?       aiConfig      = null,
         ILoggerFactory? loggerFactory = null,
         bool?           gameThreadOverride = null)
     {
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
-        _aiConfig      = aiConfig;
 
         // ── Config (data root fixed for the whole app session) ─────────────────
         // The root is the discovered AppData/portable location, or an explicit
@@ -1398,15 +1390,9 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             });
         }
 
-        // ── AI buffer (optional) ───────────────────────────────────────────────
-        if (_aiConfig is not null)
-        {
-            AiBuffer = new AiContextBuffer(
-                connection.AiRawStream,
-                _state,
-                _aiConfig,
-                lf.CreateLogger<AiContextBuffer>());
-        }
+        // AI lives in the optional Genie.Ai assembly (public #609): a host that
+        // enables an AI surface constructs its AiContextBuffer over the
+        // persistent RawXmlStream relay below — Core knows nothing about it.
 
         // ── Relay feeds (LAST — so the internal consumers above run before UI) ───
         // Forward THIS connection's streams into the persistent relay subjects the
@@ -2583,7 +2569,6 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         _globalsSync?.Dispose();     _globalsSync     = null;
         _skillHistory?.Dispose();    _skillHistory    = null;
         _mapperAdapter?.Dispose();   _mapperAdapter   = null;
-        AiBuffer?.Dispose();         AiBuffer         = null;
         WindowLogs.CloseAll();       // write the tail, release the files (#270)
         _stateEngine?.Dispose();     _stateEngine     = null;
         _parser?.Dispose();          _parser          = null;
@@ -2690,17 +2675,6 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// connection down and builds a fresh one.</summary>
     public Task DisconnectAsync()
         => _connection?.DisconnectAsync() ?? Task.CompletedTask;
-
-    /// <summary>
-    /// Toggle the AI raw stream pipe without disconnecting.
-    /// When disabled, AI processing is suspended but the game connection and parser continue.
-    /// No-op while disconnected (the pipe lives on the per-connection layer).
-    /// </summary>
-    public bool AiPipeEnabled
-    {
-        get => _connection?.AiPipeEnabled ?? false;
-        set { if (_connection is not null) _connection.AiPipeEnabled = value; }
-    }
 
     /// <summary>
     /// Attach or detach the mapper's room-resolution trace to match

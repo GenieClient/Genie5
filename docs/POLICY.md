@@ -63,7 +63,8 @@ keyboard, never an absence enabler.
 
 ### 2. No agentive AI control
 
-The AI integration in `Genie.Core.AI.AiContextBuffer` reads the game stream
+The AI integration in `Genie.Ai.AiContextBuffer` (an optional assembly that
+no shipped build loads — #609) reads the game stream
 and produces text suggestions. It does **not** and **must not** call
 `Commands.ProcessInput` directly or by any indirect path. AI responses are
 displayed to the user, who decides what to type.
@@ -98,7 +99,8 @@ constructs an `AppBuilder` configured for desktop runtime.
 
 ### 5. No shipping other players' speech to external services
 
-The `AiContextBuffer` is the only component that sends game-text content
+The `AiContextBuffer` (in the optional `Genie.Ai` assembly, which no shipped
+build references) is the only component that sends game-text content
 off-machine, and it's:
 
 - **Default OFF.** Opt-in checkbox in Settings with a one-page privacy

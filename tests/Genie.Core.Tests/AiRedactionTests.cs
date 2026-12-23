@@ -3,7 +3,7 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
 using System.Threading.Tasks;
-using Genie.Core.AI;
+using Genie.Ai;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 

@@ -5512,9 +5512,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _sessionDataRoot = rootProfile is { DataDirectory.Length: > 0 } ? rootProfile.DataDirectory : "";
         // A test's data folder reaches the core too. Without it the core of a
         // test looked up the real per-user folder and read its settings.cfg.
+        // No AI surface in this host: the App deliberately does NOT reference
+        // the optional Genie.Ai assembly (public #609), so the LLM client
+        // library never ships in its build.
         _core = new GenieCore(
             dataDirectoryOverride: string.IsNullOrEmpty(_sessionDataRoot) ? _testDataRoot : _sessionDataRoot,
-            aiConfig:              null,
             loggerFactory:         null);
 
         // This host owns the whole two-layer rule load (#257): global +

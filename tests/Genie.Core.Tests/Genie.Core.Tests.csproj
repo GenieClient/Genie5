@@ -22,6 +22,9 @@
        (logging abstractions, System.Reactive, …) now flow normally. -->
   <ItemGroup>
     <ProjectReference Include="../../src/Genie.Core/Genie.Core.csproj" />
+    <!-- The optional AI assembly (public #609) — referenced so AiRedactionTests
+         can pin gate G2 on its send path. -->
+    <ProjectReference Include="../../src/Genie.Ai/Genie.Ai.csproj" />
     <ProjectReference Include="../Genie.TestPlugin/Genie.TestPlugin.csproj" />
     <ProjectReference Include="../Genie.TestPlugin.Update/Genie.TestPlugin.Update.csproj" Aliases="updated" />
     <ProjectReference Include="../Genie.TestPlugin.NewerHost/Genie.TestPlugin.NewerHost.csproj" Aliases="newerhost" />

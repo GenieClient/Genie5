@@ -2,19 +2,19 @@ using System.Collections.Concurrent;
 using System.Reactive.Linq;
 using System.Text;
 using Anthropic.SDK;
-using Anthropic.SDK.Constants;
 using Anthropic.SDK.Messaging;
+using Genie.Core.Capture;
 using Genie.Core.Models;
 using Microsoft.Extensions.Logging;
 
-namespace Genie.Core.AI;
+namespace Genie.Ai;
 
 /// <summary>
 /// Buffers raw XML from the game stream and sends it to the configured AI
 /// service for:
 ///
 ///   1. <b>Parser analysis</b> — identify unknown / poorly-parsed tags so we can
-///      improve <see cref="Parser.DrXmlParser"/> and <see cref="Events.GameEvents"/>.
+///      improve <see cref="Genie.Core.Parser.DrXmlParser"/> and the typed game events.
 ///
 ///   2. <b>Gameplay analysis</b> — summarise what is happening and surface insights
 ///      (combat efficiency, skill training opportunities, roleplay suggestions).
@@ -43,7 +43,7 @@ namespace Genie.Core.AI;
 ///     licensed to Simu, not to us.
 ///     <b>ENFORCED:</b> every analysis send goes through
 ///     <see cref="SnapshotRedactedBuffer"/>, which runs
-///     <see cref="Capture.CaptureRedactor.RedactRawXml"/> over the whole
+///     <see cref="CaptureRedactor.RedactRawXml"/> over the whole
 ///     snapshot before truncation. No unredacted-snapshot method exists on
 ///     this class; keep it that way — a new send surface must reuse
 ///     <see cref="SnapshotRedactedBuffer"/>.
@@ -71,7 +71,7 @@ public sealed class AiContextBuffer : IDisposable
     private readonly ILogger<AiContextBuffer>  _log;
     private readonly AnthropicClient           _anthropic;
     private readonly AiConfig                  _cfg;
-    private readonly Models.GameState          _gameState;
+    private readonly GameState                 _gameState;
 
     // ── Rolling XML buffer (thread-safe) ────────────────────────────────────
     private readonly ConcurrentQueue<string> _rawChunks = new();
@@ -86,7 +86,7 @@ public sealed class AiContextBuffer : IDisposable
 
     public AiContextBuffer(
         IObservable<string>      rawXmlStream,
-        Models.GameState         gameState,
+        GameState                gameState,
         AiConfig                 cfg,
         ILogger<AiContextBuffer> log)
     {
@@ -210,7 +210,7 @@ public sealed class AiContextBuffer : IDisposable
     /// <summary>
     /// The ONLY path from the raw buffer to an external send — gate G2 enforced
     /// by construction. Snapshot (non-destructive) → drop an orphan stream-block
-    /// head → <see cref="Capture.CaptureRedactor.RedactRawXml"/> → truncate.
+    /// head → <see cref="CaptureRedactor.RedactRawXml"/> → truncate.
     /// <para>Order is load-bearing twice over. The buffer's memory trim can
     /// dequeue an opening <c>&lt;pushStream&gt;</c> and leave its social body
     /// sitting bare at the head, where the span regexes can't see it — so a head
@@ -238,7 +238,7 @@ public sealed class AiContextBuffer : IDisposable
 
         // Fresh redactor per snapshot: its hit counters are mutable, and the
         // timer and a manual Analyze can snapshot concurrently.
-        full = new Capture.CaptureRedactor().RedactRawXml(full);
+        full = new CaptureRedactor().RedactRawXml(full);
 
         // Limit to last N characters so we don't send huge prompts.
         if (full.Length <= _cfg.MaxContextChars)

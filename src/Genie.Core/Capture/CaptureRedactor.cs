@@ -7,13 +7,14 @@ namespace Genie.Core.Capture;
 ///
 /// <para>
 /// This is the concrete implementation of policy gate <b>G2</b> documented on
-/// <see cref="AI.AiContextBuffer"/>: <i>"strip other-player content before any
-/// external send."</i> Per Simu's ToS, public-area player utterances are
-/// licensed to Simu, not to us — and the project's hard-never list includes
-/// "no shipping other players' speech to an external AI service." An analyst capture
-/// exists precisely so an analyst can read it, so the redactor runs by default on anything
-/// destined for the capture folder. It is intentionally reusable: the AI
-/// pipeline's eventual G2 filter should call <see cref="RedactRawXml"/> too.
+/// the optional Genie.Ai assembly's <c>AiContextBuffer</c>: <i>"strip
+/// other-player content before any external send."</i> Per Simu's ToS,
+/// public-area player utterances are licensed to Simu, not to us — and the
+/// project's hard-never list includes "no shipping other players' speech to an
+/// external AI service." An analyst capture exists precisely so an analyst can
+/// read it, so the redactor runs by default on anything destined for the
+/// capture folder. It is deliberately reusable, and the AI pipeline's send
+/// path calls <see cref="RedactRawXml"/> too (its <c>SnapshotRedactedBuffer</c>).
 /// </para>
 ///
 /// <para>Three surfaces across the two capture artifacts:</para>

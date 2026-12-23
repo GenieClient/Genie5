@@ -648,11 +648,13 @@ Tracked as [#597](https://github.com/GenieClient/Genie5/issues/597), aimed at 5.
 
 An advisory panel that surfaces suggestions (trigger/alias ideas from
 highlighted text; "your buff expires in 90 seconds") the user reads and chooses
-to apply. The Core AI foundation (`AiConfig`, `AiContextBuffer`) exists, but the
-advisory/agentive wall and the redaction enforcement (Horizon 1 Track A) must
-land **first**. Advisory-only ships behind a ToS read; the agentive path is a
-hard never. The first step, moving the AI pipeline out of `Genie.Core` into an
-optional assembly with redaction on its send path, is [#609](https://github.com/GenieClient/Genie5/issues/609).
+to apply. The AI foundation (`AiConfig`, `AiContextBuffer`) exists, and the
+first step — moving it out of `Genie.Core` into the optional `Genie.Ai`
+assembly with redaction enforced on its send path
+([#609](https://github.com/GenieClient/Genie5/issues/609)) — is **done**: no
+shipped build references the assembly, and the G2 redaction tests pin the send
+path. Advisory-only still ships only behind a ToS read plus the opt-in UI and
+privacy disclosure (gates G1/G5); the agentive path is a hard never.
 
 ### Cloud sync / cross-device profiles ⚠ compliance-gated
 

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Genie.App/Genie.App.csproj" />
+    <Project Path="src/Genie.Ai/Genie.Ai.csproj" />
     <Project Path="src/Genie.Core/Genie.Core.csproj" />
     <Project Path="src/Genie.Plugins.Abstractions/Genie.Plugins.Abstractions.csproj" />
   </Folder>

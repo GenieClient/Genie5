@@ -25,6 +25,9 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Genie.Core/Genie.Core.csproj" />
+    <!-- The harness is an AI-enabled host (the .parser/.insight/.ai commands),
+         so unlike the App it references the optional Genie.Ai assembly. -->
+    <ProjectReference Include="../../src/Genie.Ai/Genie.Ai.csproj" />
   </ItemGroup>
 
 </Project>

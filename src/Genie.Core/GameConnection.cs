@@ -14,7 +14,8 @@ namespace Genie.Core.Connection;
 ///   - Perform SGE auth (DirectSGE mode) or connect straight to the headless Lich / replay
 ///   - Read the raw XML byte stream, accumulate into lines/tags
 ///   - Publish every raw XML chunk to <see cref="RawXmlStream"/> for the parser
-///   - Publish every raw XML chunk to <see cref="AiRawStream"/> for the AI analyzer
+///     (and, via GenieCore's persistent relay, any optional consumer — e.g. the
+///     Genie.Ai assembly's analyzer, public #609)
 ///   - Handle reconnection on drop
 ///   - Send commands back to the game server
 ///
@@ -35,14 +36,6 @@ public sealed class GameConnection : IAsyncDisposable
     /// </summary>
     private readonly Subject<string> _rawXmlSubject  = new();
     public IObservable<string> RawXmlStream => _rawXmlSubject;
-
-    /// <summary>
-    /// Mirror of RawXmlStream specifically for the AI pipeline.
-    /// Exists as a separate subject so the AI pipe can be suspended/resumed
-    /// without affecting the parser pipeline.
-    /// </summary>
-    private readonly Subject<string> _aiRawSubject   = new();
-    public IObservable<string> AiRawStream  => _aiRawSubject;
 
     /// <summary>
     /// Every command actually written to the socket, in wire order, published
@@ -136,13 +129,6 @@ public sealed class GameConnection : IAsyncDisposable
     /// <summary>The port paired with <see cref="ResolvedGameHost"/>; surfaced as
     /// <c>$gameport</c>. 0 until first connect.</summary>
     public int ResolvedGamePort { get; private set; }
-
-    // ── AI pipe toggle ───────────────────────────────────────────────────────
-    /// <summary>
-    /// When false, raw XML is NOT forwarded to AiRawStream.
-    /// Lets users disable AI processing without a reconnection.
-    /// </summary>
-    public bool AiPipeEnabled { get; set; } = true;
 
     /// <summary>When set, every chunk/state publication is marshaled onto this
     /// loop (the #251 game thread) instead of firing inline on the read-loop
@@ -692,10 +678,6 @@ public sealed class GameConnection : IAsyncDisposable
         {
             // Always publish to the parser stream
             _rawXmlSubject.OnNext(chunk);
-
-            // Conditionally publish to the AI stream
-            if (AiPipeEnabled)
-                _aiRawSubject.OnNext(chunk);
         }
         catch (ObjectDisposedException) { }
         catch (Exception ex)
@@ -755,7 +737,6 @@ public sealed class GameConnection : IAsyncDisposable
         }
 
         _rawXmlSubject.Dispose();
-        _aiRawSubject.Dispose();
         _sentSubject.Dispose();
         _readEndSubject.Dispose();
         _stateSubject.Dispose();

@@ -47,7 +47,7 @@ using System.Reactive.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using Genie.Core;
-using Genie.Core.AI;
+using Genie.Ai;
 using Genie.Core.Connection;
 using Genie.Core.Events;
 using Genie.Core.Extensions;
@@ -605,7 +605,15 @@ if (aiCfg is null)
 
 // Persistent core: build once (data root fixed from the connection's override),
 // then ConnectAsync(connCfg) builds the per-connection layer and dials.
-await using var core = new GenieCore(connCfg.DataDirectoryOverride, aiCfg, loggerFactory);
+await using var core = new GenieCore(connCfg.DataDirectoryOverride, loggerFactory);
+
+// The harness is an AI-enabled HOST (public #609): Core knows nothing about
+// AI, so the host constructs the optional assembly's buffer itself, over the
+// core's persistent raw-XML relay (which survives reconnects — one wiring
+// outlives every session the harness dials).
+using var aiBuffer = aiCfg is null ? null : new AiContextBuffer(
+    core.RawXmlStream, core.State, aiCfg,
+    loggerFactory.CreateLogger<AiContextBuffer>());
 
 // ── Tracker verification hook (opt-in: GENIE_VERIFY_TRACKERS=1) ───────────────
 // Observe the built-in trackers' window renders so a REPLAY can prove
@@ -731,9 +739,9 @@ core.ConnectionState.Subscribe(e =>
 });
 
 // AI results
-if (core.AiBuffer is not null)
+if (aiBuffer is not null)
 {
-    core.AiBuffer.AnalysisReady += (_, result) =>
+    aiBuffer.AnalysisReady += (_, result) =>
     {
         Console.ForegroundColor = ConsoleColor.Cyan;
         Console.WriteLine($"\n═══ AI [{result.Mode}] ═══");
@@ -928,17 +936,17 @@ while (!cts.IsCancellationRequested)
 
     switch (line)
     {
-        case ".parser" when core.AiBuffer is not null:
-            await core.AiBuffer.AnalyzeAsync(AiAnalysisMode.ParserAnalysis, cts.Token);
+        case ".parser" when aiBuffer is not null:
+            await aiBuffer.AnalyzeAsync(AiAnalysisMode.ParserAnalysis, cts.Token);
             break;
 
-        case ".insight" when core.AiBuffer is not null:
-            await core.AiBuffer.AnalyzeAsync(AiAnalysisMode.GameplayInsight, cts.Token);
+        case ".insight" when aiBuffer is not null:
+            await aiBuffer.AnalyzeAsync(AiAnalysisMode.GameplayInsight, cts.Token);
             break;
 
-        case ".drain" when core.AiBuffer is not null:
+        case ".drain" when aiBuffer is not null:
         {
-            var xml = core.AiBuffer.DrainBuffer();
+            var xml = aiBuffer.DrainBuffer();
             Console.WriteLine($"[DRAIN] {xml.Length:N0} chars cleared from AI buffer.");
             break;
         }
@@ -948,11 +956,11 @@ while (!cts.IsCancellationRequested)
             break;
 
         default:
-            if (line.StartsWith(".ai ") && core.AiBuffer is not null)
+            if (line.StartsWith(".ai ") && aiBuffer is not null)
             {
                 var question = line[4..].Trim();
                 Console.WriteLine("[AI] Thinking...");
-                var answer = await core.AiBuffer.AskAsync(question, cts.Token);
+                var answer = await aiBuffer.AskAsync(question, cts.Token);
                 Console.ForegroundColor = ConsoleColor.Cyan;
                 Console.WriteLine($"[AI] {answer}");
                 Console.ResetColor();
@@ -1038,7 +1046,7 @@ static void PrintHelp()
 // Returns true iff every check passed.
 static async Task<bool> RunDropRepro(ConnectionConfig cfg, bool watchdog, ILoggerFactory lf)
 {
-    await using var core = new GenieCore(cfg.DataDirectoryOverride, null, lf);
+    await using var core = new GenieCore(cfg.DataDirectoryOverride, loggerFactory: lf);
 
     var disconnected     = new TaskCompletionSource();
     string? connectedVal = null, disconnectedVal = null;
@@ -1108,7 +1116,7 @@ static async Task<bool> RunDropRepro(ConnectionConfig cfg, bool watchdog, ILogge
 // instances throughout. Returns true iff every check passed.
 static async Task<bool> RunReconnectRepro(string sessionFile, ILoggerFactory lf)
 {
-    await using var core = new GenieCore(dataDirectoryOverride: null, aiConfig: null, loggerFactory: lf);
+    await using var core = new GenieCore(dataDirectoryOverride: null, loggerFactory: lf);
 
     var scriptsBefore  = core.Scripts;
     var commandsBefore = core.Commands;
@@ -1735,7 +1743,7 @@ static async Task<bool> RunParseRepro(ILoggerFactory lf)
     try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { /* best effort */ }
     Directory.CreateDirectory(root);
 
-    await using var core = new GenieCore(dataDirectoryOverride: root, aiConfig: null, loggerFactory: lf);
+    await using var core = new GenieCore(dataDirectoryOverride: root, loggerFactory: lf);
 
     var echoed    = new List<string>();   // host echoes (incl. a trigger action's #echo)
     var scriptOut = new List<string>();   // script-originated output (echo from inside a script)

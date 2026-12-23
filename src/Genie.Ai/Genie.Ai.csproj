@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Genie.Ai</AssemblyName>
+    <RootNamespace>Genie.Ai</RootNamespace>
+
+    <!-- The OPTIONAL AI analysis assembly (public #609). Genie.Core stays a
+         pure, embeddable library: it exposes the raw-stream observable and
+         knows nothing about AI. A host that enables an AI surface references
+         this assembly and constructs AiContextBuffer over the core's streams;
+         a host that doesn't (the App today) never loads it, so the LLM client
+         library and its dependency tree stay out of that host's build.
+         The advisory-only rules in docs/POLICY.md (redaction before any
+         external send, never driving input) are enforced INSIDE this
+         assembly — see the release gates on AiContextBuffer. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The G2 redaction tests (AiRedactionTests) assert on the internal
+         snapshot and send seam. -->
+    <InternalsVisibleTo Include="Genie.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Genie.Core\Genie.Core.csproj" />
+    <!-- The LLM client package, quarantined in this assembly so no shipped
+         build carries it. -->
+    <PackageReference Include="Anthropic.SDK" Version="5.10.0" />
+  </ItemGroup>
+
+</Project>
