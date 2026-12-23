@@ -40,7 +40,7 @@
         <Separator/>
         <MenuItem Header="_Auto Log"
                   ToggleType="CheckBox"
-                  IsChecked="{Binding AutoLogEnabled, Mode=TwoWay}"
+                  IsChecked="{Binding Session.AutoLogEnabled, Mode=TwoWay}"
                   ToolTip.Tip="Automatically write the rendered game text (what you see in the Game window) to AppData/Genie5/Logs/ — one file per character per day; same-day sessions append. Same as `#config autolog`; saved to settings.cfg. Takes effect immediately, even mid-session."/>
         <MenuItem Header="_Record Session (raw XML)"
                   ToggleType="CheckBox"
