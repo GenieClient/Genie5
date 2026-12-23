@@ -120,12 +120,23 @@ public static class TtsVoiceList
 
     /// <summary>Find a voice by what a user typed for <c>#tts use</c>: its saved
     /// value, its exact name, then a unique name prefix / substring match
-    /// ("zira" → "Microsoft Zira Desktop"). Null when nothing (or more than one
-    /// fuzzy candidate) matches.</summary>
+    /// ("zira" → "Microsoft Zira Desktop" when that is the only Zira). Null when
+    /// nothing, or more than one fuzzy candidate, matches; <see cref="Candidates"/>
+    /// tells those two apart.</summary>
     public static TtsVoiceOption? Find(IReadOnlyList<TtsVoiceOption> voices, string typed)
     {
+        var c = Candidates(voices, typed);
+        return c.Count == 1 ? c[0] : null;
+    }
+
+    /// <summary>Every voice <paramref name="typed"/> could mean: the exact match
+    /// alone when there is one (so "Microsoft Zira" still wins beside "Microsoft
+    /// Zira Desktop"), else every voice whose name contains it. Empty when
+    /// nothing matches; more than one entry means the name is ambiguous.</summary>
+    public static IReadOnlyList<TtsVoiceOption> Candidates(IReadOnlyList<TtsVoiceOption> voices, string typed)
+    {
         var t = (typed ?? "").Trim();
-        if (t.Length == 0) return null;
+        if (t.Length == 0) return Array.Empty<TtsVoiceOption>();
         var (backend, name) = TtsVoiceSetting.Parse(t);
         bool explicitBackend = t.StartsWith(backend + ":", StringComparison.OrdinalIgnoreCase);
         var pool = explicitBackend
@@ -135,13 +146,19 @@ public static class TtsVoiceList
         var exact = pool.FirstOrDefault(v =>
             string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(v.Display, name, StringComparison.OrdinalIgnoreCase));
-        if (exact is not null) return exact;
+        if (exact is not null) return new[] { exact };
 
-        var fuzzy = pool.Where(v =>
+        return pool.Where(v =>
             v.Name.Contains(name, StringComparison.OrdinalIgnoreCase) ||
             v.Display.Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
-        return fuzzy.Count == 1 ? fuzzy[0] : null;
     }
+
+    /// <summary>The <c>#tts use</c> reply when <paramref name="typed"/> matches
+    /// more than one voice: name them all and say how to pick one.</summary>
+    public static string AmbiguousMessage(string typed, IReadOnlyList<TtsVoiceOption> candidates) =>
+        $"[tts] '{typed}' matches more than one voice: " +
+        string.Join(", ", candidates.Select(c => c.Display)) +
+        $". Type the full name, e.g. #tts use {candidates[0].Display}";
 }
 
 /// <summary>What the worker should speak with for the saved selection.</summary>

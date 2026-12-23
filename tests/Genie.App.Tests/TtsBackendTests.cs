@@ -311,6 +311,43 @@ public sealed class TtsBackendTests : IDisposable
         Assert.Equal(expected, TtsVoiceList.Find(voices, typed)?.Name);
     }
 
+    // Windows often ships both "Microsoft Zira" and "Microsoft Zira Desktop".
+    private static IReadOnlyList<TtsVoiceOption> TwoZiras() =>
+        new FakeBackend("system", "system", "Microsoft David", "Microsoft Zira", "Microsoft Zira Desktop").Voices;
+
+    [Fact]
+    public void A_part_that_fits_two_voices_lists_both_and_picks_neither()
+    {
+        var c = TtsVoiceList.Candidates(TwoZiras(), "zira");
+        Assert.Equal(new[] { "Microsoft Zira", "Microsoft Zira Desktop" }, c.Select(v => v.Name));
+        Assert.Null(TtsVoiceList.Find(TwoZiras(), "zira"));
+    }
+
+    [Fact]
+    public void The_full_name_wins_even_when_a_longer_name_contains_it()
+    {
+        Assert.Equal("Microsoft Zira", Assert.Single(TtsVoiceList.Candidates(TwoZiras(), "microsoft zira")).Name);
+        Assert.Equal("Microsoft Zira Desktop", TtsVoiceList.Find(TwoZiras(), "zira desktop")?.Name);
+    }
+
+    [Fact]
+    public void Nothing_matching_gives_no_candidates()
+    {
+        Assert.Empty(TtsVoiceList.Candidates(TwoZiras(), "hazel"));
+        Assert.Empty(TtsVoiceList.Candidates(TwoZiras(), "  "));
+    }
+
+    [Fact]
+    public void The_ambiguous_reply_names_every_match_and_the_way_out()
+    {
+        var c = TtsVoiceList.Candidates(TwoZiras(), "zira");
+        var msg = TtsVoiceList.AmbiguousMessage("zira", c);
+        Assert.Contains("'zira' matches more than one voice", msg);
+        Assert.Contains("Microsoft Zira, Microsoft Zira Desktop", msg);
+        Assert.Contains("#tts use Microsoft Zira", msg);
+        Assert.DoesNotContain("isn't installed", msg);
+    }
+
     [Fact]
     public void Piper_voice_folder_lists_catalog_voices_by_short_name_then_raw_folders()
     {

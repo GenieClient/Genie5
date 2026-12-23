@@ -77,6 +77,11 @@
   is no longer recompiled on every room update, which matters most in busy rooms
   and long lines. Thanks @vidde7
   ([#587](https://github.com/GenieClient/Genie5/issues/587)).
+- **`#tts use` names every voice a short name could mean.** On a computer with
+  both Microsoft Zira and Microsoft Zira Desktop, `#tts use zira` said the
+  voice "isn't installed". It now lists the matching voices and asks for the
+  full name; `#tts use Microsoft Zira` picks that one even beside the Desktop
+  voice.
 - **Name highlights and preset colours saved with `#names save` or `#preset save`,
   or brought over by the Genie 4 import, load at connect.** They were written to
   `names.cfg` and `presets.cfg`, which connect never read, so they were gone after

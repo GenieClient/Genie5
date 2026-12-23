@@ -46,9 +46,13 @@ Pick one in the **Text-to-Speech** tab, or by name:
 
 ```
 #tts voices                 list everything, system voices included
-#tts use zira               any unique part of the name works
-#tts use Microsoft Zira Desktop
+#tts use mark               any unique part of the name works
+#tts use Microsoft Zira     the full name always works
 ```
+
+If a part of a name fits more than one voice (many Windows computers have both
+Microsoft Zira and Microsoft Zira Desktop), `#tts use` lists the voices it
+matched and asks for the full name.
 
 The downloaded (Piper) voices stay the default. If the system voice you picked
 is later uninstalled, Genie says so once and speaks with a Piper voice instead.

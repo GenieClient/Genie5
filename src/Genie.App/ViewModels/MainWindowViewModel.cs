@@ -5386,16 +5386,27 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 }
 
                 // Then the computer's own voices (public #368): exact name, or a
-                // unique part of one ("zira").
-                if (_tts is not null &&
-                    Services.TtsVoiceList.Find(
-                        _tts.ListVoices().Where(o => o.Backend == Services.TtsVoiceSetting.SystemBackend).ToList(),
-                        typed) is { } sys)
+                // unique part of one ("zira"). A part that fits several voices
+                // (Microsoft Zira + Microsoft Zira Desktop) names them all
+                // instead of claiming nothing is installed.
+                if (_tts is not null)
                 {
-                    _core.Config.TtsVoice = sys.SettingValue;
-                    _tts.Reset();
-                    Echo($"[tts] now using {_tts.Label(sys)}. Persists when settings are saved.");
-                    break;
+                    var matches = Services.TtsVoiceList.Candidates(
+                        _tts.ListVoices().Where(o => o.Backend == Services.TtsVoiceSetting.SystemBackend).ToList(),
+                        typed);
+                    if (matches.Count == 1)
+                    {
+                        var sys = matches[0];
+                        _core.Config.TtsVoice = sys.SettingValue;
+                        _tts.Reset();
+                        Echo($"[tts] now using {_tts.Label(sys)}. Persists when settings are saved.");
+                        break;
+                    }
+                    if (matches.Count > 1)
+                    {
+                        Echo(Services.TtsVoiceList.AmbiguousMessage(typed, matches));
+                        break;
+                    }
                 }
 
                 Echo($"[tts] '{typed}' isn't installed — try #tts install {typed}, or #tts voices.");
