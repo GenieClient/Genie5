@@ -1475,6 +1475,9 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         _sentRelaySub       = connection.SentCommandStream.Subscribe(x =>
         {
             Plugins.DispatchCommand(x);
+            // A typed MAIL COLLECT / REJECT clears the mail-waiting flag. Typed
+            // sends never reach the built-in extensions' OnCommandSent.
+            Scripts.MailNotice.NoteCommandSent(x);
             _sentRelay.OnNext(x);
         }, static _ => { });
         _connStateRelaySub  = connection.StateStream.Subscribe(s => _connStateRelay.OnNext(s), static _ => { });

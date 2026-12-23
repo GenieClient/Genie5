@@ -243,6 +243,11 @@ public sealed class ScriptEngine
     /// every script is idle / paused / waiting.</summary>
     private double _busyRunMs;
 
+    /// <summary>The mail-waiting tracker. Exposed so the core can feed it every
+    /// sent command (typed ones don't reach <c>Extensions.DispatchCommand</c>)
+    /// and the App can bind its chip.</summary>
+    public MailNoticeExtension MailNotice { get; } = new();
+
     public ScriptEngine(string scriptsDir, TypeAheadSession typeAhead,
                         Action<string> sendCommand, Action<string> echo,
                         Action<string>? handleHashCmd = null,
@@ -256,6 +261,9 @@ public sealed class ScriptEngine
         _injectGameLine = injectGameLine;
         Extensions   = new ExtensionManager(new EngineExtensionHost(this));
         Extensions.Register(new InfoTrackerExtension());
+        // Mail notice: remembers the Rundmolen "you have mail" line as
+        // $mailwaiting. Always on; the App shows it as an Icon Bar chip.
+        Extensions.Register(MailNotice);
         // The Spell Timer, Experience and Time Tracker trackers are built in to
         // Core (no longer external plugins). Each owns its Genie 4-parity script
         // globals ($SpellTimer.*, $Skill.* / $TDPs) and re-renders to its dock

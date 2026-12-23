@@ -36,11 +36,46 @@ public sealed class IconBarViewModel : ReactiveObject
     [Reactive] public bool Poisoned  { get; private set; }
     [Reactive] public bool Diseased  { get; private set; }
 
+    /// <summary>True while the Rundmolen postal service has announced mail that
+    /// hasn't been collected, rejected or dismissed
+    /// (<see cref="Genie.Core.Extensions.Builtin.MailNoticeExtension"/>). Not an
+    /// indicator from the server: Genie remembers the one-line notice.</summary>
+    [Reactive] public bool MailWaiting { get; private set; }
+
+    /// <summary>The MAIL chip: walk to the post office in the current map zone.
+    /// Runs <c>#goto</c>, so the walk is the same attended one a typed
+    /// <c>#goto</c> starts.</summary>
+    public ReactiveCommand<System.Reactive.Unit, System.Reactive.Unit> GoToPostOfficeCommand { get; }
+
+    /// <summary>The MAIL chip's ✕: clear the reminder without collecting.</summary>
+    public ReactiveCommand<System.Reactive.Unit, System.Reactive.Unit> DismissMailCommand { get; }
+
+    /// <summary>What every map zone with an office calls the room
+    /// ("Crossing, Rundmolen Post Office", "Shard, Rundmolen Post Office", …);
+    /// <c>#goto</c> matches it as a title substring within the current zone.</summary>
+    public const string PostOfficeRoomTitle = "Rundmolen Post Office";
+
+    private GenieCore? _core;
+
+    public IconBarViewModel()
+    {
+        GoToPostOfficeCommand = ReactiveCommand.Create(
+            () => _core?.ProcessInput("#goto " + PostOfficeRoomTitle));
+        DismissMailCommand    = ReactiveCommand.Create(
+            () => _core?.Scripts.MailNotice.Dismiss());
+    }
+
     /// <summary>Subscribe to the persistent core's indicator stream. Called once
     /// from WireCore — the relay observable survives reconnects, so no re-attach
     /// is needed per connect.</summary>
     public void Attach(GenieCore core)
     {
+        _core = core;
+        var mail = core.Scripts.MailNotice;
+        mail.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(
+            () => MailWaiting = mail.Waiting);
+        MailWaiting = mail.Waiting;
+
         core.GameEvents
             .OfType<IndicatorEvent>()
             .ObserveOn(RxApp.MainThreadScheduler)

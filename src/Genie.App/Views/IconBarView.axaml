@@ -27,6 +27,14 @@
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
+    <Style Selector="Button.chipButton">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
   </Border.Styles>
   <!-- MinHeight pins the row to one chip's height (11px text + 1px chip     -->
   <!-- padding + 1px chip border, top and bottom) so the strip keeps its     -->
@@ -79,6 +87,24 @@
             IsVisible="{Binding IconBar.Joined}"
             ToolTip.Tip="Joined — you are following / grouped with another character.">
       <TextBlock Text="JOINED" Foreground="#a8e0a8"/>
+    </Border>
+    <!-- Mail waiting. Not a server indicator: Genie remembers the Rundmolen    -->
+    <!-- "you have mail" line. The two buttons are the chip's only content, so  -->
+    <!-- they carry no chrome of their own.                                      -->
+    <Border Classes="chip" Background="#3a2f14" BorderBrush="#b08a2a"
+            IsVisible="{Binding IconBar.MailWaiting}">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button Classes="chipButton" Command="{Binding IconBar.GoToPostOfficeCommand}"
+                AutomationProperties.Name="Mail waiting — go to the post office"
+                ToolTip.Tip="Mail is waiting at a Rundmolen post office. Click to walk to the post office in this map zone (#goto Rundmolen Post Office). Clears when you MAIL COLLECT or MAIL REJECT.">
+          <TextBlock Text="MAIL" Foreground="#f0d890"/>
+        </Button>
+        <Button Classes="chipButton" Command="{Binding IconBar.DismissMailCommand}"
+                AutomationProperties.Name="Dismiss the mail reminder"
+                ToolTip.Tip="Dismiss this reminder without collecting.">
+          <TextBlock Text="✕" Foreground="#b0a070"/>
+        </Button>
+      </StackPanel>
     </Border>
   </StackPanel>
 </Border>
