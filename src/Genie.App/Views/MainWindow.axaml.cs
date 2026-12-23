@@ -315,7 +315,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
                 ctx.SetOutput(System.Reactive.Unit.Default);
             }));
 
-            d(ViewModel!.ShowUpdatesDialog.RegisterHandler(async ctx =>
+            d(ViewModel!.Updates.ShowUpdatesDialog.RegisterHandler(async ctx =>
             {
                 var dlg = new UpdatesDialog { DataContext = ctx.Input, ViewModel = ctx.Input };
                 await dlg.ShowDialog(this);

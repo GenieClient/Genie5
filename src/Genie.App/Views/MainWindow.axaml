@@ -799,31 +799,31 @@
       <!-- Link set mirrors the Genie 4 Help menu (Forms/FormMain). Repo links   -->
       <!-- (Latest Release / GitHub / Wiki) point at GenieClient/Genie5; the      -->
       <!-- Community Links submenu carries over Genie 4's game/community links.   -->
-      <MenuItem Header="{Binding HelpMenuHeader}">
+      <MenuItem Header="{Binding Updates.HelpMenuHeader}">
         <MenuItem Header="Check for _Updates…"
-                  Command="{Binding ShowUpdatesCommand}"
+                  Command="{Binding Updates.ShowUpdatesCommand}"
                   ToolTip.Tip="Open the Updates dialog — Core / Maps / Plugins / Scripts, with per-source enable, check, and update."/>
         <MenuItem Header="Update _Settings"
                   ToolTip.Tip="What the silent startup update check covers, and what it's allowed to install by itself. Everything here is also visible in the Updates dialog.">
           <MenuItem Header="Check on Startup">
-            <MenuItem Header="_Genie (Core App)" ToggleType="CheckBox" IsChecked="{Binding CheckCoreOnStartup, Mode=TwoWay}"
+            <MenuItem Header="_Genie (Core App)" ToggleType="CheckBox" IsChecked="{Binding Updates.CheckCoreOnStartup, Mode=TwoWay}"
                       ToolTip.Tip="Look for a newer Genie release at launch. Found updates light the Help ● badge and the status-bar notice — nothing installs without you."/>
-            <MenuItem Header="_Maps"             ToggleType="CheckBox" IsChecked="{Binding CheckMapsOnStartup, Mode=TwoWay}"
+            <MenuItem Header="_Maps"             ToggleType="CheckBox" IsChecked="{Binding Updates.CheckMapsOnStartup, Mode=TwoWay}"
                       ToolTip.Tip="Check the enabled map sources at launch."/>
-            <MenuItem Header="_Plugins"          ToggleType="CheckBox" IsChecked="{Binding CheckPluginsOnStartup, Mode=TwoWay}"
+            <MenuItem Header="_Plugins"          ToggleType="CheckBox" IsChecked="{Binding Updates.CheckPluginsOnStartup, Mode=TwoWay}"
                       ToolTip.Tip="Check the enabled plugin sources at launch."/>
-            <MenuItem Header="_Scripts"          ToggleType="CheckBox" IsChecked="{Binding CheckScriptsOnStartup, Mode=TwoWay}"
+            <MenuItem Header="_Scripts"          ToggleType="CheckBox" IsChecked="{Binding Updates.CheckScriptsOnStartup, Mode=TwoWay}"
                       ToolTip.Tip="Check the enabled script repositories at launch."/>
           </MenuItem>
           <MenuItem Header="Auto-Apply"
                     ToolTip.Tip="Install what the startup check finds, without a click. All OFF by default — updates only ever download automatically if you opt in here.">
-            <MenuItem Header="_Genie (Core App)" ToggleType="CheckBox" IsChecked="{Binding AutoUpdateCore, Mode=TwoWay}"
+            <MenuItem Header="_Genie (Core App)" ToggleType="CheckBox" IsChecked="{Binding Updates.AutoUpdateCore, Mode=TwoWay}"
                       ToolTip.Tip="Download a found Genie update in the background and install it when you CLOSE Genie — never a restart mid-session. The status bar notes when a version is staged."/>
-            <MenuItem Header="_Maps"             ToggleType="CheckBox" IsChecked="{Binding AutoUpdateMaps, Mode=TwoWay}"
+            <MenuItem Header="_Maps"             ToggleType="CheckBox" IsChecked="{Binding Updates.AutoUpdateMaps, Mode=TwoWay}"
                       ToolTip.Tip="Pull new/changed map files at startup (pure data — safest to automate)."/>
-            <MenuItem Header="_Plugins"          ToggleType="CheckBox" IsChecked="{Binding AutoUpdatePlugins, Mode=TwoWay}"
+            <MenuItem Header="_Plugins"          ToggleType="CheckBox" IsChecked="{Binding Updates.AutoUpdatePlugins, Mode=TwoWay}"
                       ToolTip.Tip="Install plugin updates at startup. Plugins are executable code — enable only for sources you trust."/>
-            <MenuItem Header="_Scripts"          ToggleType="CheckBox" IsChecked="{Binding AutoUpdateScripts, Mode=TwoWay}"
+            <MenuItem Header="_Scripts"          ToggleType="CheckBox" IsChecked="{Binding Updates.AutoUpdateScripts, Mode=TwoWay}"
                       ToolTip.Tip="Pull script updates at startup. Scripts act as your character, and a repo file with the same name OVERWRITES a locally edited copy — enable only for sources you trust."/>
           </MenuItem>
         </MenuItem>
@@ -1382,20 +1382,20 @@
     <!-- Independent of the vitals Status Bar toggle so the notice survives    -->
     <!-- a hidden status bar. Click opens the Updates dialog; × dismisses.     -->
     <Border DockPanel.Dock="Bottom"
-            IsVisible="{Binding UpdateNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+            IsVisible="{Binding Updates.UpdateNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
             Background="{DynamicResource Theme.StripBg}" BorderBrush="{DynamicResource Theme.Border}" BorderThickness="0,1,0,0"
             Padding="6,1">
       <DockPanel>
         <Button DockPanel.Dock="Right" Content="✕"
                 AutomationProperties.Name="Dismiss update notice"
                 AutomationProperties.HelpText="Dismiss this notice (it returns if the next check still finds updates)"
-                Command="{Binding DismissUpdateNoticeCommand}"
+                Command="{Binding Updates.DismissUpdateNoticeCommand}"
                 Background="Transparent" BorderThickness="0" Padding="4,0"
                 FontSize="10" Foreground="{DynamicResource Theme.SectionHeader}"
                 ToolTip.Tip="Dismiss this notice (it returns if the next check still finds updates)"/>
-        <Button Content="{Binding UpdateNotice}"
+        <Button Content="{Binding Updates.UpdateNotice}"
                 AutomationProperties.HelpText="Click to open the Updates dialog"
-                Command="{Binding ShowUpdatesCommand}"
+                Command="{Binding Updates.ShowUpdatesCommand}"
                 Background="Transparent" BorderThickness="0" Padding="2,0"
                 HorizontalAlignment="Left" FontSize="11" Foreground="{DynamicResource Theme.SectionHeader}"
                 ToolTip.Tip="Click to open the Updates dialog"/>
