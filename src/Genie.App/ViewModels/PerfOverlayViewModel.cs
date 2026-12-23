@@ -80,12 +80,18 @@ public sealed class PerfOverlayViewModel : ReactiveObject, IDisposable
     /// <summary>Zero all counters for a clean reading.</summary>
     public ReactiveCommand<Unit, Unit> ResetCommand { get; }
 
+    /// <summary>Performance → Show Performance Overlay. Toggles the overlay and,
+    /// with it, metrics collection (off = zero instrumentation overhead).
+    /// Lived on MainWindowViewModel before public #606.</summary>
+    public ReactiveCommand<Unit, Unit> ToggleCommand { get; }
+
     public PerfOverlayViewModel()
     {
         foreach (var stage in Enum.GetValues<PipelineStage>())
             Rows.Add(new PerfRowViewModel(stage));
 
-        ResetCommand = ReactiveCommand.Create(() => { _metrics?.Reset(); Refresh(); });
+        ResetCommand  = ReactiveCommand.Create(() => { _metrics?.Reset(); Refresh(); });
+        ToggleCommand = ReactiveCommand.Create(Toggle);
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _timer.Tick += (_, _) => Refresh();

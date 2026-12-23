@@ -623,7 +623,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             ? $" — {CharacterGuild}" : "";
         var sec   = string.IsNullOrEmpty(ConnectionSecurity) ? "" : $"  {ConnectionSecurity}";
         var rec   = IsRecording ? "  🔴 REC" : "";
-        var cap   = IsCapturing ? "  🔴 CAP" : "";
+        var cap   = Capture.IsCapturing ? "  🔴 CAP" : "";
         var status = StatusForTitle(ConnectionStatus, DefaultConnectionIdentity());
         WindowTitle = $"Genie 5 {Genie.Core.GenieCore.HostVersionString} — {status}{sec}{guild}{rec}{cap}";
     }
@@ -688,44 +688,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     // ── Analyst Capture (redacted, analyst-readable session captures) ──────────
 
-    /// <summary>Master gate for the Analyst Capture feature. OFF by default each
-    /// session (it's a policy-sensitive capability); enabling it shows a one-time
-    /// explainer. Drives the Analyst-menu checkbox and enables the run items.</summary>
-    [Reactive] public bool AnalystCaptureEnabled { get; private set; }
-
-    /// <summary>True while an analyst capture is actively writing. Drives the
-    /// title-bar "🔴 CAP" suffix and the Stop Capture menu item.</summary>
-    [Reactive] public bool IsCapturing { get; private set; }
-
-    /// <summary>Recipes for the <b>Analyst ▸ Run Capture Recipe</b> submenu —
-    /// built-ins (shipped beside the exe) plus any in the user recipe dir.</summary>
-    public System.Collections.ObjectModel.ObservableCollection<RecipeMenuItem> CaptureRecipes { get; } = new();
-
-    /// <summary>Analyst → Enable Analyst Capture — toggles the feature (one-time
-    /// explainer on first enable). Async because the explainer is a dialog.</summary>
-    public ReactiveCommand<Unit, Unit>                    ToggleAnalystCaptureCommand { get; }
-
-    /// <summary>Runs a capture recipe: confirm dialog → start capture → run the
-    /// recipe's `.cmd` via the script engine. Bound per-row in the recipe submenu.</summary>
-    public ReactiveCommand<RecipeMenuItem, Unit>          RunRecipeCommand            { get; }
-
-    /// <summary>Analyst → Start Manual Capture — begin a capture with no recipe
-    /// (the user drives the game; Stop Capture ends it).</summary>
-    public ReactiveCommand<Unit, Unit>                    StartManualCaptureCommand   { get; }
-
-    /// <summary>Analyst → Stop Capture — end the active capture and write meta.</summary>
-    public ReactiveCommand<Unit, Unit>                    StopCaptureCommand          { get; }
-
-    /// <summary>Analyst → Open Capture Folder — reveal the capture output dir.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenCaptureFolderCommand    { get; }
-
-    /// <summary>Analyst → Set Capture Folder — pick where captures are written
-    /// (the readable dir the analyst reads from). Persisted per machine.</summary>
-    public ReactiveCommand<Unit, Unit>                    SetCaptureFolderCommand     { get; }
-
-    /// <summary>Analyst → Set Recipe Folder — pick an extra directory of user
-    /// recipes loaded alongside the built-ins.</summary>
-    public ReactiveCommand<Unit, Unit>                    SetRecipeFolderCommand      { get; }
+    /// <summary>The Analyst Capture feature, extracted into its own view-model
+    /// (public #606). The Analyst menu binds through this property.</summary>
+    public AnalystCaptureViewModel Capture { get; }
 
     // ── Tool visibility (display-only; private setters guarantee these only
     // change via the Toggle commands, never via stray binding pushes) ────────
@@ -904,41 +869,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <summary>Live per-stage timing overlay (Performance menu → Show Overlay).</summary>
     public PerfOverlayViewModel Perf { get; } = new();
 
-    /// <summary>Performance → Show Performance Overlay. Toggles the overlay and,
-    /// with it, metrics collection (off = zero instrumentation overhead).</summary>
-    public ReactiveCommand<Unit, Unit> TogglePerfOverlayCommand { get; }
-
-    private bool _triggersSafety    = true;
-    private bool _highlightsSafety  = true;
-    private bool _substitutesSafety = true;
-    private bool _gagsSafety        = true;
-
-    /// <summary>Regex match-timeout + literal pre-filter for user triggers. ON by
-    /// default; toggling applies live to the connected engine and is remembered
-    /// for the next connect.</summary>
-    public bool TriggersSafety
-    {
-        get => _triggersSafety;
-        set { this.RaiseAndSetIfChanged(ref _triggersSafety, value); if (_core is not null) _core.Triggers.SafetyEnabled = value; }
-    }
-    /// <summary>Regex safety for user highlight rules (Regex match type).</summary>
-    public bool HighlightsSafety
-    {
-        get => _highlightsSafety;
-        set { this.RaiseAndSetIfChanged(ref _highlightsSafety, value); if (_core is not null) _core.Highlights.SafetyEnabled = value; }
-    }
-    /// <summary>Regex safety for substitute rules.</summary>
-    public bool SubstitutesSafety
-    {
-        get => _substitutesSafety;
-        set { this.RaiseAndSetIfChanged(ref _substitutesSafety, value); if (_core is not null) _core.Substitutes.SafetyEnabled = value; }
-    }
-    /// <summary>Regex safety for gag rules.</summary>
-    public bool GagsSafety
-    {
-        get => _gagsSafety;
-        set { this.RaiseAndSetIfChanged(ref _gagsSafety, value); if (_core is not null) _core.Gags.SafetyEnabled = value; }
-    }
+    /// <summary>The Performance ▸ Safety toggles (regex timeout + pre-filter per
+    /// rule engine), extracted into their own view-model (public #606).</summary>
+    public RegexSafetyViewModel Safety { get; }
 
     // ── Master toggles (File ▸ Master Toggles) ─────────────────────────────
     // Config-backed (settings.cfg keys highlights / triggers / substitutes /
@@ -1177,16 +1110,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     private readonly string _logsDir;
     private string _pluginsDir = "";
 
-    /// <summary>
-    /// Directory of the built-in Analyst Capture recipes shipped beside the
-    /// executable (<c>{appdir}/CaptureRecipes/</c>, copied there by the csproj).
-    /// Loaded alongside any user recipe dir (<see cref="PathSettings.CaptureRecipeDirectory"/>).
-    /// </summary>
-    private string _builtinRecipesDir = "";
-
-    /// <summary>The active analyst capture, or null when none is running.
-    /// Recreated per Start because the output dir is user-chosen and may change.</summary>
-    private AnalystCapture? _analystCapture;
 
     /// <summary>UI-thread heartbeat that pumps <see cref="Genie.Core.Scripting.ScriptEngine.Tick"/>
     /// so time-based script unblocks (pause / delay / waitfor) fire even with no
@@ -1260,10 +1183,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <summary>Extra tail time after the owned Lich is gone, so its last buffered
     /// writes land on disk and get polled before the mirror shuts down.</summary>
     private static readonly TimeSpan OwnedLichPostExitGrace = TimeSpan.FromSeconds(3);
-
-    /// <summary>Base name of the recipe script whose completion should auto-stop
-    /// the current capture (null for a manual capture, which the user stops).</summary>
-    private string? _activeCaptureScript;
 
     /// <summary>Cross-platform SFX backend for trigger/highlight sounds and
     /// <c>#play</c>. Fed gate-passed absolute paths via GenieCore.SoundRequested.</summary>
@@ -1365,8 +1284,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // dir, so {AppData}/Genie5/{Config, Logs, Maps, Profiles}/ is the layout.
         _logsDir      = Path.Combine(Path.GetDirectoryName(_configDir)!, "Logs");
         _pluginsDir   = Path.Combine(Path.GetDirectoryName(_configDir)!, "Plugins");
-        // Built-in capture recipes ship beside the exe (csproj copies them).
-        _builtinRecipesDir = Path.Combine(AppContext.BaseDirectory, "CaptureRecipes");
 
         // Global layout presets — one JSON per layout, at {AppData}/Genie5/Layouts/.
         // Per-profile presets attach on connect (see SetProfileLayoutScope).
@@ -1423,6 +1340,23 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // point at a clone of GenieClient/Maps for git workflow.
         _defaultMapsDir     = dir.Current.ResolvePath("Maps");
         Paths               = PathSettings.Load(_pathsPath);
+
+        // ── Extracted feature VMs (public #606) — constructed BEFORE any
+        // WhenAnyValue chain below reads through them (x => x.Capture.…),
+        // since a null link would leave that observable silent for good. ─────
+        Safety = new RegexSafetyViewModel(() => _core);
+        // Built-in capture recipes ship beside the exe (csproj copies them).
+        Capture = new AnalystCaptureViewModel(
+            core:              () => _core,
+            isConnected:       () => IsConnected,
+            systemLine:        s => GameText.AddSystemLine(s),
+            profileCharacter:  () => ConnectedProfile?.CharacterName,
+            characterGuild:    () => CharacterGuild,
+            connectionMode:    () => LastConnectionConfig?.Mode.ToString(),
+            paths:             () => Paths,
+            savePaths:         tag => { try { Paths.Save(_pathsPath); } catch (Exception ex) { ErrorLog.Log(tag, ex); } },
+            openFolder:        OpenFolder,
+            builtinRecipesDir: Path.Combine(AppContext.BaseDirectory, "CaptureRecipes"));
 
         // ── One-time migration: Config\Maps → Maps ─────────────────────────
         // Earlier builds defaulted to Config\Maps. If that folder exists with
@@ -2486,7 +2420,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // so this is the simplest reliable way to make the indicator red.
         this.WhenAnyValue(x => x.ConnectionStatus, x => x.CharacterGuild,
                           x => x.IsRecording, x => x.Display.ShowGuildInTitle,
-                          x => x.IsCapturing, x => x.ConnectionSecurity)
+                          x => x.Capture.IsCapturing, x => x.ConnectionSecurity)
             .Subscribe(_ => UpdateWindowTitle());
 
         // Compound visibility: ShowRtInCommandBar is true only when the
@@ -2618,17 +2552,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             () => OpenFolder(Path.GetDirectoryName(_configDir)!, "OpenDataFolder"));
         OpenConfigFolderCommand     = ReactiveCommand.Create(
             () => OpenFolder(_core?.Config.ConfigProfileDir ?? _configDir, "OpenConfigFolder"));
-        TogglePerfOverlayCommand    = ReactiveCommand.Create(() => Perf.Toggle());
-
-        // ── Analyst Capture commands ───────────────────────────────────────
-        ToggleAnalystCaptureCommand = ReactiveCommand.CreateFromTask(ToggleAnalystCaptureAsync);
-        RunRecipeCommand            = ReactiveCommand.CreateFromTask<RecipeMenuItem>(item => RunRecipeAsync(item.Recipe));
-        StartManualCaptureCommand   = ReactiveCommand.CreateFromTask(StartManualCaptureAsync);
-        StopCaptureCommand          = ReactiveCommand.Create(() => StopCapture("stopped by user"));
-        OpenCaptureFolderCommand    = ReactiveCommand.Create(OpenCaptureFolder);
-        SetCaptureFolderCommand     = ReactiveCommand.CreateFromTask(async () => { await SetCaptureFolderAsync(); });
-        SetRecipeFolderCommand      = ReactiveCommand.CreateFromTask(SetRecipeFolderAsync);
-        RefreshRecipes();
 
         // ── Exception logging for every async ReactiveCommand ────────────────
         // Without a subscriber on ThrownExceptions, ReactiveUI considers the
@@ -3321,167 +3244,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         Mapper.OnMapsDirectoryChanged();
     }
 
-    // ── Analyst Capture ─────────────────────────────────────────────────────
-
-    /// <summary>Rebuild <see cref="CaptureRecipes"/> from the built-in recipe dir
-    /// plus the optional user recipe dir. Each entry carries the shared
-    /// <see cref="RunRecipeCommand"/> so the menu container style binds it.</summary>
-    private void RefreshRecipes()
-    {
-        CaptureRecipes.Clear();
-        void AddFrom(string? dir)
-        {
-            if (string.IsNullOrWhiteSpace(dir)) return;
-            foreach (var r in CaptureRecipe.LoadAll(dir))
-                CaptureRecipes.Add(new RecipeMenuItem(r.Name, r, RunRecipeCommand));
-        }
-        AddFrom(_builtinRecipesDir);
-        AddFrom(Paths.CaptureRecipeDirectory);
-    }
-
-    /// <summary>Toggle the Analyst Capture feature. First enable shows a one-time
-    /// explainer (policy: redaction on, local-only, user-executed). Disabling
-    /// stops any active capture.</summary>
-    private async Task ToggleAnalystCaptureAsync()
-    {
-        if (AnalystCaptureEnabled)
-        {
-            AnalystCaptureEnabled = false;
-            if (IsCapturing) StopCapture("analyst capture disabled");
-            return;
-        }
-
-        if (!_captureExplained &&
-            Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d &&
-            d.MainWindow is { } owner)
-        {
-            var dlg = new Genie.App.Views.ConfirmDialog(
-                "Enable Analyst Capture",
-                "Analyst Capture records a REDACTED copy of this session to a folder you choose, so it " +
-                "can be handed to an analyst (or an AI assistant) for parser / analysis work.\n\n" +
-                "• Other players' speech (talk / whispers / thoughts / familiar / OOC / group / logons) is " +
-                "stripped by default.\n" +
-                "• Files are written locally only — nothing is sent anywhere automatically.\n" +
-                "• Recipes never auto-run — you start each capture yourself.\n\n" +
-                "Enable it now?");
-            if (!await dlg.ShowDialog<bool>(owner)) { AnalystCaptureEnabled = false; return; }
-            _captureExplained = true;
-        }
-
-        AnalystCaptureEnabled = true;
-        GameText.AddSystemLine("[analyst] capture enabled — run a recipe or Start Manual Capture from the Analyst menu.");
-    }
-
-    /// <summary>Run a capture recipe: confirm → ensure folder → start capture →
-    /// run the recipe's `.cmd` through the script engine.</summary>
-    private async Task RunRecipeAsync(CaptureRecipe recipe)
-    {
-        if (!EnsureCaptureReady()) return;
-
-        var dir = await EnsureCaptureFolderAsync();
-        if (dir is null) return;
-
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime d
-            || d.MainWindow is not { } owner) return;
-
-        var sends   = recipe.Sends.Count > 0 ? "  • " + string.Join("\n  • ", recipe.Sends) : "  (none)";
-        var streams = string.Join(", ", recipe.BuildRedactor().RedactedStreams);
-        var msg =
-            (string.IsNullOrWhiteSpace(recipe.Description)  ? "" : recipe.Description + "\n\n") +
-            (string.IsNullOrWhiteSpace(recipe.Precondition) ? "" : $"Before you run:\n{recipe.Precondition}\n\n") +
-            $"Sends to the game:\n{sends}\n\n" +
-            $"Writes a redacted capture (dropping: {streams})\nto: {dir}\n\n" +
-            (recipe.EstimatedSeconds > 0 ? $"Takes about {recipe.EstimatedSeconds}s. " : "") +
-            "Run now?";
-
-        var dlg = new Genie.App.Views.ConfirmDialog($"Run capture: {recipe.Name}", msg);
-        if (!await dlg.ShowDialog<bool>(owner)) return;
-
-        if (recipe.CmdPath is not { } cmdPath || !File.Exists(cmdPath))
-        {
-            GameText.AddSystemLine($"[analyst] recipe script not found: {recipe.Cmd}");
-            return;
-        }
-
-        StartCapture(dir, recipe, Path.GetFileNameWithoutExtension(cmdPath));
-        if (!_core!.Scripts.TryStartFile(cmdPath))
-            StopCapture("recipe failed to start");
-    }
-
-    /// <summary>Start a manual (recipe-less) capture; the user drives the game and
-    /// stops it via Analyst → Stop Capture.</summary>
-    private async Task StartManualCaptureAsync()
-    {
-        if (!EnsureCaptureReady()) return;
-        var dir = await EnsureCaptureFolderAsync();
-        if (dir is null) return;
-        StartCapture(dir, recipe: null, activeScript: null);
-        GameText.AddSystemLine("[analyst] manual capture started — stop it via Analyst → Stop Capture.");
-    }
-
-    /// <summary>Guard shared by the capture entry points: feature on + connected.</summary>
-    private bool EnsureCaptureReady()
-    {
-        if (!AnalystCaptureEnabled)
-        {
-            GameText.AddSystemLine("[analyst] enable Analyst Capture first (Analyst menu).");
-            return false;
-        }
-        if (_core is null || !IsConnected)
-        {
-            GameText.AddSystemLine("[analyst] connect first — capture needs a live session.");
-            return false;
-        }
-        return true;
-    }
-
-    /// <summary>(Re)create the capture for <paramref name="dir"/> and start it on
-    /// the current core's streams. Recreated per start since the dir is user-chosen.</summary>
-    private void StartCapture(string dir, CaptureRecipe? recipe, string? activeScript)
-    {
-        var name = !string.IsNullOrWhiteSpace(_core!.State.CharacterName)
-            ? _core.State.CharacterName
-            : ConnectedProfile?.CharacterName ?? "unknown";
-
-        var meta = new Dictionary<string, string?>
-        {
-            ["guild"]          = string.IsNullOrWhiteSpace(CharacterGuild) ? null : CharacterGuild,
-            ["connectionMode"] = LastConnectionConfig?.Mode.ToString(),
-        };
-
-        _analystCapture?.Dispose();
-        _analystCapture = new AnalystCapture(dir,
-            m => Avalonia.Threading.Dispatcher.UIThread.Post(() => GameText.AddSystemLine(m)));
-        _analystCapture.Start(_core.RawXmlStream, _core.GameEvents, name, DateTime.UtcNow, recipe,
-            extraMeta: meta, sentCommands: _core.SentCommands);
-
-        _activeCaptureScript = activeScript;
-        IsCapturing = true;
-    }
-
-    /// <summary>Stop the active capture (if any), writing its meta sidecar.</summary>
-    private void StopCapture(string reason)
-    {
-        if (!IsCapturing && _analystCapture is null) return;
-        _analystCapture?.Stop();
-        _activeCaptureScript = null;
-        IsCapturing = false;
-        GameText.AddSystemLine($"[analyst] capture stopped ({reason}).");
-    }
-
-    /// <summary>Resolve the capture output dir, prompting for one if unset
-    /// ("user-picked"). Returns null if the user cancels.</summary>
-    private async Task<string?> EnsureCaptureFolderAsync()
-    {
-        var dir = Paths.CaptureOutputDirectory;
-        if (!string.IsNullOrWhiteSpace(dir))
-        {
-            try { Directory.CreateDirectory(dir); return dir; }
-            catch (Exception ex) { ErrorLog.Log("EnsureCaptureFolder", ex); }
-        }
-        return await SetCaptureFolderAsync();
-    }
-
     /// <summary>
     /// File picker for Alteration Buddy's <c>alterations.csv</c> — open when
     /// <paramref name="forSave"/> is false, save-as when true. Returns null on
@@ -3520,88 +3282,6 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             FileTypeFilter = types,
         });
         return picked?.FirstOrDefault()?.Path.LocalPath;
-    }
-
-    /// <summary>Folder picker for the capture output dir. Persists + returns the
-    /// chosen path (null on cancel).</summary>
-    private async Task<string?> SetCaptureFolderAsync()
-    {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
-            return null;
-        if (desktop.MainWindow?.StorageProvider is not { } sp) return null;
-
-        IStorageFolder? start = null;
-        var current = Paths.CaptureOutputDirectory;
-        if (!string.IsNullOrWhiteSpace(current) && Directory.Exists(current))
-        {
-            try   { start = await sp.TryGetFolderFromPathAsync(current); }
-            catch { /* picker falls back to its default location */ }
-        }
-
-        var picked = await sp.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title                  = "Choose a folder for analyst captures",
-            AllowMultiple          = false,
-            SuggestedStartLocation = start,
-        });
-        var folder = picked?.FirstOrDefault();
-        if (folder is null) return null;
-
-        var path = folder.Path.LocalPath;
-        if (string.IsNullOrWhiteSpace(path)) return null;
-
-        Paths.CaptureOutputDirectory = path;
-        try   { Paths.Save(_pathsPath); }
-        catch (Exception ex) { ErrorLog.Log("SaveCaptureFolder", ex); }
-        GameText.AddSystemLine($"[analyst] capture folder: {path}");
-        return path;
-    }
-
-    /// <summary>Folder picker for an extra user-recipe dir; reloads the recipe list.</summary>
-    private async Task SetRecipeFolderAsync()
-    {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
-            return;
-        if (desktop.MainWindow?.StorageProvider is not { } sp) return;
-
-        IStorageFolder? start = null;
-        var current = Paths.CaptureRecipeDirectory;
-        if (!string.IsNullOrWhiteSpace(current) && Directory.Exists(current))
-        {
-            try   { start = await sp.TryGetFolderFromPathAsync(current); }
-            catch { /* picker falls back to its default location */ }
-        }
-
-        var picked = await sp.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title                  = "Choose a folder of capture recipes",
-            AllowMultiple          = false,
-            SuggestedStartLocation = start,
-        });
-        var folder = picked?.FirstOrDefault();
-        if (folder is null) return;
-
-        var path = folder.Path.LocalPath;
-        if (string.IsNullOrWhiteSpace(path)) return;
-
-        Paths.CaptureRecipeDirectory = path;
-        try   { Paths.Save(_pathsPath); }
-        catch (Exception ex) { ErrorLog.Log("SaveRecipeFolder", ex); }
-        RefreshRecipes();
-        GameText.AddSystemLine($"[analyst] recipe folder: {path} ({CaptureRecipes.Count} recipe(s) total).");
-    }
-
-    /// <summary>Open the capture output dir in the OS file browser (creates it if
-    /// needed). Mirrors <see cref="OpenRecordingsFolder"/>.</summary>
-    private void OpenCaptureFolder()
-    {
-        var dir = Paths.CaptureOutputDirectory;
-        if (string.IsNullOrWhiteSpace(dir))
-        {
-            GameText.AddSystemLine("[analyst] no capture folder set — use Analyst → Set Capture Folder first.");
-            return;
-        }
-        OpenFolder(dir, "OpenCaptureFolder");
     }
 
     /// <summary>
@@ -6143,8 +5823,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 // Close any in-flight analyst capture when the session ends, so
                 // its meta sidecar is written rather than left dangling.
                 if (e.Kind is ConnectionEventKind.Disconnected or ConnectionEventKind.Error
-                    && IsCapturing)
-                    StopCapture("disconnected");
+                    && Capture.IsCapturing)
+                    Capture.StopCapture("disconnected");
             });
 
         // Expose the persistent engines to the renderer once (rule reload itself
@@ -6172,10 +5852,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // The overlay attach + metrics handoff is per-connect (Perf.Detach() runs
         // on disconnect), so it lives in ConnectAsync; only the once-per-session
         // sinks are wired here.
-        _core.Triggers.SafetyEnabled    = TriggersSafety;
-        _core.Highlights.SafetyEnabled  = HighlightsSafety;
-        _core.Substitutes.SafetyEnabled = SubstitutesSafety;
-        _core.Gags.SafetyEnabled        = GagsSafety;
+        Safety.Apply(_core);
         // JS overlay: time the .js line-dispatch into the JavaScript stage, and
         // feed the running-.js list. Record() no-ops when the overlay is hidden.
         _core.Scripts.JsDispatchMsSink = ms =>
@@ -6378,17 +6055,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         // Analyst Capture: when a recipe's `.cmd` finishes, close the capture it
         // opened so the meta/timings land without the user clicking Stop. Manual
-        // captures (no _activeCaptureScript) are unaffected — they stop on demand.
+        // captures are unaffected — they stop on demand.
         Observable.FromEvent<Action<string>, string>(
                 h => _core.Scripts.ScriptFinished += h,
                 h => _core.Scripts.ScriptFinished -= h)
             .ObserveOn(RxApp.MainThreadScheduler)
-            .Subscribe(name =>
-            {
-                if (IsCapturing && _activeCaptureScript is { } s &&
-                    string.Equals(s, name, StringComparison.OrdinalIgnoreCase))
-                    StopCapture("recipe complete");
-            });
+            .Subscribe(Capture.OnScriptFinished);
 
         // Edit-in-editor requests come from three places, all routed to the
         // same handler: the Script Bar's pencil button (per-running-script),

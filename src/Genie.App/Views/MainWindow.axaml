@@ -749,14 +749,14 @@
       <MenuItem Header="_Analyst">
         <MenuItem Header="_Enable Analyst Capture"
                   ToggleType="CheckBox"
-                  IsChecked="{Binding AnalystCaptureEnabled, Mode=OneWay}"
-                  Command="{Binding ToggleAnalystCaptureCommand}"
+                  IsChecked="{Binding Capture.AnalystCaptureEnabled, Mode=OneWay}"
+                  Command="{Binding Capture.ToggleAnalystCaptureCommand}"
                   ToolTip.Tip="Capture a REDACTED copy of the session (other players' speech stripped) to a folder you choose, for parser / analysis work. Local-only; nothing is sent anywhere automatically. OFF by default each session."/>
         <Separator/>
         <MenuItem Header="_Run Capture Recipe"
                   Classes="recipes-host"
-                  IsEnabled="{Binding AnalystCaptureEnabled}"
-                  ItemsSource="{Binding CaptureRecipes}"
+                  IsEnabled="{Binding Capture.AnalystCaptureEnabled}"
+                  ItemsSource="{Binding Capture.CaptureRecipes}"
                   ToolTip.Tip="Run a predefined capture recipe. A confirmation dialog shows its preconditions and the exact commands it sends; capture runs while the recipe plays.">
           <!-- Same container-style trick as Layout → Load (see that menu): the
                :not(.recipes-host) selector styles only the generated child
@@ -770,22 +770,22 @@
           </MenuItem.Styles>
         </MenuItem>
         <MenuItem Header="_Start Manual Capture"
-                  Command="{Binding StartManualCaptureCommand}"
-                  IsEnabled="{Binding AnalystCaptureEnabled}"
+                  Command="{Binding Capture.StartManualCaptureCommand}"
+                  IsEnabled="{Binding Capture.AnalystCaptureEnabled}"
                   ToolTip.Tip="Begin a capture with no recipe — you drive the game, then Stop Capture when done."/>
         <MenuItem Header="S_top Capture"
-                  Command="{Binding StopCaptureCommand}"
-                  IsEnabled="{Binding IsCapturing}"
+                  Command="{Binding Capture.StopCaptureCommand}"
+                  IsEnabled="{Binding Capture.IsCapturing}"
                   ToolTip.Tip="End the active capture and write its .meta.json sidecar."/>
         <Separator/>
         <MenuItem Header="_Open Capture Folder"
-                  Command="{Binding OpenCaptureFolderCommand}"
+                  Command="{Binding Capture.OpenCaptureFolderCommand}"
                   ToolTip.Tip="Open the capture output folder in your file browser."/>
         <MenuItem Header="Set _Capture Folder…"
-                  Command="{Binding SetCaptureFolderCommand}"
+                  Command="{Binding Capture.SetCaptureFolderCommand}"
                   ToolTip.Tip="Choose where captures are written — point this at a folder the analyst (or an AI assistant) can read directly."/>
         <MenuItem Header="Set Recipe _Folder…"
-                  Command="{Binding SetRecipeFolderCommand}"
+                  Command="{Binding Capture.SetRecipeFolderCommand}"
                   ToolTip.Tip="Add a folder of your own .cmd + .json capture recipes, loaded alongside the built-ins."/>
       </MenuItem>
 
@@ -848,7 +848,7 @@
           <MenuItem Header="Show Performance _Overlay"
                     ToggleType="CheckBox"
                     IsChecked="{Binding Perf.OverlayVisible, Mode=OneWay}"
-                    Command="{Binding TogglePerfOverlayCommand}"
+                    Command="{Binding Perf.ToggleCommand}"
                     ToolTip.Tip="Show a live overlay of per-stage pipeline timing — parse, scripts, triggers, highlights, substitutes, gags, plugins — with average / peak ms and caught-timeout counts. Metrics are collected only while the overlay is shown."/>
           <MenuItem Header="_Reset Counters"
                     Command="{Binding Perf.ResetCommand}"
@@ -856,13 +856,13 @@
           <Separator/>
           <MenuItem Header="_Safety — regex timeout + pre-filter"
                     ToolTip.Tip="Each engine's user regexes run with a match-timeout (a catastrophic pattern is caught and skipped, never hangs the feed) plus a literal pre-filter. ON by default; turn off per component only to reproduce a raw-regex issue.">
-            <MenuItem Header="_Triggers"    ToggleType="CheckBox" IsChecked="{Binding TriggersSafety, Mode=TwoWay}"
+            <MenuItem Header="_Triggers"    ToggleType="CheckBox" IsChecked="{Binding Safety.TriggersSafety, Mode=TwoWay}"
                       ToolTip.Tip="Match-timeout + pre-filter for user triggers (runs on the read thread — the highest-value protection)."/>
-            <MenuItem Header="_Highlights"  ToggleType="CheckBox" IsChecked="{Binding HighlightsSafety, Mode=TwoWay}"
+            <MenuItem Header="_Highlights"  ToggleType="CheckBox" IsChecked="{Binding Safety.HighlightsSafety, Mode=TwoWay}"
                       ToolTip.Tip="Match-timeout + pre-filter for regex-type highlight rules (render path)."/>
-            <MenuItem Header="_Substitutes" ToggleType="CheckBox" IsChecked="{Binding SubstitutesSafety, Mode=TwoWay}"
+            <MenuItem Header="_Substitutes" ToggleType="CheckBox" IsChecked="{Binding Safety.SubstitutesSafety, Mode=TwoWay}"
                       ToolTip.Tip="Match-timeout + pre-filter for substitute rules (display path)."/>
-            <MenuItem Header="_Gags"        ToggleType="CheckBox" IsChecked="{Binding GagsSafety, Mode=TwoWay}"
+            <MenuItem Header="_Gags"        ToggleType="CheckBox" IsChecked="{Binding Safety.GagsSafety, Mode=TwoWay}"
                       ToolTip.Tip="Match-timeout + pre-filter for gag rules (display path)."/>
           </MenuItem>
           <MenuItem Header="Overlay _Components"
