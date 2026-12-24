@@ -4,6 +4,23 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 > Genie 5 is **stable** as of v5.0.0. Stable releases are tagged like `v5.0.1` or `v5.1.0`; test builds of the next stable release are published as pre-releases, tagged like `v5.1.0-beta.1` (builds before 5.0.0 were `v5.0.0-alpha.N` and `v5.0.0-beta.N`). **Windows** release binaries are **EV code-signed** under **Shadow Realms LLC**, the project's support partner; **macOS and Linux** builds are unsigned for now and show a first-launch warning — see [Installation](Installation#platform-first-launch-notes).
 
+## Test build: v5.2.0-beta.1
+
+**The first pre-release of 5.2.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.2.0 is due on Saturday 16 January.
+
+> **⚠ Some things behave differently.** A script can no longer write outside the Logs folder with `#log >`, or add, update or reload a plugin; `logdir` and `weblinksafety` are set only from a line you type. The Disconnected popup is off by default (`#config disconnectpopup on` brings it back). `$monsterlist` and the Mobs panel leave scenery out of creature names, so a creature you ignored under its old, longer name may need ignoring again.
+
+- **Mapper variables, as in Genie 4** — `$northid` … `$downid`, `$roomcolor`, `$destination` with `DESTINATION FOUND`, and `#mapper path` into `$mapperpath` ([#498](https://github.com/GenieClient/Genie5/issues/498)); a "Mapped exits:" line and `$roomportals` ([#497](https://github.com/GenieClient/Genie5/issues/497)); and the mapper says why a map file didn't load ([#391](https://github.com/GenieClient/Genie5/issues/391)).
+- **Layouts and windows** — Save Default Layout for one character or for all ([#506](https://github.com/GenieClient/Genie5/issues/506)), a layout for each window size ([#493](https://github.com/GenieClient/Genie5/issues/493)), side tabs come back with a layout ([#578](https://github.com/GenieClient/Genie5/issues/578)), windowed mode snaps windows together ([#492](https://github.com/GenieClient/Genie5/issues/492)), and **Configuration ▸ Layout ▸ Windows** adds and removes your own windows ([#500](https://github.com/GenieClient/Genie5/issues/500)).
+- **Scripts written for Genie 4** — `} else {` and `else if` ([#579](https://github.com/GenieClient/Genie5/issues/579)), `#math` ([#580](https://github.com/GenieClient/Genie5/issues/580)), `tier-2 pouch` and `3-stone ring` read as text ([#560](https://github.com/GenieClient/Genie5/issues/560)), `$lastcommand` includes what a script sends ([#577](https://github.com/GenieClient/Genie5/issues/577)), `$prompt` has its status letters with StatusPrompt off ([#564](https://github.com/GenieClient/Genie5/issues/564)), and a line that isn't a script command says so once.
+- **Scripts stay inside Genie** — `#log >` writes only inside the Logs folder, and plugins are added and reloaded only from a typed line ([#553](https://github.com/GenieClient/Genie5/issues/553), [#558](https://github.com/GenieClient/Genie5/issues/558)).
+- **Display** — the light themes are readable ([#554](https://github.com/GenieClient/Genie5/issues/554)), the Vitals bars no longer cover their labels ([#462](https://github.com/GenieClient/Genie5/issues/462)), highlights have a Sound field ([#494](https://github.com/GenieClient/Genie5/issues/494)) and match with timestamps on ([#593](https://github.com/GenieClient/Genie5/issues/593)), and assess rows show their tooltips ([#351](https://github.com/GenieClient/Genie5/issues/351)).
+- **Also** — names and presets you saved load at connect ([#534](https://github.com/GenieClient/Genie5/issues/534)), plugins hear variable changes ([#581](https://github.com/GenieClient/Genie5/issues/581)), a failed plugin update keeps the old DLL ([#559](https://github.com/GenieClient/Genie5/issues/559)), the Healing and Injuries windows update when a transfer finishes, `#tts use` names every matching voice, and update checks stay inside GitHub's hourly limit.
+
+Thanks @syntaki, @mrhoribu, @dylb0t, @digitalnyc1, @rjgnyc, @Azothy, @frsaghna, @hat071af and @vidde7 for the reports and the fixes.
+
+[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.2.0-beta.1)
+
 ## Latest: v5.1.0 — Familiar Ground
 
 **The second feature release of Genie 5, and most of it makes Genie 5 do what Genie 4 did.** Installs on the stable and beta channels are both offered it: open **Help → Check for Updates** and update. It was tested as six pre-releases, `5.1.0-beta.1` to `beta.6`. **Close every Genie window when you update**: a window still running 5.0 saves your profile list the old way and can undo changes made in the others until it is closed.

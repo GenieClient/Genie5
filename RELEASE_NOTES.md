@@ -1,4 +1,25 @@
-# Genie 5 — next release
+# Genie 5 — v5.2.0-beta.1
+
+The first test build of 5.2.0. It is a pre-release: installs on the **beta** channel
+are offered it (**Help ▸ Check for Updates**, **Channel** set to **beta**); installs
+on the stable channel are not. 5.2.0 is due on Saturday 16 January.
+
+What is in it: the mapper gives scripts Genie 4's room variables (`$northid` …
+`$downid`, `$roomcolor`, `$destination`, `$mapperpath`), echoes "Mapped exits:",
+and says why a map file didn't load. A default layout can be saved for one character
+or for all of them, and for a size of Genie's window; side tabs come back with a
+layout; windowed mode snaps windows together; and Configuration ▸ Layout ▸ Windows
+adds and removes windows of your own. Scripts written for Genie 4 get `} else {`,
+`else if`, `#math`, hyphenated names read as text and `$lastcommand` for what they
+send, and a line that isn't a script command now says so. The light themes are
+readable, highlights have a Sound field and match with timestamps on, and the Vitals
+bars no longer cover their labels. Thanks @syntaki, @mrhoribu, @dylb0t, @digitalnyc1,
+@rjgnyc, @Azothy, @frsaghna, @hat071af and @vidde7 for the reports and the fixes.
+
+Some things behave differently. A script can no longer write outside the Logs folder
+with `#log >`, or add, update or reload a plugin, and `logdir` and `weblinksafety`
+are set only from a line you type. The Disconnected popup is off by default.
+`$monsterlist` and the Mobs panel leave scenery out of creature names.
 
 ## ✨ New
 - **A layout for each size of Genie's window** — **Layout ▸ Save Sized Default
@@ -82,6 +103,23 @@
   voice "isn't installed". It now lists the matching voices and asks for the
   full name; `#tts use Microsoft Zira` picks that one even beside the Desktop
   voice.
+- **The Healing window and the Injuries window update when a transfer finishes.**
+  An empath's take ends with "You sense that X's internal right arm wounds are
+  fully healed." and nothing more, so the patient's chart kept the old wounds
+  until the next touch and your own kept your old state until the next `health`.
+  Each healed line now clears that wound from the patient's chart and adds it to
+  yours at the level the patient had, marked as an estimate until a `health` or
+  `perceive` measures it.
+- **Item weights in the Inventory View read "2.5" on any PC.** On a Windows set
+  to a language that writes decimals with a comma, such as Swedish or German,
+  weights showed as "2,5" stones. Thanks @vidde7.
+- **Update checks stay well inside GitHub's hourly limit.** GitHub allows 60
+  anonymous requests an hour for everything on your connection, and Genie used
+  about three each launch and three more each time the Updates dialog closed.
+  Genie now remembers each answer and asks only whether it changed, which GitHub
+  doesn't count; if the limit is reached anyway, every Genie window waits until
+  GitHub's reset time instead of failing over and over; and closing the Updates
+  dialog no longer checks again.
 - **Name highlights and preset colours saved with `#names save` or `#preset save`,
   or brought over by the Genie 4 import, load at connect.** They were written to
   `names.cfg` and `presets.cfg`, which connect never read, so they were gone after
@@ -91,7 +129,8 @@
   facing edge of the window beside it, and it lands exactly against it, as
   in Genie 4, so tiling Game, Room and Thoughts edge to edge takes a few
   quick drags instead of pixel-careful ones. A resize moves only the edge
-  being dragged, and loading a layout never snaps. (#492)
+  being dragged, and loading a layout never snaps
+  ([#492](https://github.com/GenieClient/Genie5/issues/492)).
 - **Add and remove your own windows from Configuration ▸ Layout ▸ Windows.**
   The page has **Add** and **Remove** buttons, as Genie 4's did. Add opens a
   blank form: name the window (ExpMods, say), set its font, colours,
@@ -101,7 +140,8 @@
   windows and plugin windows can only be closed. Save the layout to keep the
   change. Also fixed: loading a layout saved in windowed mode now brings back
   your own windows too. Before, they stayed missing until a script next
-  wrote to them. (#500)
+  wrote to them
+  ([#500](https://github.com/GenieClient/Genie5/issues/500)).
 - **Plugins hear when a variable changes.** `OnVariableChanged` now fires
   when `#var`, `#tvar`, `#math`, `#unvar` or `#untvar` changes a variable,
   typed or from a script, as Genie 4 told plugins about `#var`, `#tvar` and
