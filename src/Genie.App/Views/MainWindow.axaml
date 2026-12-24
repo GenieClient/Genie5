@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Genie.App.ViewModels"
         xmlns:dockc="using:Dock.Avalonia.Controls"
@@ -90,18 +90,18 @@
              Guarded by MasterToggleMenuHeadlessTests. -->
         <MenuItem Header="Master _Toggles"
                   ToolTip.Tip="Turn whole features on or off without touching their rules or data — rules stay loaded and editable, they just stop applying. Genie 4 File-menu parity. Saved to settings.cfg; same as `#config triggers off` etc. Rule toggles apply to new lines — already-rendered text is unchanged.">
-          <MenuItem Header="_Highlights"  ToggleType="CheckBox" IsChecked="{Binding HighlightsEnabled, Mode=TwoWay}"
+          <MenuItem Header="_Highlights"  ToggleType="CheckBox" IsChecked="{Binding Menus.HighlightsEnabled, Mode=TwoWay}"
                     ToolTip.Tip="User highlight rules — colours and highlight sounds (presets and Names are unaffected)."/>
-          <MenuItem Header="_Triggers"    ToggleType="CheckBox" IsChecked="{Binding TriggersEnabled, Mode=TwoWay}"
+          <MenuItem Header="_Triggers"    ToggleType="CheckBox" IsChecked="{Binding Menus.TriggersEnabled, Mode=TwoWay}"
                     ToolTip.Tip="User triggers — no trigger fires while off."/>
-          <MenuItem Header="_Substitutes" ToggleType="CheckBox" IsChecked="{Binding SubstitutesEnabled, Mode=TwoWay}"
+          <MenuItem Header="_Substitutes" ToggleType="CheckBox" IsChecked="{Binding Menus.SubstitutesEnabled, Mode=TwoWay}"
                     ToolTip.Tip="Substitute rules — lines render exactly as the game sent them while off."/>
-          <MenuItem Header="_Gags"        ToggleType="CheckBox" IsChecked="{Binding GagsEnabled, Mode=TwoWay}"
+          <MenuItem Header="_Gags"        ToggleType="CheckBox" IsChecked="{Binding Menus.GagsEnabled, Mode=TwoWay}"
                     ToolTip.Tip="Gag rules — nothing is hidden while off."/>
-          <MenuItem Header="_Aliases"     ToggleType="CheckBox" IsChecked="{Binding AliasesEnabled, Mode=TwoWay}"
+          <MenuItem Header="_Aliases"     ToggleType="CheckBox" IsChecked="{Binding Menus.AliasesEnabled, Mode=TwoWay}"
                     ToolTip.Tip="Alias expansion — typed commands go to the game exactly as typed while off."/>
           <Separator/>
-          <MenuItem Header="_Images"      ToggleType="CheckBox" IsChecked="{Binding ImagesEnabled, Mode=TwoWay}"
+          <MenuItem Header="_Images"      ToggleType="CheckBox" IsChecked="{Binding Menus.ImagesEnabled, Mode=TwoWay}"
                     ToolTip.Tip="Room/scene artwork in the Portrait panel — same as `#config showimages`. Off clears the current picture immediately; on re-fetches it."/>
         </MenuItem>
         <Separator/>
@@ -373,7 +373,7 @@
                   ToolTip.Tip="Keep the Genie window above all other applications. Also settable as #config alwaysontop on|off."/>
         <MenuItem Header="Align _Input to Game Window"
                   ToggleType="CheckBox"
-                  IsChecked="{Binding AlignInputToGame, Mode=TwoWay}"
+                  IsChecked="{Binding Menus.AlignInputToGame, Mode=TwoWay}"
                   ToolTip.Tip="Line the command bar up horizontally under the Game window instead of spanning the full width (Genie 4 parity). Follows the Game window as you re-dock or resize it; a floated-out Game window falls back to full width. Also settable as #config sizeinputtogame on|off."/>
         <MenuItem Header="_Disconnect Popup"
                   ToggleType="CheckBox"

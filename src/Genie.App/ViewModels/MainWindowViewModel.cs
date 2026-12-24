@@ -169,19 +169,25 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public Interaction<ManageLayoutsViewModel, Unit>      ShowManageLayoutsDialog  => Layout.ShowManageLayoutsDialog;
 
     // ── Edit → Theme (#20) ──────────────────────────────────────────────────
-    /// <summary>Theme presets + custom themes; rebuilt on menu open so radio
-    /// checks and newly-dropped Config/Themes files stay fresh.</summary>
-    public System.Collections.ObjectModel.ObservableCollection<ThemeMenuItem> ThemeMenuItems { get; }
-        = new();
-    public ReactiveCommand<ThemeMenuItem, Unit>           ApplyThemeCommand        { get; }
-    public ReactiveCommand<Unit, Unit>                    SaveThemeAsCommand       { get; }
-    public ReactiveCommand<Unit, Unit>                    EditThemeCommand         { get; }
-    public ReactiveCommand<Unit, Unit>                    ResetThemeCommand        { get; }
-    public ReactiveCommand<Unit, Unit>                    RefreshThemeListCommand  { get; }
-    /// <summary>Input = suggested name; output = chosen name or null (cancel).</summary>
-    public Interaction<string, string?>                   ShowThemeNamePrompt      { get; } = new();
-    /// <summary>Theme editor dialog; output = true when the user saved.</summary>
-    public Interaction<ThemeEditorViewModel, bool>        ShowThemeEditorDialog    { get; } = new();
+    // ── Menu-bar glue — extracted to MenuBarViewModel (public #606) ─────────
+    /// <summary>The menu-bar glue: the Edit ▸ Theme family, the Help menu
+    /// (About / Changelog / external links), the Alterations menu, the Plugins
+    /// menu and the <c>#plugin</c> verb bodies, the Window menu's dynamic
+    /// window lists, the simple Display-flag toggles, the File ▸ Master
+    /// Toggles checkboxes, Layout ▸ Align Input, and File ▸ Open Directory.
+    /// The per-dockable toggles, visibility flags, windowed/tabbed mode, the
+    /// Script Bar position commands and Record / Mute stay on this host.</summary>
+    public MenuBarViewModel Menus { get; }
+
+    // Edit ▸ Theme — forwarders into Menus (public #606).
+    public System.Collections.ObjectModel.ObservableCollection<ThemeMenuItem> ThemeMenuItems => Menus.ThemeMenuItems;
+    public ReactiveCommand<ThemeMenuItem, Unit>           ApplyThemeCommand        => Menus.ApplyThemeCommand;
+    public ReactiveCommand<Unit, Unit>                    SaveThemeAsCommand       => Menus.SaveThemeAsCommand;
+    public ReactiveCommand<Unit, Unit>                    EditThemeCommand         => Menus.EditThemeCommand;
+    public ReactiveCommand<Unit, Unit>                    ResetThemeCommand        => Menus.ResetThemeCommand;
+    public ReactiveCommand<Unit, Unit>                    RefreshThemeListCommand  => Menus.RefreshThemeListCommand;
+    public Interaction<string, string?>                   ShowThemeNamePrompt      => Menus.ShowThemeNamePrompt;
+    public Interaction<ThemeEditorViewModel, bool>        ShowThemeEditorDialog    => Menus.ShowThemeEditorDialog;
     /// <summary>Theme registry + apply pipeline. Created right after
     /// <see cref="Display"/> loads; startup-applies the persisted theme.</summary>
     public Theming.ThemeService Themes { get; }
@@ -235,35 +241,25 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// flags stay on this host.</summary>
     public WindowRoutingViewModel WindowRouting { get; }
 
-    // ── Help menu (About) ───────────────────────────────────────────────────
-    public ReactiveCommand<Unit, Unit>                    ShowAboutCommand         { get; }
-    public Interaction<Unit, Unit>                        ShowAboutDialog          { get; } = new();
-    public ReactiveCommand<Unit, Unit>                    ShowChangelogCommand     { get; }
-    public Interaction<Unit, Unit>                        ShowChangelogDialog      { get; } = new();
-    public ReactiveCommand<Unit, Unit>                    ShowMapperSettingsCommand{ get; }
-    public Interaction<Unit, Unit>                        ShowMapperSettingsDialog { get; } = new();
+    // ── Help menu (About) — forwarders into Menus (public #606) ─────────────
+    public ReactiveCommand<Unit, Unit>                    ShowAboutCommand         => Menus.ShowAboutCommand;
+    public Interaction<Unit, Unit>                        ShowAboutDialog          => Menus.ShowAboutDialog;
+    public ReactiveCommand<Unit, Unit>                    ShowChangelogCommand     => Menus.ShowChangelogCommand;
+    public Interaction<Unit, Unit>                        ShowChangelogDialog      => Menus.ShowChangelogDialog;
+    public ReactiveCommand<Unit, Unit>                    ShowMapperSettingsCommand=> Menus.ShowMapperSettingsCommand;
+    public Interaction<Unit, Unit>                        ShowMapperSettingsDialog => Menus.ShowMapperSettingsDialog;
 
-    // ── Alterations menu ──────────────────────────────────────────────────────
-    /// <summary>Alterations ▸ Open Designer. The int payload is the library index
-    /// to load on open, or -1 for a blank design; the Saved Designs submenu uses
-    /// it to jump straight to an entry.</summary>
-    public ReactiveCommand<Unit, Unit>                    ShowAlterationDesignerCommand { get; }
-    public ReactiveCommand<int,  Unit>                    OpenAlterationCommand         { get; }
-    public Interaction<int, Unit>                         ShowAlterationDesignerDialog  { get; } = new();
-    /// <summary>Alterations ▸ Import from Genie 4 — merges an Alteration Buddy
-    /// <c>alterations.csv</c> into the library.</summary>
-    public ReactiveCommand<Unit, Unit>                    ImportAlterationsCommand      { get; }
-    /// <summary>Alterations ▸ Export for Genie 4.</summary>
-    public ReactiveCommand<Unit, Unit>                    ExportAlterationsCommand      { get; }
-    /// <summary>Alterations ▸ Reload Library — pick up a hand-edited file.</summary>
-    public ReactiveCommand<Unit, Unit>                    ReloadAlterationsCommand      { get; }
-    /// <summary>Alterations ▸ Open Library Folder.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenAlterationsFolderCommand  { get; }
-    /// <summary>Alterations ▸ Alteration Guide (Elanthipedia).</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenAlterationGuideCommand    { get; }
-    /// <summary>Alterations ▸ The Witch's Workshop — the community design
-    /// reference Alteration Buddy linked from its own form.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenWitchsWorkshopCommand     { get; }
+    // ── Alterations menu — forwarders into Menus (public #606). The menu's
+    // bindings must keep resolving on this type (AlterationsMenuBindingTests). ──
+    public ReactiveCommand<Unit, Unit>                    ShowAlterationDesignerCommand => Menus.ShowAlterationDesignerCommand;
+    public ReactiveCommand<int,  Unit>                    OpenAlterationCommand         => Menus.OpenAlterationCommand;
+    public Interaction<int, Unit>                         ShowAlterationDesignerDialog  => Menus.ShowAlterationDesignerDialog;
+    public ReactiveCommand<Unit, Unit>                    ImportAlterationsCommand      => Menus.ImportAlterationsCommand;
+    public ReactiveCommand<Unit, Unit>                    ExportAlterationsCommand      => Menus.ExportAlterationsCommand;
+    public ReactiveCommand<Unit, Unit>                    ReloadAlterationsCommand      => Menus.ReloadAlterationsCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenAlterationsFolderCommand  => Menus.OpenAlterationsFolderCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenAlterationGuideCommand    => Menus.OpenAlterationGuideCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenWitchsWorkshopCommand     => Menus.OpenWitchsWorkshopCommand;
 
     /// <summary>Fired on a session-ending disconnect (one that is NOT
     /// auto-reconnecting) when <see cref="DisplaySettings.ShowDisconnectPopup"/>
@@ -271,32 +267,16 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// feedback (#114). The string payload is the notice body.</summary>
     public Interaction<string, Unit>                      ShowDisconnectNotice     { get; } = new();
 
-    /// <summary>Opens the community Discord invite in the user's default browser.
-    /// Cross-platform via <c>UseShellExecute = true</c>; same pattern the parser
-    /// uses for <c>&lt;a href&gt;</c> links from the game stream.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenDiscordCommand       { get; }
-
-    // ── Help menu (external links) ──────────────────────────────────────────
-    // Ported from the Genie 4 Help menu (Forms/FormMain). Each opens a URL in
-    // the user's default browser via OpenUrl(). GitHub / Wiki / Latest Release
-    // point at the Genie 5 repo (GenieClient/Genie5); the Community Links are
-    // game/community resources carried over unchanged from Genie 4.
-    /// <summary>Opens the Genie 5 GitHub releases page (latest signed builds).</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenLatestReleaseCommand { get; }
-    /// <summary>Opens the Genie 5 source repository on GitHub.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenGitHubCommand        { get; }
-    /// <summary>Opens the Genie 5 wiki.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenWikiCommand          { get; }
-    /// <summary>Community Links → Play.net (Simutronics account/billing portal).</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenPlayNetCommand       { get; }
-    /// <summary>Community Links → Elanthipedia (the DragonRealms community wiki).</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenElanthipediaCommand  { get; }
-    /// <summary>Community Links → DR Service (drservice.info).</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenDrServiceCommand     { get; }
-    /// <summary>Community Links → Lich 5 community Discord.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenLichDiscordCommand   { get; }
-    /// <summary>Community Links → Isharon's Genie Settings (elanthia.org/GenieSettings).</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenIsharonSettingsCommand { get; }
+    // ── Help menu (external links) — forwarders into Menus (public #606) ────
+    public ReactiveCommand<Unit, Unit>                    OpenDiscordCommand       => Menus.OpenDiscordCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenLatestReleaseCommand => Menus.OpenLatestReleaseCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenGitHubCommand        => Menus.OpenGitHubCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenWikiCommand          => Menus.OpenWikiCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenPlayNetCommand       => Menus.OpenPlayNetCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenElanthipediaCommand  => Menus.OpenElanthipediaCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenDrServiceCommand     => Menus.OpenDrServiceCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenLichDiscordCommand   => Menus.OpenLichDiscordCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenIsharonSettingsCommand => Menus.OpenIsharonSettingsCommand;
 
     // ── Report-XML-gap notice (crowdsourced parser-gap reporting) ────────────
 
@@ -320,28 +300,16 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public ReactiveCommand<Unit, Unit> ReportXmlGapCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> DismissXmlGapNoticeCommand { get; private set; } = null!;
 
-    // ── Plugins menu ────────────────────────────────────────────────────────
-    /// <summary>Loaded plugins shown in the Plugins menu (enable/disable).
-    /// Rebuilt when the menu opens.</summary>
-    public System.Collections.ObjectModel.ObservableCollection<PluginMenuItem> PluginMenuItems { get; } = new();
-    /// <summary>Unloaded plugin DLLs in the Plugins folder (Plugins → Load).</summary>
-    public System.Collections.ObjectModel.ObservableCollection<PluginFileItem> AvailablePluginFiles { get; } = new();
-    /// <summary>Plugin-created dock windows (Window → Plugin Windows). A plugin
-    /// surfaces a panel by writing to a named window via the host's SetWindow /
-    /// EchoToWindow seam; this list lets the user show/hide each. Rebuilt when
-    /// the Window menu opens.</summary>
-    public System.Collections.ObjectModel.ObservableCollection<PluginWindowMenuItem> PluginWindowMenuItems { get; } = new();
-    /// <summary>Window ▸ Script Windows (#367): the named windows scripts made
-    /// (#echo &gt;name, #link, #window) — split out of Plugin Windows, which
-    /// used to list both.</summary>
-    public System.Collections.ObjectModel.ObservableCollection<PluginWindowMenuItem> ScriptWindowMenuItems { get; } = new();
-    /// <summary>Server-driven dialog windows created this session (Window →
-    /// Server Dialogs, #156) — how a dialog mapped with auto-open off, or one
-    /// the user closed, is found again. Rebuilt when the Window menu opens.</summary>
-    public System.Collections.ObjectModel.ObservableCollection<PluginWindowMenuItem> ServerDialogMenuItems { get; } = new();
-    public ReactiveCommand<Unit, Unit> OpenPluginsFolderCommand { get; }
-    public ReactiveCommand<Unit, Unit> ReloadPluginsCommand     { get; }
-    public ReactiveCommand<Unit, Unit> RefreshPluginListCommand { get; }
+    // ── Plugins menu + Window-menu dynamic lists — forwarders into Menus ────
+    // (public #606).
+    public System.Collections.ObjectModel.ObservableCollection<PluginMenuItem> PluginMenuItems => Menus.PluginMenuItems;
+    public System.Collections.ObjectModel.ObservableCollection<PluginFileItem> AvailablePluginFiles => Menus.AvailablePluginFiles;
+    public System.Collections.ObjectModel.ObservableCollection<PluginWindowMenuItem> PluginWindowMenuItems => Menus.PluginWindowMenuItems;
+    public System.Collections.ObjectModel.ObservableCollection<PluginWindowMenuItem> ScriptWindowMenuItems => Menus.ScriptWindowMenuItems;
+    public System.Collections.ObjectModel.ObservableCollection<PluginWindowMenuItem> ServerDialogMenuItems => Menus.ServerDialogMenuItems;
+    public ReactiveCommand<Unit, Unit> OpenPluginsFolderCommand => Menus.OpenPluginsFolderCommand;
+    public ReactiveCommand<Unit, Unit> ReloadPluginsCommand     => Menus.ReloadPluginsCommand;
+    public ReactiveCommand<Unit, Unit> RefreshPluginListCommand => Menus.RefreshPluginListCommand;
     // Layout save/overwrite prompts — forwarders into Layout (public #606).
     public Interaction<LayoutSavePrompt, LayoutSaveResult?> ShowLayoutSavePrompt   => Layout.ShowLayoutSavePrompt;
     /// <summary>Asked before a layout that exists is written over. Output =
@@ -350,16 +318,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <summary>Asked before the first Lich proxy connect to a <c>lichserver</c>
     /// on another machine. Output = true to connect and remember the host.</summary>
     public Interaction<LichServerQuestion, bool>          ConfirmRemoteLichServer  { get; } = new();
-    public ReactiveCommand<Unit, Unit>                    ToggleStatusBarCommand   { get; }
-    public ReactiveCommand<Unit, Unit>                    ToggleIconBarCommand     { get; }
-    /// <summary>Layout → Type-Ahead Counter. Shows/hides the pip counter beside the command input.</summary>
-    public ReactiveCommand<Unit, Unit>                    ToggleTypeAheadCounterCommand { get; }
-
-    /// <summary>View ▸ Window Banners (#302 / #320) — show or hide the accent bar
-    /// above each docked panel group. Global rather than per-panel because the
-    /// banner belongs to the dock GROUP, not the window: one banner sits over all
-    /// ten stream dockables.</summary>
-    public ReactiveCommand<Unit, Unit>                    ToggleWindowBannersCommand { get; }
+    // Simple Display-flag toggles — forwarders into Menus (public #606).
+    public ReactiveCommand<Unit, Unit>                    ToggleStatusBarCommand   => Menus.ToggleStatusBarCommand;
+    public ReactiveCommand<Unit, Unit>                    ToggleIconBarCommand     => Menus.ToggleIconBarCommand;
+    public ReactiveCommand<Unit, Unit>                    ToggleTypeAheadCounterCommand => Menus.ToggleTypeAheadCounterCommand;
+    public ReactiveCommand<Unit, Unit>                    ToggleWindowBannersCommand => Menus.ToggleWindowBannersCommand;
 
     /// <summary>Backs the Icon Bar status-chip strip (Genie 4 parity, #26).</summary>
     public IconBarViewModel IconBar { get; } = new();
@@ -367,34 +330,34 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <summary>Backs the ten positional <c>#statusbar</c> slots rendered under
     /// the vitals Status Bar (Genie 4 StatusStrip parity, #111).</summary>
     public StatusSlotsViewModel StatusSlots { get; } = new();
-    public ReactiveCommand<Unit, Unit>                    ToggleMagicPanelsCommand { get; }
+    public ReactiveCommand<Unit, Unit>                    ToggleMagicPanelsCommand => Menus.ToggleMagicPanelsCommand;
     /// <summary>Layout → Combined Spell Timer: the spell box counts down in place of the separate cast bar.</summary>
-    public ReactiveCommand<Unit, Unit>                    ToggleCombinedSpellTimerCommand { get; }
-    public ReactiveCommand<Unit, Unit>                    ToggleZoneRoomIdCommand  { get; }
-    public ReactiveCommand<Unit, Unit>                    ToggleZoneRoomNumberCommand { get; }
+    public ReactiveCommand<Unit, Unit>                    ToggleCombinedSpellTimerCommand => Menus.ToggleCombinedSpellTimerCommand;
+    public ReactiveCommand<Unit, Unit>                    ToggleZoneRoomIdCommand  => Menus.ToggleZoneRoomIdCommand;
+    public ReactiveCommand<Unit, Unit>                    ToggleZoneRoomNumberCommand => Menus.ToggleZoneRoomNumberCommand;
     public ReactiveCommand<Unit, Unit>                    ToggleWindowedModeCommand{ get; }
-    public ReactiveCommand<Unit, Unit>                    ToggleGuildInTitleCommand{ get; }
+    public ReactiveCommand<Unit, Unit>                    ToggleGuildInTitleCommand=> Menus.ToggleGuildInTitleCommand;
     /// <summary>Window → Disconnect Popup. Toggles the modal "Disconnected" notice (#114).</summary>
-    public ReactiveCommand<Unit, Unit>                    ToggleDisconnectPopupCommand { get; }
+    public ReactiveCommand<Unit, Unit>                    ToggleDisconnectPopupCommand => Menus.ToggleDisconnectPopupCommand;
     /// <summary>Layout → Always on Top. Keeps the main window above other applications.</summary>
-    public ReactiveCommand<Unit, Unit>                    ToggleAlwaysOnTopCommand { get; }
-    public ReactiveCommand<Unit, Unit>                    ToggleHandsBarCommand    { get; }
+    public ReactiveCommand<Unit, Unit>                    ToggleAlwaysOnTopCommand => Menus.ToggleAlwaysOnTopCommand;
+    public ReactiveCommand<Unit, Unit>                    ToggleHandsBarCommand    => Menus.ToggleHandsBarCommand;
     /// <summary>Window → Hands Strip Position → Top. Snaps the strip to the top of the window.</summary>
-    public ReactiveCommand<Unit, Unit>                    HandsBarToTopCommand     { get; }
+    public ReactiveCommand<Unit, Unit>                    HandsBarToTopCommand     => Menus.HandsBarToTopCommand;
     /// <summary>Window → Hands Strip Position → Bottom. Snaps it back to the Genie 4 position (above vitals).</summary>
-    public ReactiveCommand<Unit, Unit>                    HandsBarToBottomCommand  { get; }
+    public ReactiveCommand<Unit, Unit>                    HandsBarToBottomCommand  => Menus.HandsBarToBottomCommand;
     /// <summary>Window → Enhanced Hands Strip. Toggles the dylb0t-derived icon widgets (compass / body / status icons) into / out of the strip.</summary>
-    public ReactiveCommand<Unit, Unit>                    ToggleEnhancedHandsStripCommand { get; }
-    public ReactiveCommand<Unit, Unit>                    ToggleRestedExpBarCommand { get; }
+    public ReactiveCommand<Unit, Unit>                    ToggleEnhancedHandsStripCommand => Menus.ToggleEnhancedHandsStripCommand;
+    public ReactiveCommand<Unit, Unit>                    ToggleRestedExpBarCommand => Menus.ToggleRestedExpBarCommand;
     /// <summary>Layout → Roundtime → Command Bar. Keeps the RT indicator inline with the input row.</summary>
-    public ReactiveCommand<Unit, Unit>                    RoundTimeToCommandBarCommand { get; }
+    public ReactiveCommand<Unit, Unit>                    RoundTimeToCommandBarCommand => Menus.RoundTimeToCommandBarCommand;
     /// <summary>Layout → Roundtime → Hands Strip. Moves the RT indicator onto the L/R/S row.</summary>
-    public ReactiveCommand<Unit, Unit>                    RoundTimeToHandsStripCommand { get; }
+    public ReactiveCommand<Unit, Unit>                    RoundTimeToHandsStripCommand => Menus.RoundTimeToHandsStripCommand;
     /// <summary>Layout → Roundtime → Badge / Countdown Badge / Countdown Bar (#404).
     /// Parameter: a <see cref="DisplaySettings.RoundTimeStyles"/> value.</summary>
-    public ReactiveCommand<string, Unit>                  SetRoundTimeStyleCommand { get; }
+    public ReactiveCommand<string, Unit>                  SetRoundTimeStyleCommand => Menus.SetRoundTimeStyleCommand;
     /// <summary>Layout → Roundtime → Keep Visible. Stops the RT indicator collapsing between roundtimes, in either position.</summary>
-    public ReactiveCommand<Unit, Unit>                    ToggleKeepRoundTimeVisibleCommand { get; }
+    public ReactiveCommand<Unit, Unit>                    ToggleKeepRoundTimeVisibleCommand => Menus.ToggleKeepRoundTimeVisibleCommand;
     /// <summary>Layout → Script Bar Position → Top. Docks the running-script strip under the menu — Genie 4's default (#357).</summary>
     public ReactiveCommand<Unit, Unit>                    ScriptBarToTopCommand    { get; }
     /// <summary>Layout → Script Bar Position → Bottom. Docks it above the command bar (the Genie 5 arrangement).</summary>
@@ -402,11 +365,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <summary>Layout ▸ Script Bar — Genie 4's checkable show/hide (#349).</summary>
     public ReactiveCommand<Unit, Unit>                    ToggleScriptBarCommand   { get; }
     /// <summary>Layout ▸ Icon Bar Position ▸ Top / Bottom (#349).</summary>
-    public ReactiveCommand<Unit, Unit>                    IconBarToTopCommand      { get; }
-    public ReactiveCommand<Unit, Unit>                    IconBarToBottomCommand   { get; }
+    public ReactiveCommand<Unit, Unit>                    IconBarToTopCommand      => Menus.IconBarToTopCommand;
+    public ReactiveCommand<Unit, Unit>                    IconBarToBottomCommand   => Menus.IconBarToBottomCommand;
     /// <summary>Layout ▸ Health Bar Position ▸ Top / Bottom (#349).</summary>
-    public ReactiveCommand<Unit, Unit>                    StatusBarToTopCommand    { get; }
-    public ReactiveCommand<Unit, Unit>                    StatusBarToBottomCommand { get; }
+    public ReactiveCommand<Unit, Unit>                    StatusBarToTopCommand    => Menus.StatusBarToTopCommand;
+    public ReactiveCommand<Unit, Unit>                    StatusBarToBottomCommand => Menus.StatusBarToBottomCommand;
 
     /// <summary>File → Record Session — toggle raw-XML capture on/off.</summary>
     public ReactiveCommand<Unit, Unit>                    ToggleRecordingCommand   { get; }
@@ -540,30 +503,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
     public ReactiveCommand<Unit, Unit>                    ResetLayoutCommand       => Layout.ResetLayoutCommand;
     public ReactiveCommand<Unit, Unit>                    ExitCommand              { get; }
-    /// <summary>
-    /// Opens the recordings directory (`{AppData}/Genie5/Logs/`) in the OS
-    /// file browser. Helps users find raw-XML recordings they captured via
-    /// File → Record Session — without it they'd have to hand-navigate the
-    /// AppData path, which most users can't easily find.
-    /// </summary>
-    public ReactiveCommand<Unit, Unit>                    OpenRecordingsFolderCommand { get; }
-
-    /// <summary>File ▸ Open Log In Editor — opens the current (or most recent)
-    /// Auto Log file in the configured external editor. Genie 4 parity; see
-    /// <see cref="OpenLogInEditor"/>.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenLogInEditorCommand { get; }
-
-    // File ▸ Open Directory submenu (issue #26 — Genie 4 had a single "Open
-    // Directory" that opened the data root; the submenu adds direct jumps).
-    // Maps / Scripts / Plugins reuse their existing commands.
-
-    /// <summary>Opens the user-data root ({AppData}/Genie5/ or the portable
-    /// dir) — Genie 4's File ▸ Open Directory.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenDataFolderCommand { get; }
-
-    /// <summary>Opens the active config directory — the per-character profile
-    /// dir when connected (Profiles/{Char}-{Acct}/), else the shared Config/.</summary>
-    public ReactiveCommand<Unit, Unit>                    OpenConfigFolderCommand { get; }
+    // File ▸ Open Directory — forwarders into Menus (public #606).
+    public ReactiveCommand<Unit, Unit>                    OpenRecordingsFolderCommand => Menus.OpenRecordingsFolderCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenLogInEditorCommand => Menus.OpenLogInEditorCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenDataFolderCommand => Menus.OpenDataFolderCommand;
+    public ReactiveCommand<Unit, Unit>                    OpenConfigFolderCommand => Menus.OpenConfigFolderCommand;
 
     // ── Analyst Capture (redacted, analyst-readable session captures) ──────────
 
@@ -731,124 +675,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// rule engine), extracted into their own view-model (public #606).</summary>
     public RegexSafetyViewModel Safety { get; }
 
-    // ── Master toggles (File ▸ Master Toggles) ─────────────────────────────
-    // Config-backed (settings.cfg keys highlights / triggers / substitutes /
-    // gags / aliases / showimages) so they survive restart and stay in sync
-    // with a typed `#config triggers off` via ConfigChanged(MasterToggles) —
-    // showimages fires ConfigChanged(ImagesEnabled) instead. Setters write
-    // through to config and persist; the engines follow via
-    // GenieCore.SyncMasterToggles (images via SceneViewModel). Rules stay
-    // loaded while off.
-
-    private bool _highlightsEnabled  = true;
-    private bool _triggersEnabled    = true;
-    private bool _substitutesEnabled = true;
-    private bool _gagsEnabled        = true;
-    private bool _aliasesEnabled     = true;
-    private bool _imagesEnabled      = true;
-    private bool _syncingMasterToggles;
-
-    /// <summary>Master enable for user highlight rules (colours + sounds).</summary>
-    public bool HighlightsEnabled
-    {
-        get => _highlightsEnabled;
-        set { this.RaiseAndSetIfChanged(ref _highlightsEnabled, value); WriteMasterToggle("highlights", value); }
-    }
-    /// <summary>Master enable for user triggers.</summary>
-    public bool TriggersEnabled
-    {
-        get => _triggersEnabled;
-        set { this.RaiseAndSetIfChanged(ref _triggersEnabled, value); WriteMasterToggle("triggers", value); }
-    }
-    /// <summary>Master enable for substitute rules.</summary>
-    public bool SubstitutesEnabled
-    {
-        get => _substitutesEnabled;
-        set { this.RaiseAndSetIfChanged(ref _substitutesEnabled, value); WriteMasterToggle("substitutes", value); }
-    }
-    /// <summary>Master enable for gag rules.</summary>
-    public bool GagsEnabled
-    {
-        get => _gagsEnabled;
-        set { this.RaiseAndSetIfChanged(ref _gagsEnabled, value); WriteMasterToggle("gags", value); }
-    }
-    /// <summary>Master enable for alias expansion.</summary>
-    public bool AliasesEnabled
-    {
-        get => _aliasesEnabled;
-        set { this.RaiseAndSetIfChanged(ref _aliasesEnabled, value); WriteMasterToggle("aliases", value); }
-    }
-    /// <summary>Master enable for room/scene artwork (settings.cfg key
-    /// <c>showimages</c>). SceneViewModel reacts to the resulting
-    /// ConfigChanged(ImagesEnabled) — off clears the picture, on re-fetches.</summary>
-    public bool ImagesEnabled
-    {
-        get => _imagesEnabled;
-        set { this.RaiseAndSetIfChanged(ref _imagesEnabled, value); WriteMasterToggle("showimages", value); }
-    }
-
-    /// <summary>Push a menu-toggle change into config and persist it. The
-    /// engines react to the resulting ConfigChanged(MasterToggles), so this
-    /// never touches them directly. No-op while syncing FROM config.</summary>
-    private void WriteMasterToggle(string key, bool value)
-    {
-        if (_syncingMasterToggles || _core is null) return;
-        _core.Config.SetSetting(key, value.ToString(), showException: false);
-        _core.Config.Save();
-    }
-
-    /// <summary>Pull the master toggles from config into the menu
-    /// checkboxes — on core wire-up and whenever config changes underneath us
-    /// (typed #config, settings.cfg load, profile switch).</summary>
-    private void SyncMasterTogglesFromConfig()
-    {
-        if (_core is null) return;
-        _syncingMasterToggles = true;
-        try
-        {
-            HighlightsEnabled  = _core.Config.EnableHighlights;
-            TriggersEnabled    = _core.Config.EnableTriggers;
-            SubstitutesEnabled = _core.Config.EnableSubstitutes;
-            GagsEnabled        = _core.Config.EnableGags;
-            AliasesEnabled     = _core.Config.EnableAliases;
-            ImagesEnabled      = _core.Config.ShowImages;
-        }
-        finally { _syncingMasterToggles = false; }
-    }
-
-    // ── Align Input to Game Window (Layout menu — Genie 4 SizeInputToGame) ──
-    // Config-backed (settings.cfg key `sizeinputtogame` — defined since the
-    // config port but consumed by NOTHING until now). Horizontal-only per
-    // Jason's spec: when on, the command bar's left/right margins track the
-    // game window's horizontal extent inside the dock (MainWindow.axaml.cs
-    // does the geometry); off (default) = full-width command bar.
-
-    private bool _alignInputToGame;
-    private bool _syncingAlignInput;
-
-    /// <summary>Layout ▸ Align Input to Game Window on/off (Genie 4 parity).</summary>
-    public bool AlignInputToGame
-    {
-        get => _alignInputToGame;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _alignInputToGame, value);
-            if (_syncingAlignInput || _core is null) return;
-            _core.Config.SetSetting("sizeinputtogame", value.ToString(), showException: false);
-            _core.Config.Save();
-        }
-    }
-
-    /// <summary>Pull `sizeinputtogame` from config into the menu checkbox —
-    /// both routes (menu click and typed #config) funnel through
-    /// ConfigChanged(SizeInputToGame), same shape as the Auto Log sync.</summary>
-    private void SyncAlignInputFromConfig()
-    {
-        if (_core is null) return;
-        _syncingAlignInput = true;
-        try { AlignInputToGame = _core.Config.SizeInputToGame; }
-        finally { _syncingAlignInput = false; }
-    }
+    // ── Master toggles + Align Input — extracted to MenuBarViewModel ────────
+    // (public #606). File ▸ Master Toggles and Layout ▸ Align Input bind to
+    // Menus.* in MainWindow.axaml / MainWindow.axaml.cs; WireCore seeds and
+    // follows config via Menus.SyncMasterTogglesFromConfig() and
+    // Menus.SyncAlignInputFromConfig().
 
     /// <summary>
     /// Per-window display settings (title, font, fg/bg, timestamp, redirect).
@@ -1085,7 +916,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             connectionMode:    () => LastConnectionConfig?.Mode.ToString(),
             paths:             () => Paths,
             savePaths:         tag => { try { Paths.Save(_pathsPath); } catch (Exception ex) { ErrorLog.Log(tag, ex); } },
-            openFolder:        OpenFolder,
+            openFolder:        MenuBarViewModel.OpenFolder,
             builtinRecipesDir: Path.Combine(AppContext.BaseDirectory, "CaptureRecipes"));
         Updates = new UpdatesViewModel(
             core:              () => _core,
@@ -1093,7 +924,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             configDir:         _configDir,
             pluginsDir:        () => _pluginsDir,
             systemLine:        s => GameText.AddSystemLine(s),
-            refreshPluginList: RefreshPluginList);
+            // Menus is constructed further down the ctor; the delegate only
+            // ever runs after an update applies, hence the deferred read.
+            refreshPluginList: () => Menus!.RefreshPluginList());
         // Display loads a little further down the ctor, hence the deferred
         // read (and the `!` — the delegate only ever runs after the ctor).
         Scripting = new ScriptingViewModel(
@@ -1104,7 +937,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             displayPath: _displayPath,
             configDir:   _configDir,
             systemLine:  s => GameText.AddSystemLine(s),
-            openFolder:  OpenFolder);
+            openFolder:  MenuBarViewModel.OpenFolder);
         Session = new SessionLifecycleViewModel(
             core:                 () => _core,
             gameText:             GameText,
@@ -1142,7 +975,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             core:       () => _core,
             mapper:     Mapper,
             gameText:   GameText,
-            openFolder: OpenFolder,
+            openFolder: MenuBarViewModel.OpenFolder,
             paths:      () => Paths,
             pathsPath:  _pathsPath);
         WindowRouting = new WindowRoutingViewModel(
@@ -1497,161 +1330,25 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             this.RaisePropertyChanged(nameof(SaveDefaultForCharacterHeader));
         });
 
-        // ── Edit → Theme commands (#20) ───────────────────────────────────
-        // Apply is instant + persisted; the whole UI repaints live via the
-        // DynamicResource palette (no restart). Applying a theme also seeds
-        // the game-text/echo colours — later Display Settings tweaks and
-        // per-stream preset colours always win over the theme.
-        ApplyThemeCommand = ReactiveCommand.Create<ThemeMenuItem>(item =>
-        {
-            if (item is null) return;
-            var theme = Themes.Find(item.Name);
-            if (theme is null)
-            {
-                GameText.AddSystemLine($"[theme] unknown theme '{item.Name}'");
-                return;
-            }
-            Themes.Apply(theme);
-            Display.Save(_displayPath);
-            RefreshThemeList();
-            GameText.AddSystemLine($"[theme] applied '{theme.Name}'");
-        });
-
-        // Snapshot the live palette (incl. any tweaked game/echo colours)
-        // into Config/Themes/{name}.json and make it the active theme.
-        SaveThemeAsCommand = ReactiveCommand.CreateFromTask(async () =>
-        {
-            var name = await ShowThemeNamePrompt.Handle("My Theme");
-            if (string.IsNullOrWhiteSpace(name)) return;
-            var saved = Themes.SaveCurrentAs(name);
-            if (saved is null)
-            {
-                GameText.AddSystemLine(
-                    $"[theme] can't save as '{name}' — that name is reserved by a built-in theme");
-                return;
-            }
-            Display.Save(_displayPath);
-            RefreshThemeList();
-            GameText.AddSystemLine(
-                $"[theme] saved current colours as '{saved.Name}' → {Path.Combine(_configDir, "Themes")}");
-        });
-
-        // Edit Theme… — full colour-role editor with live preview. The VM
-        // previews every change through ThemeService.Preview, so by the time
-        // the dialog closes the app is painted with the edited palette:
-        // Save persists + activates it; Cancel/✕ restores the pre-edit state.
-        EditThemeCommand = ReactiveCommand.CreateFromTask(async () =>
-        {
-            var editor = new ThemeEditorViewModel(Themes, Display);
-            var saved  = await ShowThemeEditorDialog.Handle(editor);
-            if (!saved)
-            {
-                editor.RestoreOriginal();
-                return;
-            }
-
-            var theme = editor.BuildTheme();
-            if (!Themes.SaveOrUpdateCustom(theme))
-            {
-                // CanSave gating makes this near-impossible; belt & braces.
-                editor.RestoreOriginal();
-                GameText.AddSystemLine(
-                    $"[theme] can't save '{theme.Name}' — that name is reserved by a built-in theme");
-                return;
-            }
-            Themes.Apply(theme);
-            Display.Save(_displayPath);
-            RefreshThemeList();
-            GameText.AddSystemLine(
-                $"[theme] saved and applied '{theme.Name}' → {Path.Combine(_configDir, "Themes")}");
-        });
-
-        ResetThemeCommand = ReactiveCommand.Create(() =>
-        {
-            Themes.Apply(Theming.BuiltInThemes.Dark);
-            Display.Save(_displayPath);
-            RefreshThemeList();
-            GameText.AddSystemLine("[theme] reset to Dark");
-        });
-
-        RefreshThemeListCommand = ReactiveCommand.Create(RefreshThemeList);
-        RefreshThemeList();
-
-        // Help → About — version, links, license, credits. No input/output.
-        ShowAboutCommand = ReactiveCommand.CreateFromTask(async () =>
-            await ShowAboutDialog.Handle(Unit.Default));
-
-        // Help → Changelog — read the bundled release notes in-app (#155).
-        ShowChangelogCommand = ReactiveCommand.CreateFromTask(async () =>
-            await ShowChangelogDialog.Handle(Unit.Default));
-
-        // Maps → AutoMapper Settings (#147) — slim consolidation dialog.
-        ShowMapperSettingsCommand = ReactiveCommand.CreateFromTask(async () =>
-            await ShowMapperSettingsDialog.Handle(Unit.Default));
-
-        // ── Alterations menu ────────────────────────────────────────────────
-        // The Alteration Buddy plugin (Djordje, GPL-3.0) brought in-house. The
-        // library is plain local files, so every one of these works offline and
-        // before connecting — none of them touch the game session.
-        ShowAlterationDesignerCommand = ReactiveCommand.CreateFromTask(async () =>
-            await ShowAlterationDesignerDialog.Handle(-1));
-
-        OpenAlterationCommand = ReactiveCommand.CreateFromTask<int>(async index =>
-            await ShowAlterationDesignerDialog.Handle(index));
-
-        ImportAlterationsCommand = ReactiveCommand.CreateFromTask(async () =>
-        {
-            var path = await PickAlterationCsvAsync(forSave: false);
-            if (string.IsNullOrEmpty(path)) return;
-
-            var added = Alterations.ImportGenie4(path);
-            GameText.AddSystemLine(string.IsNullOrEmpty(Alterations.StatusText)
-                ? $"[alterations] imported {added} design(s) from {Path.GetFileName(path)}."
-                : $"[alterations] {Alterations.StatusText}");
-        });
-
-        ExportAlterationsCommand = ReactiveCommand.CreateFromTask(async () =>
-        {
-            var path = await PickAlterationCsvAsync(forSave: true);
-            if (string.IsNullOrEmpty(path)) return;
-
-            var ok = Alterations.ExportGenie4(path);
-            GameText.AddSystemLine(ok
-                ? $"[alterations] exported {Alterations.Designs.Count} design(s) to {path} " +
-                   "(titles and notes are not part of the Genie 4 format and were dropped)."
-                : $"[alterations] {Alterations.StatusText}");
-        });
-
-        ReloadAlterationsCommand = ReactiveCommand.Create(() =>
-        {
-            Alterations.Reload();
-            GameText.AddSystemLine(string.IsNullOrEmpty(Alterations.StatusText)
-                ? $"[alterations] reloaded {Alterations.Designs.Count} design(s)."
-                : $"[alterations] {Alterations.StatusText}");
-        });
-
-        OpenAlterationsFolderCommand = ReactiveCommand.Create(() =>
-            OpenFolder(_configDir, "OpenAlterationsFolder"));
-
-        OpenAlterationGuideCommand = ReactiveCommand.Create(() =>
-            OpenUrl("https://elanthipedia.play.net/Alteration", "the Alteration guide"));
-
-        OpenWitchsWorkshopCommand  = ReactiveCommand.Create(() =>
-            OpenUrl("https://sites.google.com/site/thewitchsworkshop/", "The Witch's Workshop"));
-
-        // All Help-menu external links funnel through OpenUrl() (defined below),
-        // which hands the URL to the OS shell. Ported from the Genie 4 Help menu;
-        // the repo links target GenieClient/Genie5, the community links are the
-        // same game/community resources Genie 4 shipped.
-        OpenDiscordCommand         = ReactiveCommand.Create(() => OpenUrl("https://discord.gg/MtmzE2w",                     "Discord"));
-        OpenLatestReleaseCommand   = ReactiveCommand.Create(() => OpenUrl("https://github.com/GenieClient/Genie5/releases/latest", "the releases page"));
-        OpenGitHubCommand          = ReactiveCommand.Create(() => OpenUrl("https://github.com/GenieClient/Genie5",          "GitHub"));
-        OpenWikiCommand            = ReactiveCommand.Create(() => OpenUrl("https://github.com/GenieClient/Genie5/wiki",     "the wiki"));
-        OpenPlayNetCommand         = ReactiveCommand.Create(() => OpenUrl("https://www.play.net/dr",                        "Play.net"));
-        OpenElanthipediaCommand    = ReactiveCommand.Create(() => OpenUrl("https://elanthipedia.play.net",                 "Elanthipedia"));
-        OpenDrServiceCommand       = ReactiveCommand.Create(() => OpenUrl("https://drservice.info",                        "DR Service"));
-        OpenLichDiscordCommand     = ReactiveCommand.Create(() => OpenUrl("https://discord.gg/uxZWxuX",                     "the Lich Discord"));
-        OpenIsharonSettingsCommand = ReactiveCommand.Create(() => OpenUrl("https://www.elanthia.org/GenieSettings/",       "Isharon's Genie Settings"));
+        // ── Menu-bar glue — extracted to MenuBarViewModel (public #606) ─────
+        // Constructed here so everything it captures directly (Display,
+        // Themes, Session, Scripting, Alterations) is already in place; the
+        // core and the dock factory arrive later, so those are deferred reads.
+        // Its ctor also runs the initial RefreshThemeList(), as the moved
+        // theme block did at this spot.
+        Menus = new MenuBarViewModel(
+            gameText:    GameText,
+            alterations: Alterations,
+            themes:      Themes,
+            session:     Session,
+            scripting:   Scripting,
+            display:     Display,
+            displayPath: _displayPath,
+            configDir:   _configDir,
+            logsDir:     _logsDir,
+            pluginsDir:  () => _pluginsDir,
+            core:        () => _core,
+            dockFactory: () => DockFactory);
 
         // Seed the Help ▸ Update Settings checkboxes from update-feeds.json
         // and point the shared GitHub listings cache at the data root, then
@@ -1672,64 +1369,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         if (StartupUpdateCheckEnabled)
             Updates.CheckInBackground();
 
-        // ── Plugins menu ────────────────────────────────────────────────────
-        RefreshPluginListCommand = ReactiveCommand.Create(RefreshPluginList);
-        OpenPluginsFolderCommand = ReactiveCommand.Create(OpenPluginsFolder);
-        ReloadPluginsCommand     = ReactiveCommand.Create(() =>
-        {
-            if (_core is null) { GameText.AddSystemLine("[plugin] connect first to (re)load plugins."); return; }
-            _core.Plugins.DiscoverAndLoad(_pluginsDir);
-            RefreshPluginList();
-            GameText.AddSystemLine($"[plugin] {_core.Plugins.Plugins.Count} plugin(s) loaded.");
-        });
-
-        ToggleStatusBarCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowStatusBar = !Display.ShowStatusBar;
-            Display.Save(_displayPath);
-        });
-
-        ToggleTypeAheadCounterCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowTypeAheadCounter = !Display.ShowTypeAheadCounter;
-            Display.Save(_displayPath);
-        });
-
-        ToggleIconBarCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowIconBar = !Display.ShowIconBar;
-            Display.Save(_displayPath);
-        });
-
-        ToggleWindowBannersCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowWindowBanners = !Display.ShowWindowBanners;
-            Display.Save(_displayPath);
-        });
-
-        ToggleMagicPanelsCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowMagicPanels = !Display.ShowMagicPanels;
-            Display.Save(_displayPath);
-        });
-
-        ToggleCombinedSpellTimerCommand = ReactiveCommand.Create(() =>
-        {
-            Display.CombinedSpellTimer = !Display.CombinedSpellTimer;
-            Display.Save(_displayPath);
-        });
-
-        ToggleZoneRoomIdCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowZoneRoomId = !Display.ShowZoneRoomId;
-            Display.Save(_displayPath);
-        });
-
-        ToggleZoneRoomNumberCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ZoneRoomShowNumber = !Display.ZoneRoomShowNumber;
-            Display.Save(_displayPath);
-        });
+        // (The Plugins-menu commands and the simple Display-flag toggles are
+        // created in the MenuBarViewModel ctor — public #606.)
 
         // Switch between tabbed/docked and windowed (MDI) document modes.
         // Rebuilds the container tree — the panel view-models are reused — but
@@ -1775,95 +1416,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             GameText.AddSystemLine($"[layout] {(Display.WindowedMode ? "windowed (MDI)" : "tabbed")} mode");
         });
 
-        ToggleGuildInTitleCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowGuildInTitle = !Display.ShowGuildInTitle;
-            Display.Save(_displayPath);
-        });
 
-        ToggleDisconnectPopupCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowDisconnectPopup = !Display.ShowDisconnectPopup;
-            Display.Save(_displayPath);
-            // Mirror into settings.cfg so #config disconnectpopup / #config list
-            // report the menu's state (public #555).
-            if (_core?.Config is { } cfg && cfg.DisconnectPopup != Display.ShowDisconnectPopup)
-            {
-                cfg.DisconnectPopup = Display.ShowDisconnectPopup;
-                cfg.Save();
-            }
-        });
-
-        ToggleAlwaysOnTopCommand = ReactiveCommand.Create(() =>
-        {
-            Display.AlwaysOnTop = !Display.AlwaysOnTop;
-            Display.Save(_displayPath);
-            // Mirror into settings.cfg so #config alwaysontop / #config list
-            // report what the window is actually doing (Genie 4 parity key).
-            if (_core?.Config is { } cfg && cfg.AlwaysOnTop != Display.AlwaysOnTop)
-            {
-                cfg.AlwaysOnTop = Display.AlwaysOnTop;
-                cfg.Save();
-            }
-        });
-
-        ToggleHandsBarCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowHandsBar = !Display.ShowHandsBar;
-            Display.Save(_displayPath);
-        });
-
-        HandsBarToTopCommand = ReactiveCommand.Create(() =>
-        {
-            Display.HandsAtBottom = false;
-            Display.Save(_displayPath);
-        });
-
-        HandsBarToBottomCommand = ReactiveCommand.Create(() =>
-        {
-            Display.HandsAtBottom = true;
-            Display.Save(_displayPath);
-        });
-
-        ToggleEnhancedHandsStripCommand = ReactiveCommand.Create(() =>
-        {
-            Display.UseEnhancedHandsStrip = !Display.UseEnhancedHandsStrip;
-            Display.Save(_displayPath);
-        });
-
-        ToggleRestedExpBarCommand = ReactiveCommand.Create(() =>
-        {
-            Display.ShowRestedExpBar = !Display.ShowRestedExpBar;
-            Display.Save(_displayPath);
-        });
-
-        RoundTimeToCommandBarCommand = ReactiveCommand.Create(() =>
-        {
-            Display.RoundTimeOnHandsStrip = false;
-            Display.Save(_displayPath);
-        });
-
-        RoundTimeToHandsStripCommand = ReactiveCommand.Create(() =>
-        {
-            Display.RoundTimeOnHandsStrip = true;
-            Display.Save(_displayPath);
-        });
-
-        SetRoundTimeStyleCommand = ReactiveCommand.Create<string>(style =>
-        {
-            Display.RoundTimeStyle = DisplaySettings.RoundTimeStyles.Normalize(style);
-            Display.Save(_displayPath);
-        });
 
         // The RT badge repaints whenever presets change or load (#404).
         Highlighting.UserHighlights.RulesChanged += RefreshRtBadgeColors;
         RefreshRtBadgeColors();
 
-        ToggleKeepRoundTimeVisibleCommand = ReactiveCommand.Create(() =>
-        {
-            Display.KeepRoundTimeVisible = !Display.KeepRoundTimeVisible;
-            Display.Save(_displayPath);
-        });
+
 
         ScriptBarToTopCommand = ReactiveCommand.Create(() =>
         {
@@ -1884,29 +1443,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             Display.Save(_displayPath);
         });
 
-        IconBarToTopCommand = ReactiveCommand.Create(() =>
-        {
-            Display.IconBarAtBottom = false;
-            Display.Save(_displayPath);
-        });
 
-        IconBarToBottomCommand = ReactiveCommand.Create(() =>
-        {
-            Display.IconBarAtBottom = true;
-            Display.Save(_displayPath);
-        });
-
-        StatusBarToTopCommand = ReactiveCommand.Create(() =>
-        {
-            Display.StatusBarAtBottom = false;
-            Display.Save(_displayPath);
-        });
-
-        StatusBarToBottomCommand = ReactiveCommand.Create(() =>
-        {
-            Display.StatusBarAtBottom = true;
-            Display.Save(_displayPath);
-        });
 
         // ── Session recorder ──────────────────────────────────────────────
         // Logs sit beside Config under {AppData}/Genie5/ to mirror the layout
@@ -2117,15 +1654,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                 desktop.Shutdown();
         });
 
-        OpenRecordingsFolderCommand = ReactiveCommand.Create(OpenRecordingsFolder);
-        OpenLogInEditorCommand      = ReactiveCommand.Create(OpenLogInEditor);
-        // File ▸ Open Directory: data root + active config dir (Logs/Maps/
-        // Scripts/Plugins reuse their existing commands). The config dir is
-        // read at click time so it tracks the per-character profile switch.
-        OpenDataFolderCommand       = ReactiveCommand.Create(
-            () => OpenFolder(Path.GetDirectoryName(_configDir)!, "OpenDataFolder"));
-        OpenConfigFolderCommand     = ReactiveCommand.Create(
-            () => OpenFolder(_core?.Config.ConfigProfileDir ?? _configDir, "OpenConfigFolder"));
+
 
         // ── Exception logging for every async ReactiveCommand ────────────────
         // Without a subscriber on ThrownExceptions, ReactiveUI considers the
@@ -2217,13 +1746,13 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         switch (sub)
         {
             case "":
-            case "list":    PluginCmdList();                 break;
-            case "enable":  PluginCmdSetEnabled(rest, true); break;
-            case "disable": PluginCmdSetEnabled(rest, false);break;
-            case "unload":  PluginCmdUnload(rest);           break;
-            case "load":    PluginCmdLoad(rest);             break;
-            case "reload":  ReloadPluginsCommand.Execute().Subscribe(); RefreshPluginList(); break;
-            case "folder":  OpenPluginsFolder();             break;
+            case "list":    Menus.PluginCmdList();                 break;
+            case "enable":  Menus.PluginCmdSetEnabled(rest, true); break;
+            case "disable": Menus.PluginCmdSetEnabled(rest, false);break;
+            case "unload":  Menus.PluginCmdUnload(rest);           break;
+            case "load":    Menus.PluginCmdLoad(rest);             break;
+            case "reload":  ReloadPluginsCommand.Execute().Subscribe(); Menus.RefreshPluginList(); break;
+            case "folder":  Menus.OpenPluginsFolder();             break;
             case "sources": Updates.PluginCmdSources();              break;
             case "add":     Updates.PluginCmdAddSource(rest);        break;
             case "update":  _ = Updates.PluginCmdUpdateAsync(rest);  break;
@@ -2234,112 +1763,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         }
     }
 
-    private void PluginCmdList()
-    {
-        GameText.AddSystemLine("[plugin] loaded:");
-        var any = false;
-        foreach (var p in _core!.Plugins.Plugins)
-        {
-            GameText.AddSystemLine($"  {p.Name} v{p.Version}  [{p.Id}]  {(p.Enabled ? "enabled" : "disabled")}");
-            any = true;
-        }
-        if (!any) GameText.AddSystemLine("  (none loaded)");
-
-        if (Directory.Exists(_pluginsDir))
-        {
-            var unloaded = Directory.EnumerateFiles(_pluginsDir, "*.dll")
-                .Where(f => !_core.Plugins.IsFileLoaded(f)).ToList();
-            if (unloaded.Count > 0)
-            {
-                GameText.AddSystemLine("[plugin] available to load:");
-                foreach (var f in unloaded) GameText.AddSystemLine($"  {Path.GetFileName(f)}");
-            }
-        }
-    }
-
-    /// <summary>Find a loaded plugin by exact id or name (case-insensitive).</summary>
-    private Genie.Plugins.IGeniePlugin? FindPlugin(string idOrName)
-        => _core!.Plugins.Plugins.FirstOrDefault(p =>
-               p.Id.Equals(idOrName,   StringComparison.OrdinalIgnoreCase) ||
-               p.Name.Equals(idOrName, StringComparison.OrdinalIgnoreCase));
-
-    private void PluginCmdSetEnabled(string idOrName, bool enabled)
-    {
-        if (string.IsNullOrWhiteSpace(idOrName)) { GameText.AddSystemLine($"[plugin] usage: #plugin {(enabled ? "enable" : "disable")} <id|name>"); return; }
-        if (FindPlugin(idOrName) is not { } p) { GameText.AddSystemLine($"[plugin] not loaded: '{idOrName}'"); return; }
-        p.Enabled = enabled;
-        RefreshPluginList();
-        GameText.AddSystemLine($"[plugin] '{p.Name}' {(enabled ? "enabled" : "disabled")}.");
-    }
-
-    private void PluginCmdUnload(string idOrName)
-    {
-        if (string.IsNullOrWhiteSpace(idOrName)) { GameText.AddSystemLine("[plugin] usage: #plugin unload <id|name>"); return; }
-        if (FindPlugin(idOrName) is not { } p) { GameText.AddSystemLine($"[plugin] not loaded: '{idOrName}'"); return; }
-        _core!.Plugins.Unload(p.Id);
-        RefreshPluginList();
-        GameText.AddSystemLine($"[plugin] unloaded '{p.Id}'.");
-    }
-
-    private void PluginCmdLoad(string file)
-    {
-        if (string.IsNullOrWhiteSpace(file)) { GameText.AddSystemLine("[plugin] usage: #plugin load <file.dll>"); return; }
-        if (!Directory.Exists(_pluginsDir)) { GameText.AddSystemLine("[plugin] no Plugins folder."); return; }
-
-        // Match by filename, with or without the .dll extension (case-insensitive).
-        var match = Directory.EnumerateFiles(_pluginsDir, "*.dll").FirstOrDefault(f =>
-        {
-            var n = Path.GetFileName(f);
-            return n.Equals(file, StringComparison.OrdinalIgnoreCase)
-                || Path.GetFileNameWithoutExtension(n).Equals(file, StringComparison.OrdinalIgnoreCase);
-        });
-
-        if (match is null) { GameText.AddSystemLine($"[plugin] no such DLL in Plugins folder: '{file}'"); return; }
-        if (_core!.Plugins.IsFileLoaded(match)) { GameText.AddSystemLine($"[plugin] already loaded: {Path.GetFileName(match)}"); return; }
-
-        if (_core.Plugins.LoadFile(match)) GameText.AddSystemLine($"[plugin] loaded from {Path.GetFileName(match)}.");
-        else                                GameText.AddSystemLine($"[plugin] no plugin found in {Path.GetFileName(match)}.");
-        RefreshPluginList();
-    }
-
-    /// <summary>Rebuild the Plugins-menu list from the live session's loaded
-    /// plugins. Empty when not connected (plugins load on connect).</summary>
-    private void RefreshPluginList()
-    {
-        PluginMenuItems.Clear();
-        AvailablePluginFiles.Clear();
-        if (_core is null) return;
-
-        // Loaded plugins (enable/disable + unload).
-        foreach (var p in _core.Plugins.Plugins)
-        {
-            var id = p.Id;
-            PluginMenuItems.Add(new PluginMenuItem(p, onUnload: () =>
-            {
-                _core?.Plugins.Unload(id);
-                RefreshPluginList();
-                GameText.AddSystemLine($"[plugin] unloaded '{id}'.");
-            }));
-        }
-
-        // Unloaded DLLs in the folder (load each individually).
-        if (Directory.Exists(_pluginsDir))
-            foreach (var dll in Directory.EnumerateFiles(_pluginsDir, "*.dll"))
-            {
-                if (_core.Plugins.IsFileLoaded(dll)) continue;
-                var path = dll;
-                AvailablePluginFiles.Add(new PluginFileItem(Path.GetFileName(dll), onLoad: () =>
-                {
-                    if (_core?.Plugins.LoadFile(path) == true)
-                        GameText.AddSystemLine($"[plugin] loaded from {Path.GetFileName(path)}.");
-                    else
-                        GameText.AddSystemLine($"[plugin] no plugin found in {Path.GetFileName(path)}.");
-                    RefreshPluginList();
-                }));
-            }
-    }
-
-    private void OpenPluginsFolder() => OpenFolder(_pluginsDir, "OpenPluginsFolder");
+    // ── #plugin verb bodies + the Plugins-menu list — extracted to
+    // MenuBarViewModel (public #606). HandlePluginCommand above stays here as
+    // the dispatcher and routes to Menus.PluginCmd* / Updates.PluginCmd*.
 
     /// <summary>
     /// Whether a new window checks GitHub for updates as it opens. The test
@@ -2352,46 +1778,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// </summary>
     internal static bool StartupUpdateCheckEnabled { get; set; } = true;
 
-    /// <summary>Open a folder in the OS file browser, creating it if missing.
-    /// See <see cref="Genie.Core.Runtime.FileBrowser"/> for why this must use
-    /// <c>ArgumentList</c> rather than string arguments (paths with spaces,
-    /// e.g. macOS <c>~/Library/Application Support/Genie5</c>).</summary>
-    private static void OpenFolder(string dir, string logTag)
-    {
-        try
-        {
-            Genie.Core.Runtime.FileBrowser.OpenDirectory(dir, createIfMissing: true);
-        }
-        catch (Exception ex) { ErrorLog.Log(logTag, ex); }
-    }
-
-    /// <summary>
-    /// Opens <paramref name="url"/> in the user's default browser. Hand off to
-    /// the OS shell via <c>UseShellExecute = true</c> — required by .NET for URL
-    /// strings (the runtime won't launch them as raw filenames) and the same
-    /// cross-platform pattern the parser uses for in-game <c>&lt;a href&gt;</c>
-    /// link clicks. On failure we surface the URL in the game window so the user
-    /// can open it manually rather than failing silently. <paramref name="label"/>
-    /// is the human-readable name used in that fallback message.
-    /// </summary>
-    private void OpenUrl(string url, string label)
-    {
-        try
-        {
-            System.Diagnostics.Process.Start(
-                new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            // NEVER echo ex.Message here: .NET builds it as "…trying to start
-            // process '<url>' with working directory '<cwd>'", so it carries the
-            // whole URL plus the user's account name — and users paste these
-            // lines straight into public issue reports (#307).
-            GameText.AddSystemLine(
-                $"[help] could not open {label} — {Genie.Core.Diagnostics.BrowserLaunch.SafeReason(ex)}. " +
-                $"Visit {Genie.Core.Diagnostics.BrowserLaunch.ShortUrl(url)} manually.");
-        }
-    }
+    // (OpenFolder / OpenUrl moved to MenuBarViewModel — public #606.
+    // OpenIssueDraft below keeps its own Process.Start and stays: the XML-gap
+    // report path is WireCore's, not the menu bar's.)
 
     /// <summary>
     /// Open a GitHub new-issue prefill URL for <paramref name="draft"/>. If the
@@ -2439,110 +1828,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             Trigger:    trigger);
     }
 
-    /// <summary>
-    /// Opens the recordings folder in the OS file browser. Mirrors
-    /// <see cref="MapperGlueViewModel.OpenMapsFolderCommand"/>. Creates the directory if it doesn't
-    /// exist yet (user may have installed but never recorded).
-    /// </summary>
-    private void OpenRecordingsFolder() => OpenFolder(_logsDir, "OpenRecordingsFolder");
-
-    /// <summary>
-    /// File ▸ Open Log In Editor (Genie 4 parity). Opens the Auto Log text file
-    /// in the configured external editor via the shared
-    /// <see cref="ScriptingViewModel.LaunchExternalEditor"/> ladder (Display
-    /// Settings → #config editor → OS default). Prefers the live session's open log
-    /// (<see cref="SessionTextLogger.CurrentFile"/>); when nothing is being
-    /// logged right now it falls back to the most recently written
-    /// <c>*.log</c> in the Logs folder, so it's still useful after a session
-    /// ends. With no logs on disk it reports how to start logging and opens the
-    /// Logs folder instead of failing silently.
-    /// </summary>
-    private void OpenLogInEditor()
-    {
-        try
-        {
-            var target = Session.AutoLogger.CurrentFile;
-            if (string.IsNullOrEmpty(target) || !File.Exists(target))
-                target = MostRecentLogFile();
-
-            if (string.IsNullOrEmpty(target))
-            {
-                GameText.AddSystemLine(
-                    "[log] No log files yet. Turn on File ▸ Auto Log (or #config autolog true) to start writing one. Opening the Logs folder…");
-                OpenRecordingsFolder();
-                return;
-            }
-
-            var opened = Scripting.LaunchExternalEditor(target);
-            GameText.AddSystemLine($"[log] Opened {Path.GetFileName(target)} in {opened}.");
-        }
-        catch (Exception ex)
-        {
-            ErrorLog.Log("OpenLogInEditor", ex);
-            GameText.AddSystemLine($"[log] Could not open the log in an editor: {ex.Message}");
-        }
-    }
-
-    /// <summary>Newest <c>*.log</c> in the Logs folder by last-write time, or
-    /// null when the folder is missing or empty. Used as the Open-Log fallback
-    /// when no session is actively logging.</summary>
-    private string? MostRecentLogFile()
-    {
-        try
-        {
-            if (!Directory.Exists(_logsDir)) return null;
-            return new DirectoryInfo(_logsDir)
-                .EnumerateFiles("*.log")
-                .OrderByDescending(f => f.LastWriteTimeUtc)
-                .FirstOrDefault()?.FullName;
-        }
-        catch (Exception ex)
-        {
-            ErrorLog.Log("MostRecentLogFile", ex);
-            return null;
-        }
-    }
-
-
-    /// <summary>
-    /// File picker for Alteration Buddy's <c>alterations.csv</c> — open when
-    /// <paramref name="forSave"/> is false, save-as when true. Returns null on
-    /// cancel or when there is no desktop lifetime (Console / headless).
-    /// The old file was tab-separated despite the .csv name, so the filter
-    /// offers .csv but does not insist on it.
-    /// </summary>
-    private async Task<string?> PickAlterationCsvAsync(bool forSave)
-    {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
-            return null;
-        if (desktop.MainWindow?.StorageProvider is not { } sp) return null;
-
-        var types = new[]
-        {
-            new FilePickerFileType("Alteration Buddy file") { Patterns = new[] { "*.csv" } },
-            new FilePickerFileType("All files")             { Patterns = new[] { "*" } },
-        };
-
-        if (forSave)
-        {
-            var target = await sp.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title                  = "Export designs for Genie 4",
-                SuggestedFileName      = "alterations.csv",
-                DefaultExtension       = "csv",
-                FileTypeChoices        = types,
-            });
-            return target?.Path.LocalPath;
-        }
-
-        var picked = await sp.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title         = "Import alterations.csv from Genie 4",
-            AllowMultiple = false,
-            FileTypeFilter = types,
-        });
-        return picked?.FirstOrDefault()?.Path.LocalPath;
-    }
+    // (OpenRecordingsFolder / OpenLogInEditor / MostRecentLogFile and the
+    // alterations CSV picker moved to MenuBarViewModel — public #606.)
 
     /// <summary>
     /// Re-sync every <c>XxxVisible</c> bool to the dock factory's actual state.
@@ -2554,7 +1841,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     {
         if (DockFactory is not GenieDockFactory factory) return;
 
-        RefreshPluginWindowList();   // Window menu just opened — refresh dynamic list too
+        Menus.RefreshPluginWindowList();   // Window menu just opened — refresh dynamic list too
 
         SetVisibilityBool("game-text", factory.IsToolVisible("game-text"));
         SetVisibilityBool("vitals",    factory.IsToolVisible("vitals"));
@@ -2683,33 +1970,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         GenieDockFactory factory, ServerDialogState state, ServerDialogDisposition how)
         => WindowRoutingViewModel.ServerDialogWindowFor(factory, state, how);
 
-    /// <summary>Rebuild the Window → Plugin Windows submenu from the factory's
-    /// live set of plugin panels. Called when the Window menu opens.</summary>
-    private void RefreshPluginWindowList()
-    {
-        FillWindowToggleList(PluginWindowMenuItems, f => f.PluginWindows(pluginOwned: true));
-        FillWindowToggleList(ScriptWindowMenuItems, f => f.PluginWindows(pluginOwned: false));
-        // DR's container windows (#336) are server-described windows too.
-        FillWindowToggleList(ServerDialogMenuItems, f => f.ServerDialogWindows().Concat(f.ContainerWindows()).ToList());
-    }
-
-    private void FillWindowToggleList(
-        System.Collections.ObjectModel.ObservableCollection<PluginWindowMenuItem> items,
-        Func<GenieDockFactory, IReadOnlyList<(string Id, string Title, bool Visible)>> source)
-    {
-        items.Clear();
-        if (DockFactory is not GenieDockFactory factory) return;
-
-        foreach (var (id, title, visible) in source(factory))
-        {
-            var wid = id;   // capture per-iteration for the toggle closure
-            items.Add(new PluginWindowMenuItem(title, visible, () =>
-            {
-                if (DockFactory is GenieDockFactory f)
-                    f.SetToolVisibility(wid, !f.IsToolVisible(wid));
-            }));
-        }
-    }
+    // (RefreshPluginWindowList / FillWindowToggleList moved to
+    // MenuBarViewModel — public #606. RefreshVisibilityBools above calls
+    // Menus.RefreshPluginWindowList() when the Window menu opens.)
 
     /// <summary>
     /// Resolve the per-profile config directory. When <paramref name="profile"/>
@@ -3741,12 +3004,12 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // Master-toggle checkboxes ⇄ config, same pattern as the mute checkbox:
         // seed from the core's config, then follow every later write —
         // `#config gags off`, settings.cfg loads, profile switches.
-        SyncMasterTogglesFromConfig();
+        Menus.SyncMasterTogglesFromConfig();
         _core.Config.ConfigChanged += field =>
         {
             if (field is Genie.Core.Config.ConfigFieldUpdated.MasterToggles
                       or Genie.Core.Config.ConfigFieldUpdated.ImagesEnabled)
-                Avalonia.Threading.Dispatcher.UIThread.Post(SyncMasterTogglesFromConfig);
+                Avalonia.Threading.Dispatcher.UIThread.Post(Menus.SyncMasterTogglesFromConfig);
         };
 
         // Auto Log checkbox ⇄ config — and the live mid-session start/stop.
@@ -3761,11 +3024,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         };
 
         // Align Input ⇄ config (`sizeinputtogame`), same seed-then-follow shape.
-        SyncAlignInputFromConfig();
+        Menus.SyncAlignInputFromConfig();
         _core.Config.ConfigChanged += field =>
         {
             if (field == Genie.Core.Config.ConfigFieldUpdated.SizeInputToGame)
-                Avalonia.Threading.Dispatcher.UIThread.Post(SyncAlignInputFromConfig);
+                Avalonia.Threading.Dispatcher.UIThread.Post(Menus.SyncAlignInputFromConfig);
         };
 
         // Owned-Lich debug-log mirror ⇄ `#config lichdebug` (start/stop mid-session).
@@ -4138,7 +3401,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // Experience plugin is already registered in GenieCore's ctor), then
         // populate the Plugins menu.
         _core.Plugins.DiscoverAndLoad(_pluginsDir);
-        RefreshPluginList();
+        Menus.RefreshPluginList();
         ScriptBar.Attach(_core);
 
         // Analyst Capture: when a recipe's `.cmd` finishes, close the capture it
@@ -4757,20 +4020,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <see cref="LayoutManagementViewModel.LoadLayoutFromFileAsync"/>.</summary>
     internal Task<bool> LoadLayoutFromFileAsync(string path) => Layout.LoadLayoutFromFileAsync(path);
 
-    /// <summary>Rebuild <see cref="ThemeMenuItems"/> for the Edit → Theme
-    /// submenu (#20): re-scan Config/Themes for hand-dropped files and
-    /// refresh which entry carries the radio check.</summary>
-    private void RefreshThemeList()
-    {
-        Themes.ReloadCustomThemes();
-        ThemeMenuItems.Clear();
-        foreach (var t in Themes.All)
-            ThemeMenuItems.Add(new ThemeMenuItem(
-                t.IsBuiltIn ? t.Name : $"{t.Name} (Custom)",
-                t.Name,
-                t.Name.Equals(Themes.CurrentName, StringComparison.OrdinalIgnoreCase),
-                ApplyThemeCommand));
-    }
+    // (RefreshThemeList moved to MenuBarViewModel — public #606.)
 
     // ── #config command bar handler — extracted to ConfigurationGlueViewModel ─
     // (public #606). Aliases #set / #setting / #settings route here too via

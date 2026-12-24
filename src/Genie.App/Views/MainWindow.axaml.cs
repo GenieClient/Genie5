@@ -172,7 +172,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
             void UpdateCommandBarAlignment()
             {
                 var target = new Thickness(4, 2, 4, 2);
-                if (ViewModel?.AlignInputToGame == true)
+                if (ViewModel?.Menus.AlignInputToGame == true)
                 {
                     // The game document's BODY presenter — largest visual
                     // presenting the GameTextDocument (the tab-strip header
@@ -200,7 +200,7 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
             MainDock.LayoutUpdated += alignInputHandler;
             d(System.Reactive.Disposables.Disposable.Create(
                 () => MainDock.LayoutUpdated -= alignInputHandler));
-            d(ViewModel!.WhenAnyValue(x => x.AlignInputToGame)
+            d(ViewModel!.WhenAnyValue(x => x.Menus.AlignInputToGame)
                 .Subscribe(_ => Dispatcher.UIThread.Post(UpdateCommandBarAlignment)));
 
             d(ViewModel!.ShowConnectDialog.RegisterHandler(async ctx =>
