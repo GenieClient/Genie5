@@ -16,7 +16,7 @@ namespace Genie.App.ViewModels;
 /// <summary>
 /// Backs the Script Manager dock tool (evolved from the original Scripts panel,
 /// same <c>"scripts"</c> dock id): a library tree of the scripts folder with
-/// New / Run / Edit / Delete, a live running-scripts list fed by
+/// New / Run / Edit / Rename / Delete, a live running-scripts list fed by
 /// <see cref="ScriptEngine.GetStatuses"/> on a 500 ms poll (the performance
 /// overlay's pull pattern), a detail strip for the selected running script,
 /// and the scrollable <c>[script]</c> output log.
@@ -67,6 +67,12 @@ public class ScriptsViewModel : ReactiveObject
     [Reactive] public bool IsNamingNew { get; set; }
     [Reactive] public string NewScriptName { get; set; } = string.Empty;
 
+    /// <summary>Inline rename row (shown by Rename…; Enter commits, Escape
+    /// cancels). <see cref="RenameText"/> starts as the file's current name.</summary>
+    [Reactive] public bool IsRenaming { get; set; }
+    [Reactive] public string RenameText { get; set; } = string.Empty;
+    private string? _renamePath;
+
     // ── running (right pane) ─────────────────────────────────────────────────
 
     public ObservableCollection<RunningScriptRow> RunningScripts { get; } = [];
@@ -104,6 +110,9 @@ public class ScriptsViewModel : ReactiveObject
     public ReactiveCommand<Unit, Unit> NewScriptCommand      { get; }
     public ReactiveCommand<Unit, Unit> CommitNewCommand      { get; }
     public ReactiveCommand<Unit, Unit> CancelNewCommand      { get; }
+    public ReactiveCommand<Unit, Unit> RenameCommand         { get; }
+    public ReactiveCommand<Unit, Unit> CommitRenameCommand   { get; }
+    public ReactiveCommand<Unit, Unit> CancelRenameCommand   { get; }
     public ReactiveCommand<Unit, Unit> RefreshCommand        { get; }
     public ReactiveCommand<Unit, Unit> OpenFolderCommand     { get; }
     public ReactiveCommand<Unit, Unit> StopAllCommand        { get; }
@@ -166,7 +175,10 @@ public class ScriptsViewModel : ReactiveObject
         _deleteMenuHeader = this.WhenAnyValue(x => x.ConfirmingDelete)
             .Select(c => c ? "Confirm delete" : "Delete")
             .ToProperty(this, x => x.DeleteMenuHeader);
-        NewScriptCommand      = ReactiveCommand.Create(() => { IsNamingNew = true; });
+        NewScriptCommand      = ReactiveCommand.Create(() => { CancelRename(); IsNamingNew = true; });
+        RenameCommand         = ReactiveCommand.Create(BeginRename, fileSelected);
+        CommitRenameCommand   = ReactiveCommand.Create(CommitRename);
+        CancelRenameCommand   = ReactiveCommand.Create(CancelRename);
         CommitNewCommand      = ReactiveCommand.Create(CommitNew);
         CancelNewCommand      = ReactiveCommand.Create(() =>
         { IsNamingNew = false; NewScriptName = string.Empty; });
@@ -517,6 +529,150 @@ public class ScriptsViewModel : ReactiveObject
                 IClassicDesktopStyleApplicationLifetime desktop &&
             desktop.MainWindow?.Clipboard is { } clipboard)
             await clipboard.SetTextAsync(text);
+    }
+
+    // ── rename ───────────────────────────────────────────────────────────────
+
+    /// <summary>Open the inline rename row for the selected script, filled in
+    /// with its current file name.</summary>
+    private void BeginRename()
+    {
+        if (SelectedFile is not { IsFolder: false } f) return;
+        IsNamingNew   = false;
+        NewScriptName = string.Empty;
+        _renamePath   = f.FullPath;
+        RenameText    = f.Name;
+        IsRenaming    = true;
+    }
+
+    private void CancelRename()
+    {
+        IsRenaming  = false;
+        RenameText  = string.Empty;
+        _renamePath = null;
+    }
+
+    private void CommitRename()
+    {
+        var path  = _renamePath;
+        var typed = RenameText;
+        CancelRename();
+        if (path is not null) RenameScript(path, typed);
+    }
+
+    /// <summary>
+    /// Rename the script file at <paramref name="fullPath"/> to
+    /// <paramref name="typed"/>, in the same folder (rules:
+    /// <see cref="Genie.App.ScriptEditing.ScriptFileNames.PlanRename"/>). Refused,
+    /// with a <c>[scripts]</c> line saying why, for a bad or taken name, a file
+    /// outside the scripts folders, and a script that is running — the engine
+    /// reloads and re-reads a running script from its path. Refreshes the
+    /// library and selects the renamed file. Returns true when it was renamed.
+    /// </summary>
+    public bool RenameScript(string fullPath, string typed)
+    {
+        if (_core is null) return false;
+        var oldName = Path.GetFileName(fullPath);
+
+        string full;
+        try { full = Path.GetFullPath(fullPath); }
+        catch (Exception ex)
+        {
+            Say($"[scripts] can't rename {oldName}: {ex.Message}");
+            return false;
+        }
+
+        if (!IsUnderScriptRoots(full))
+        {
+            Say($"[scripts] not renaming {full} — outside the scripts folders.");
+            return false;
+        }
+        if (!File.Exists(full))
+        {
+            Say($"[scripts] can't rename {oldName}: the file is gone.");
+            RefreshLibrary();
+            return false;
+        }
+        if (RunningFrom(full) is { } running)
+        {
+            Say($"[scripts] can't rename {oldName} while it is running — stop it first (#stop {running}).");
+            return false;
+        }
+
+        var plan = Genie.App.ScriptEditing.ScriptFileNames.PlanRename(
+            full, typed, ScriptingViewModel.SupportedScriptExtensions);
+        if (!plan.Ok)
+        {
+            Say($"[scripts] can't rename {oldName}: {plan.Error}.");
+            return false;
+        }
+
+        try
+        {
+            File.Move(full, plan.NewPath!);
+        }
+        catch (Exception ex)
+        {
+            Say($"[scripts] rename failed: {ex.Message}");
+            return false;
+        }
+
+        var newName = Path.GetFileName(plan.NewPath!);
+        Say(plan.StrippedExtension is { } dropped
+            ? $"[scripts] renamed {oldName} to {newName} ('{dropped}' is not a script type, so it was left off)"
+            : $"[scripts] renamed {oldName} to {newName}");
+
+        RefreshLibrary();
+        if (FindByPath(Library, plan.NewPath!) is { } node) SelectedFile = node;
+        return true;
+    }
+
+    private void Say(string line) => Output.Add(new TextLine(line, StreamColor.System));
+
+    /// <summary>True when <paramref name="full"/> lies inside the scripts folder
+    /// or the repo-scripts folder (#221).</summary>
+    private bool IsUnderScriptRoots(string full)
+    {
+        if (_core is null) return false;
+        var roots = new List<string> { _core.Scripts.ScriptsDir };
+        if (_core.Scripts.RepoScriptsDir is { } repoRoot) roots.Add(repoRoot);
+        foreach (var r in roots)
+        {
+            if (string.IsNullOrEmpty(r)) continue;
+            var root = Path.GetFullPath(r).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The name of the running script started from
+    /// <paramref name="full"/>, or null when none is.</summary>
+    private string? RunningFrom(string full)
+    {
+        if (_core is null) return null;
+        var baseName = Path.GetFileNameWithoutExtension(full);
+        foreach (var s in _core.Scripts.GetStatuses())
+        {
+            if (s.SourcePath.Length > 0)
+            {
+                if (string.Equals(Path.GetFullPath(s.SourcePath), full, StringComparison.OrdinalIgnoreCase))
+                    return s.Name;
+            }
+            else if (string.Equals(s.Name, baseName, StringComparison.OrdinalIgnoreCase))
+                return s.Name;   // no path in the snapshot — the name has to do
+        }
+        return null;
+    }
+
+    private static ScriptFileNode? FindByPath(IEnumerable<ScriptFileNode> nodes, string fullPath)
+    {
+        foreach (var n in nodes)
+        {
+            if (!n.IsFolder && string.Equals(n.FullPath, fullPath, StringComparison.OrdinalIgnoreCase))
+                return n;
+            if (FindByPath(n.Children, fullPath) is { } hit) return hit;
+        }
+        return null;
     }
 
     private void CommitNew()

@@ -41,8 +41,18 @@
   your Sounds folder, and a Sound column, so a highlight's sound can be added,
   changed or cleared there, as in Genie 4
   ([#494](https://github.com/GenieClient/Genie5/issues/494)).
+- **Rename… in the Script Manager** — right-click a script (or select it and
+  press F2), type the new name and press Enter. The extension stays unless you
+  type `.cmd`, `.inc` or `.js`. A name another script already has, a name with
+  a path or characters the file system won't take, and a script that is
+  running are refused, with a line that says why.
 
 ## 🔄 Changes
+- **A name typed with `.txt` makes a script without it.** New script… or
+  `#edit walk.txt` used to create `walk.txt.cmd`, which only ran as
+  `.walk.txt`. It now creates `walk.cmd` (or opens it, if it already exists)
+  and says that `.txt` was left off. The same goes for `.md`, `.log`, `.rtf`,
+  `.doc` and `.docx`. Other dotted names, such as `hunt.v2`, are kept whole
 - **The Disconnected popup is off by default**, as Genie 4 had none; the
   timestamped disconnected line already says the session ended. A setup saved
   with it on keeps it. `#config disconnectpopup on|off` sets it

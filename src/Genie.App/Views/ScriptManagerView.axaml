@@ -74,7 +74,7 @@
       <Border Grid.Column="0" Background="{DynamicResource Theme.ToolbarBg}"
               BorderBrush="{DynamicResource Theme.Border}"
               BorderThickness="1" CornerRadius="3" Padding="2">
-        <Grid RowDefinitions="Auto,Auto,*">
+        <Grid RowDefinitions="Auto,Auto,Auto,*">
           <TextBlock Grid.Row="0" Text="LIBRARY" FontSize="10" Margin="4,2"
                      Foreground="{DynamicResource Theme.SectionHeader}"/>
           <!-- Inline naming row for New (Enter commits, Esc cancels). -->
@@ -87,7 +87,20 @@
               <KeyBinding Gesture="Escape" Command="{Binding CancelNewCommand}"/>
             </TextBox.KeyBindings>
           </TextBox>
-          <TreeView Grid.Row="2" ItemsSource="{Binding Library}"
+          <!-- Inline rename row for Rename… (Enter commits, Esc cancels).
+               Starts filled in with the file's current name. -->
+          <TextBox Grid.Row="2" Watermark="new name…" FontSize="11"
+                   Name="RenameBox"
+                   Margin="4,0,4,2" MinHeight="0" Padding="6,3"
+                   IsVisible="{Binding IsRenaming}"
+                   Text="{Binding RenameText}"
+                   ToolTip.Tip="Type the new name. The extension stays unless you type .cmd, .inc or .js">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter"  Command="{Binding CommitRenameCommand}"/>
+              <KeyBinding Gesture="Escape" Command="{Binding CancelRenameCommand}"/>
+            </TextBox.KeyBindings>
+          </TextBox>
+          <TreeView Grid.Row="3" ItemsSource="{Binding Library}"
                     SelectedItem="{Binding SelectedFile}"
                     FontSize="12"
                     DoubleTapped="OnTreeDoubleTapped"
@@ -111,6 +124,8 @@
                 <MenuItem Header="Open containing folder" Command="{Binding OpenContainingFolderCommand}"/>
                 <Separator/>
                 <MenuItem Header="New script…" Command="{Binding NewScriptCommand}"/>
+                <MenuItem Header="Rename…" Command="{Binding RenameCommand}" InputGesture="F2"
+                          ToolTip.Tip="Rename the script file; a running script must be stopped first"/>
                 <MenuItem Header="Refresh" Command="{Binding RefreshCommand}"/>
                 <Separator/>
                 <MenuItem Header="{Binding DeleteMenuHeader}" Command="{Binding DeleteSelectedCommand}"

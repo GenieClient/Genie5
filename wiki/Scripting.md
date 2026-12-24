@@ -113,6 +113,13 @@ Type `#var` at the command bar to see the full live list. The complete table is 
 
 *Right-click a script for Run, Edit and the rest.*
 
+**Rename…** in that menu (or **F2** with a script selected) opens a box with the
+script's name. Type the new one and press Enter; Escape cancels. The extension
+stays unless you type `.cmd`, `.inc` or `.js`, and the script stays in its
+folder. Genie refuses a name another script already has, a name with a path or
+characters the file system won't take, and a script that is running: stop it
+first.
+
 ![The Script Bar under the command bar, showing a running script with pause, debug level and stop controls](images/scripting-script-bar.png)
 
 *The **Script Bar** — one chip per running script.*
@@ -134,6 +141,10 @@ an empty file and opens it (matching Genie 4). How the type is chosen:
   is honoured directly: `foo.js` is created.
 - **`#edit foo`** — no extension given, so a small dialog asks which supported
   type to create (`.cmd` is the default). Cancelling creates nothing.
+- **`#edit foo.txt`** — `.txt` isn't a script type, so Genie leaves it off, says
+  so, and goes on as for `#edit foo` (opening `foo.cmd` if it already exists).
+  The same goes for `.md`, `.log`, `.rtf`, `.doc` and `.docx`. Any other dotted
+  name, such as `hunt.v2`, is kept whole: `hunt.v2.cmd`.
 
 Names are bare file names under the `Scripts` folder; path separators and `..`
 are rejected.

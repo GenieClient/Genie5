@@ -1,4 +1,5 @@
 using System;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Genie.App.ViewModels;
@@ -12,7 +13,25 @@ namespace Genie.App.Views;
 /// </summary>
 public partial class ScriptManagerView : UserControl
 {
-    public ScriptManagerView() => InitializeComponent();
+    public ScriptManagerView()
+    {
+        InitializeComponent();
+        // Rename… shows the inline box: focus it with the name selected, so
+        // typing replaces the name straight away.
+        var box = this.FindControl<TextBox>("RenameBox");
+        box?.GetObservable(IsVisibleProperty).Subscribe(visible =>
+        {
+            if (!visible || box is null) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                box.Focus();
+                var text = box.Text ?? string.Empty;
+                var dot  = text.LastIndexOf('.');
+                box.SelectionStart = 0;
+                box.SelectionEnd   = dot > 0 ? dot : text.Length;   // the name, not the extension
+            });
+        });
+    }
 
     private ScriptsViewModel? Vm => DataContext as ScriptsViewModel;
 
@@ -24,6 +43,12 @@ public partial class ScriptManagerView : UserControl
 
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F2 && Vm is { SelectedFile.IsFolder: false } renameVm)
+        {
+            renameVm.RenameCommand.Execute().Subscribe();
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Enter) return;
         if (Vm is { SelectedFile.IsFolder: false } vm)
         {

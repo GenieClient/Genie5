@@ -271,6 +271,23 @@ public sealed class ScriptingViewModel : ReactiveObject
         // Locate an existing file, exactly as a start of this name would.
         var candidate = Genie.App.ScriptEditing.ScriptEditRouter.ResolveExisting(core.Scripts, name);
 
+        // A document extension (`walk.txt`) is not part of the script's name:
+        // kept, it created `walk.txt.cmd`, which only runs as `.walk.txt`. Drop
+        // it and say so — and open `walk.cmd` if that already exists rather
+        // than creating over it.
+        string? droppedExt = null;
+        if (candidate is null && !hasSupportedExt)
+        {
+            var stripped = Genie.App.ScriptEditing.ScriptFileNames
+                .StripDocumentExtension(baseName, out droppedExt);
+            if (droppedExt is not null)
+            {
+                baseName  = stripped;
+                candidate = Genie.App.ScriptEditing.ScriptEditRouter.ResolveExisting(core.Scripts, baseName);
+                _systemLine($"[editor] '{droppedExt}' is not a script type — using '{baseName}'");
+            }
+        }
+
         // Not found → create it (Genie 4 #edit parity). Honour the typed
         // extension; otherwise ask which supported type to create.
         if (candidate is null)
