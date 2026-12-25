@@ -16,7 +16,7 @@ Items are grouped into **horizons**, not hard dates:
 - **Horizon 4 — Expansion bets**: the longer-arc "platform" ideas.
 
 **Release cadence.** From 5.0.0 on there is **one stable release a month, on
-the third Saturday**: 5.1 on 19 December 2026, 5.2 on 16 January 2027, 5.3 on
+the third Saturday**: 5.1 on 19 December 2026, 5.2 on Wednesday 13 January 2027 (brought forward from the 16th), 5.3 on
 20 February, 5.4 on 20 March, 5.5 on 17 April. Each is published as a pre-release a week
 earlier and promoted to stable once that week of testing is clean, so the date
 is fixed and anything not ready moves to the next month. Crashes, data loss,
