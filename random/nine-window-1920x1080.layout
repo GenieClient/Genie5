@@ -1,0 +1,79 @@
+<Genie>
+  <Windows WindowCount="21">
+    <Main Maximized="True" />
+    <MonoFont Family="Courier New" Size="12" Style="Regular" />
+    <InputFont Family="Courier New" Size="12" Style="Regular" />
+    <Game ID="main" Name="Game" Height="806" Width="886" Left="0" Top="0" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="14" Style="Regular" />
+    </Game>
+    <Window1 ID="inv" Name="Inventory" Height="272" Width="570" Left="1346" Top="0" Visible="True" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="14" Style="Regular" />
+    </Window1>
+    <Window2 ID="familiar" Name="Familiar" IfClosed="game" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window2>
+    <Window3 ID="thoughts" Name="Thoughts" IfClosed="game" Height="268" Width="570" Left="1346" Top="538" Visible="True" TimeStamp="True" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window3>
+    <Window4 ID="logons" Name="Arrivals" IfClosed="" Height="268" Width="460" Left="886" Top="538" Visible="True" TimeStamp="True" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window4>
+    <Window5 ID="death" Name="Deaths" IfClosed="" Height="266" Width="460" Left="886" Top="272" Visible="True" TimeStamp="True" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window5>
+    <Window6 ID="log" Name="Log" Height="263" Width="572" Left="0" Top="0" Visible="False" TimeStamp="True" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window6>
+    <Window7 ID="room" Name="Room" Height="266" Width="570" Left="1346" Top="272" Visible="True" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="14" Style="Regular" />
+    </Window7>
+    <Window8 ID="debug" Name="Debug" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window8>
+    <Window9 ID="talk" Name="Talk" IfClosed="conversation" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window9>
+    <Window10 ID="whispers" Name="Whispers" IfClosed="conversation" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window10>
+    <Window11 ID="conversation" Name="Conversation" IfClosed="log" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window11>
+    <Window12 ID="raw" Name="Raw" IfClosed="" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window12>
+    <Window13 ID="percwindow" Name="Active Spells" IfClosed="" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window13>
+    <Window14 ID="assess" Name="Assess" IfClosed="main" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window14>
+    <Window15 ID="group" Name="Group" IfClosed="" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window15>
+    <Window16 ID="atmospherics" Name="Atmospherics" IfClosed="main" Height="243" Width="866" Left="18" Top="527" Visible="True" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window16>
+    <Window17 ID="ooc" Name="OOC" IfClosed="" Height="242" Width="866" Left="22" Top="28" Visible="True" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="14" Style="Regular" />
+    </Window17>
+    <Window18 ID="combat" Name="Combat" IfClosed="main" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window18>
+    <Window19 ID="experience" Name="Experience" Height="200" Width="300" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window19>
+    <Window20 ID="portrait" Name="Portrait" Height="350" Width="250" Left="10" Top="10" Visible="False" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window20>
+    <Window21 ID="time" Name="Time" IfClosed="" Height="272" Width="460" Left="886" Top="0" Visible="True" TimeStamp="False" Colors="WhiteSmoke, Black" NameListOnly="False">
+      <Font Family="Verdana" Size="11" Style="Regular" />
+    </Window21>
+  </Windows>
+  <Settings>
+  </Settings>
+  <ScriptBar Visible="True" Dock="Top" />
+  <IconBar Visible="True" Dock="Bottom" />
+  <HealthBar Visible="True" Magic="True" Dock="Bottom" />
+  <StatusBar Visible="True" />
+</Genie>
