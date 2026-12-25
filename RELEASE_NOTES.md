@@ -65,6 +65,13 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **A command that could not be sent now says so.** A typed command or a
+  script's `put` that failed on a dying link vanished without a word. It now
+  shows `[genie] send failed: …`. Also in this pass: a script sending during a
+  disconnect no longer faults, a login reply cut short over the secure port is
+  tried again instead of being read as a refusal, and stopping a Lich that
+  Genie started never touches another program that has since taken its process
+  id ([#585](https://github.com/GenieClient/Genie5/issues/585)).
 - **`$prompt` has the status letters with the game's StatusPrompt flag off.**
   The game then sends a bare `>`, and `$prompt` stayed `>` while the window
   showed `K>`. It now gets the letters from your status and roundtime, as

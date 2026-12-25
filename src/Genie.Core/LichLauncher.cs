@@ -209,7 +209,7 @@ public static partial class LichLauncher
         {
             if (ct.IsCancellationRequested)
             {
-                TryStop(pid, out _);
+                TryStop(pid, startUtc, out _);
                 return new(LichLaunchOutcome.Failed, "[lich] launch cancelled.");
             }
             if (IsLichPortInUse(host, port))
@@ -218,12 +218,12 @@ public static partial class LichLauncher
             try { await Task.Delay(1000, ct).ConfigureAwait(false); }
             catch (OperationCanceledException)
             {
-                TryStop(pid, out _);
+                TryStop(pid, startUtc, out _);
                 return new(LichLaunchOutcome.Failed, "[lich] launch cancelled.");
             }
         }
 
-        TryStop(pid, out _);
+        TryStop(pid, startUtc, out _);
         return new(LichLaunchOutcome.Failed,
             $"[lich] Lich did not open {host}:{port} within {pause}s. " +
             "Increase #config lichstartpause, or check Lich's own window for errors.");
@@ -261,7 +261,43 @@ public static partial class LichLauncher
     /// <param name="message"><c>[lich] …</c> status line for the game window.</param>
     /// <returns><see langword="true"/> when the process is gone (killed or already exited);
     /// <see langword="false"/> only when a kill attempt threw.</returns>
+    /// <summary>True when <paramref name="proc"/> started at
+    /// <paramref name="expectedStartUtc"/>, within <see cref="StartTimeTolerance"/>.
+    /// A start time that cannot be read counts as a mismatch: the Lich Genie
+    /// started is its own child and always readable.</summary>
+    private static bool IsSameProcess(Process proc, DateTime expectedStartUtc)
+    {
+        try
+        {
+            var actual = proc.StartTime.ToUniversalTime();
+            return (actual - expectedStartUtc.ToUniversalTime()).Duration() <= StartTimeTolerance;
+        }
+        catch { return false; }
+    }
+
     public static bool TryStop(int processId, out string message)
+        => TryStop(processId, expectedStartUtc: null, out message);
+
+    /// <summary>How far a process's start time may sit from the recorded one and
+    /// still be the same process. The recorded time is the process's own start
+    /// time, or the moment just before the launch when that could not be read.</summary>
+    internal static readonly TimeSpan StartTimeTolerance = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Stops a process Genie previously auto-launched, but only if it is still
+    /// that process. The operating system reuses process ids: once Lich has
+    /// exited, its id can belong to something unrelated, and a kill by id alone
+    /// would take that process tree down (public #585). A process whose start
+    /// time is not <paramref name="expectedStartUtc"/> is left alone.
+    /// </summary>
+    /// <param name="processId">PID from <see cref="LichLaunchResult.ProcessId"/>.</param>
+    /// <param name="expectedStartUtc">Start time from
+    /// <see cref="LichLaunchResult.ProcessStartTimeUtc"/>; null skips the check.</param>
+    /// <param name="message"><c>[lich] …</c> status line for the game window.</param>
+    /// <returns><see langword="true"/> when the Lich is gone (killed, already exited,
+    /// or its id now belongs to another process); <see langword="false"/> only when a
+    /// kill attempt threw.</returns>
+    public static bool TryStop(int processId, DateTime? expectedStartUtc, out string message)
     {
         if (processId <= 0)
         {
@@ -284,6 +320,13 @@ public static partial class LichLauncher
                 if (proc.HasExited)
                 {
                     message = $"[lich] auto-launched process {processId} already exited.";
+                    return true;
+                }
+
+                if (expectedStartUtc is DateTime expected && !IsSameProcess(proc, expected))
+                {
+                    message = $"[lich] auto-launched process {processId} already exited "
+                            + "(its id now belongs to another program, which was left alone).";
                     return true;
                 }
 
