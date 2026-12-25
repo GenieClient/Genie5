@@ -2,7 +2,7 @@
 
 The first test build of 5.2.0. It is a pre-release: installs on the **beta** channel
 are offered it (**Help ▸ Check for Updates**, **Channel** set to **beta**); installs
-on the stable channel are not. 5.2.0 is due on Saturday 16 January.
+on the stable channel are not. 5.2.0 is due on Wednesday 13 January.
 
 What is in it: the mapper gives scripts Genie 4's room variables (`$northid` …
 `$downid`, `$roomcolor`, `$destination`, `$mapperpath`), echoes "Mapped exits:",

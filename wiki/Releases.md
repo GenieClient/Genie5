@@ -6,7 +6,7 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 ## Test build: v5.2.0-beta.1
 
-**The first pre-release of 5.2.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.2.0 is due on Saturday 16 January.
+**The first pre-release of 5.2.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.2.0 is due on Wednesday 13 January.
 
 > **⚠ Some things behave differently.** A script can no longer write outside the Logs folder with `#log >`, or add, update or reload a plugin; `logdir` and `weblinksafety` are set only from a line you type. The Disconnected popup is off by default (`#config disconnectpopup on` brings it back). `$monsterlist` and the Mobs panel leave scenery out of creature names, so a creature you ignored under its old, longer name may need ignoring again.
 
