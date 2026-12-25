@@ -65,6 +65,14 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
+- **Applying highlights no longer freezes a long scrollback.** The Game window
+  repaints its lines a slice at a time, newest first, so the text on screen is
+  right at once and the window stays usable. Also in this pass: starting an
+  Analyst Capture into a folder that cannot be written shows
+  `[analyst] cannot write to …` instead of closing the client, a closed or
+  replaced text window is freed instead of staying in memory, and a long-running
+  `.js` script no longer leaks its compiled patterns and wait handles
+  ([#588](https://github.com/GenieClient/Genie5/issues/588)).
 - **A command that could not be sent now says so.** A typed command or a
   script's `put` that failed on a dying link vanished without a word. It now
   shows `[genie] send failed: …`. Also in this pass: a script sending during a

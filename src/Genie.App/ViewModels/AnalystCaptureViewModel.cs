@@ -114,8 +114,25 @@ public sealed class AnalystCaptureViewModel : ReactiveObject
         OpenCaptureFolderCommand    = ReactiveCommand.Create(OpenCaptureFolder);
         SetCaptureFolderCommand     = ReactiveCommand.CreateFromTask(async () => { await SetCaptureFolderAsync(); });
         SetRecipeFolderCommand      = ReactiveCommand.CreateFromTask(SetRecipeFolderAsync);
+
+        // A command with no ThrownExceptions subscriber takes the process down
+        // when its body throws. Every one here is logged and reported instead.
+        Observe(ToggleAnalystCaptureCommand, nameof(ToggleAnalystCaptureCommand));
+        Observe(RunRecipeCommand,            nameof(RunRecipeCommand));
+        Observe(StartManualCaptureCommand,   nameof(StartManualCaptureCommand));
+        Observe(StopCaptureCommand,          nameof(StopCaptureCommand));
+        Observe(OpenCaptureFolderCommand,    nameof(OpenCaptureFolderCommand));
+        Observe(SetCaptureFolderCommand,     nameof(SetCaptureFolderCommand));
+        Observe(SetRecipeFolderCommand,      nameof(SetRecipeFolderCommand));
         RefreshRecipes();
     }
+
+    private void Observe(IHandleObservableErrors command, string name)
+        => command.ThrownExceptions.Subscribe(ex =>
+        {
+            ErrorLog.Log(name, ex);
+            _systemLine($"[analyst] {ex.Message}");
+        });
 
     /// <summary>Rebuild <see cref="CaptureRecipes"/> from the built-in recipe dir
     /// plus the optional user recipe dir. Each entry carries the shared
@@ -197,7 +214,7 @@ public sealed class AnalystCaptureViewModel : ReactiveObject
             return;
         }
 
-        StartCapture(dir, recipe, Path.GetFileNameWithoutExtension(cmdPath));
+        if (!StartCapture(dir, recipe, Path.GetFileNameWithoutExtension(cmdPath))) return;
         if (!_core()!.Scripts.TryStartFile(cmdPath))
             StopCapture("recipe failed to start");
     }
@@ -209,7 +226,7 @@ public sealed class AnalystCaptureViewModel : ReactiveObject
         if (!EnsureCaptureReady()) return;
         var dir = await EnsureCaptureFolderAsync();
         if (dir is null) return;
-        StartCapture(dir, recipe: null, activeScript: null);
+        if (!StartCapture(dir, recipe: null, activeScript: null)) return;
         _systemLine("[analyst] manual capture started — stop it via Analyst → Stop Capture.");
     }
 
@@ -230,8 +247,10 @@ public sealed class AnalystCaptureViewModel : ReactiveObject
     }
 
     /// <summary>(Re)create the capture for <paramref name="dir"/> and start it on
-    /// the current core's streams. Recreated per start since the dir is user-chosen.</summary>
-    private void StartCapture(string dir, CaptureRecipe? recipe, string? activeScript)
+    /// the current core's streams. Recreated per start since the dir is user-chosen.
+    /// False when the folder cannot be written (read-only, locked by a sync
+    /// client, full): the reason is shown and nothing is capturing.</summary>
+    private bool StartCapture(string dir, CaptureRecipe? recipe, string? activeScript)
     {
         var core = _core()!;
         var name = !string.IsNullOrWhiteSpace(core.State.CharacterName)
@@ -246,13 +265,28 @@ public sealed class AnalystCaptureViewModel : ReactiveObject
         };
 
         _analystCapture?.Dispose();
-        _analystCapture = new AnalystCapture(dir,
-            m => Avalonia.Threading.Dispatcher.UIThread.Post(() => _systemLine(m)));
-        _analystCapture.Start(core.RawXmlStream, core.GameEvents, name, DateTime.UtcNow, recipe,
-            extraMeta: meta, sentCommands: core.SentCommands);
+        _analystCapture = null;
+        try
+        {
+            var capture = new AnalystCapture(dir,
+                m => Avalonia.Threading.Dispatcher.UIThread.Post(() => _systemLine(m)));
+            capture.Start(core.RawXmlStream, core.GameEvents, name, DateTime.UtcNow, recipe,
+                extraMeta: meta, sentCommands: core.SentCommands);
+            _analystCapture = capture;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                      or NotSupportedException or System.Security.SecurityException)
+        {
+            ErrorLog.Log("StartCapture", ex);
+            _activeCaptureScript = null;
+            IsCapturing = false;
+            _systemLine($"[analyst] cannot write to {dir}: {ex.Message}");
+            return false;
+        }
 
         _activeCaptureScript = activeScript;
         IsCapturing = true;
+        return true;
     }
 
     /// <summary>Stop the active capture (if any), writing its meta sidecar. Also

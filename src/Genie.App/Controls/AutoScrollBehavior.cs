@@ -4,6 +4,7 @@ using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ReactiveUI;
 using ReactiveUI.Fody.Helpers;
 
@@ -109,14 +110,7 @@ public static class AutoScrollBehavior
             sv.Tag = state;
         }
 
-        if (e.OldValue is INotifyCollectionChanged old)
-            old.CollectionChanged -= state.OnCollectionChanged;
-
-        if (e.NewValue is INotifyCollectionChanged @new)
-        {
-            @new.CollectionChanged += state.OnCollectionChanged;
-            Dispatcher.UIThread.Post(state.ScrollToBottom, DispatcherPriority.Loaded);
-        }
+        state.Source = e.NewValue as INotifyCollectionChanged;
     }
 }
 
@@ -186,7 +180,16 @@ public sealed class AutoScrollState : ReactiveObject
     internal IScrollHoldSink? Sink
     {
         get => _sink;
-        set { _sink = value; SyncHold(); }
+        set
+        {
+            if (ReferenceEquals(_sink, value)) return;
+            // The outgoing buffer is no longer shown here, so nothing is being
+            // read in it: let it trim again. Left held, it kept the doubled cap
+            // for as long as it lived.
+            if (_sink is { } old) old.ViewHeld = false;
+            _sink = value;
+            SyncHold();
+        }
     }
 
     /// <summary>The view is "held" while paused or rolled back — the reader is
@@ -203,7 +206,73 @@ public sealed class AutoScrollState : ReactiveObject
     {
         _sv = sv;
         _sv.ScrollChanged += OnScrollChanged;
+        // Events of the view itself: they keep nothing alive but the view.
+        _sv.AttachedToVisualTree   += (_, _) => { _attached = true;  Hook(); };
+        _sv.DetachedFromVisualTree += (_, _) => { _attached = false; Unhook(); };
+        _attached = _sv.GetVisualRoot() is not null;
         JumpToBottomCommand = ReactiveCommand.Create(JumpToBottom);
+    }
+
+    // ── Listening only while shown ─────────────────────────────────────────
+    //
+    // The line buffer outlives every view built for it: Dock takes a view out
+    // of the window (a closed panel, a layout load, a float or re-dock) without
+    // changing its DataContext, so the ItemsSource binding never clears. A view
+    // that stayed subscribed was kept alive by the buffer and went on queueing
+    // a scroll for every line added to a panel nobody could see. So the buffer
+    // is listened to only while the view is in a window, as FindInWindow does.
+
+    private INotifyCollectionChanged? _source;
+    private bool _attached;
+    private bool _hooked;
+
+    /// <summary>The bound line buffer (the ItemsSource attached property).</summary>
+    internal INotifyCollectionChanged? Source
+    {
+        get => _source;
+        set
+        {
+            if (ReferenceEquals(_source, value)) return;
+            Unhook();
+            _source = value;
+            Hook();
+        }
+    }
+
+    /// <summary>True while this view is subscribed to its buffer.</summary>
+    internal bool IsListening => _hooked;
+
+    private void Hook()
+    {
+        if (_hooked || !_attached || _source is null) return;
+        _source.CollectionChanged += OnCollectionChanged;
+        _hooked = true;
+        // Lines may have arrived while the view was away (or before it was
+        // first shown): a following view catches up.
+        if (!_paused && _atBottom) QueueScrollToBottom();
+    }
+
+    private void Unhook()
+    {
+        if (!_hooked) return;
+        _source!.CollectionChanged -= OnCollectionChanged;
+        _hooked = false;
+    }
+
+    private bool _scrollQueued;
+
+    /// <summary>Ask for one scroll to the newest line on the next Loaded pass.
+    /// A burst of lines asks once per line; one queued scroll serves them all,
+    /// where each line used to queue its own.</summary>
+    private void QueueScrollToBottom()
+    {
+        if (_scrollQueued) return;
+        _scrollQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _scrollQueued = false;
+            ScrollToBottom();
+        }, DispatcherPriority.Loaded);
     }
 
     // ── Collection tracking ────────────────────────────────────────────────
@@ -213,8 +282,7 @@ public sealed class AutoScrollState : ReactiveObject
         switch (e.Action)
         {
             case NotifyCollectionChangedAction.Add:
-                if (!_paused && _atBottom)
-                    Dispatcher.UIThread.Post(ScrollToBottom, DispatcherPriority.Loaded);
+                if (!_paused && _atBottom) QueueScrollToBottom();
                 break;
 
             case NotifyCollectionChangedAction.Remove when e.OldStartingIndex == 0:
@@ -305,8 +373,7 @@ public sealed class AutoScrollState : ReactiveObject
         _atBottom    = atEnd || keepFollowing;
         IsScrolledUp = !_atBottom;
         SyncHold();
-        if (keepFollowing)
-            Dispatcher.UIThread.Post(ScrollToBottom, DispatcherPriority.Loaded);
+        if (keepFollowing) QueueScrollToBottom();
     }
 
     // ── Scroll helpers ─────────────────────────────────────────────────────
@@ -343,6 +410,6 @@ public sealed class AutoScrollState : ReactiveObject
         _atBottom    = true;
         IsScrolledUp = false;
         SyncHold();
-        Dispatcher.UIThread.Post(ScrollToBottom, DispatcherPriority.Loaded);
+        QueueScrollToBottom();
     }
 }

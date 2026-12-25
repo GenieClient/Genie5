@@ -51,7 +51,7 @@ public class PluginWindowViewModel : ReactiveObject, Controls.IScrollHoldSink
     /// <summary>The panel's lines. Rendered via <see cref="TextLine.Inlines"/>, so
     /// clickable <c>#link</c> lines, user highlights, and <c>&lt;d cmd&gt;</c>
     /// links all work here exactly as in the stream panels.</summary>
-    public ObservableCollection<TextLine> Lines { get; } = new();
+    public Controls.ScrollbackCollection<TextLine> Lines { get; } = new();
 
     /// <summary>Replace the whole panel (plugin <c>SetWindow</c> semantics).
     /// Splits on newlines so multi-line plugin output (inventory trees, tables)
@@ -110,6 +110,6 @@ public class PluginWindowViewModel : ReactiveObject, Controls.IScrollHoldSink
 
     private void Trim()
     {
-        while (Lines.Count > TrimCap) Lines.RemoveAt(0);
+        Lines.TrimTo(() => TrimCap);
     }
 }
