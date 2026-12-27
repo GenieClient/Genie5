@@ -1,6 +1,60 @@
 # Genie 5 — next release
 
 ## ✨ New
+- **Rename… in the Script Manager** — right-click a script (or select it and
+  press F2), type the new name and press Enter. The extension stays unless you
+  type `.cmd`, `.inc` or `.js`. A name another script already has, a name with
+  a path or characters the file system won't take, and a script that is
+  running are refused, with a line that says why.
+
+## 🔄 Changes
+- **A name typed with `.txt` makes a script without it.** New script… or
+  `#edit walk.txt` used to create `walk.txt.cmd`, which only ran as
+  `.walk.txt`. It now creates `walk.cmd` (or opens it, if it already exists)
+  and says that `.txt` was left off. The same goes for `.md`, `.log`, `.rtf`,
+  `.doc` and `.docx`. Other dotted names, such as `hunt.v2`, are kept whole
+
+## 🐛 Fixes
+- **Applying highlights no longer freezes a long scrollback.** The Game window
+  repaints its lines a slice at a time, newest first, so the text on screen is
+  right at once and the window stays usable. Also in this pass: starting an
+  Analyst Capture into a folder that cannot be written shows
+  `[analyst] cannot write to …` instead of closing the client, a closed or
+  replaced text window is freed instead of staying in memory, and a long-running
+  `.js` script no longer leaks its compiled patterns and wait handles
+  ([#588](https://github.com/GenieClient/Genie5/issues/588)).
+- **A command that could not be sent now says so.** A typed command or a
+  script's `put` that failed on a dying link vanished without a word. It now
+  shows `[genie] send failed: …`. Also in this pass: a script sending during a
+  disconnect no longer faults, a login reply cut short over the secure port is
+  tried again instead of being read as a refusal, and stopping a Lich that
+  Genie started never touches another program that has since taken its process
+  id ([#585](https://github.com/GenieClient/Genie5/issues/585)).
+
+# Genie 5 — v5.2.0-beta.1
+
+The first test build of 5.2.0. It is a pre-release: installs on the **beta** channel
+are offered it (**Help ▸ Check for Updates**, **Channel** set to **beta**); installs
+on the stable channel are not. 5.2.0 is due on Wednesday 13 January.
+
+What is in it: the mapper gives scripts Genie 4's room variables (`$northid` …
+`$downid`, `$roomcolor`, `$destination`, `$mapperpath`), echoes "Mapped exits:",
+and says why a map file didn't load. A default layout can be saved for one character
+or for all of them, and for a size of Genie's window; side tabs come back with a
+layout; windowed mode snaps windows together; and Configuration ▸ Layout ▸ Windows
+adds and removes windows of your own. Scripts written for Genie 4 get `} else {`,
+`else if`, `#math`, hyphenated names read as text and `$lastcommand` for what they
+send, and a line that isn't a script command now says so. The light themes are
+readable, highlights have a Sound field and match with timestamps on, and the Vitals
+bars no longer cover their labels. Thanks @syntaki, @mrhoribu, @dylb0t, @digitalnyc1,
+@rjgnyc, @Azothy, @frsaghna, @hat071af and @vidde7 for the reports and the fixes.
+
+Some things behave differently. A script can no longer write outside the Logs folder
+with `#log >`, or add, update or reload a plugin, and `logdir` and `weblinksafety`
+are set only from a line you type. The Disconnected popup is off by default.
+`$monsterlist` and the Mobs panel leave scenery out of creature names.
+
+## ✨ New
 - **A layout for each size of Genie's window** — **Layout ▸ Save Sized Default
   Layout** saves what is on screen as the default for the window's current size,
   For <Character> or For All Characters, under the default's name and the size
@@ -41,18 +95,8 @@
   your Sounds folder, and a Sound column, so a highlight's sound can be added,
   changed or cleared there, as in Genie 4
   ([#494](https://github.com/GenieClient/Genie5/issues/494)).
-- **Rename… in the Script Manager** — right-click a script (or select it and
-  press F2), type the new name and press Enter. The extension stays unless you
-  type `.cmd`, `.inc` or `.js`. A name another script already has, a name with
-  a path or characters the file system won't take, and a script that is
-  running are refused, with a line that says why.
 
 ## 🔄 Changes
-- **A name typed with `.txt` makes a script without it.** New script… or
-  `#edit walk.txt` used to create `walk.txt.cmd`, which only ran as
-  `.walk.txt`. It now creates `walk.cmd` (or opens it, if it already exists)
-  and says that `.txt` was left off. The same goes for `.md`, `.log`, `.rtf`,
-  `.doc` and `.docx`. Other dotted names, such as `hunt.v2`, are kept whole
 - **The Disconnected popup is off by default**, as Genie 4 had none; the
   timestamped disconnected line already says the session ended. A setup saved
   with it on keeps it. `#config disconnectpopup on|off` sets it
@@ -65,21 +109,6 @@
   **Ignore** again ([#566](https://github.com/GenieClient/Genie5/issues/566)).
 
 ## 🐛 Fixes
-- **Applying highlights no longer freezes a long scrollback.** The Game window
-  repaints its lines a slice at a time, newest first, so the text on screen is
-  right at once and the window stays usable. Also in this pass: starting an
-  Analyst Capture into a folder that cannot be written shows
-  `[analyst] cannot write to …` instead of closing the client, a closed or
-  replaced text window is freed instead of staying in memory, and a long-running
-  `.js` script no longer leaks its compiled patterns and wait handles
-  ([#588](https://github.com/GenieClient/Genie5/issues/588)).
-- **A command that could not be sent now says so.** A typed command or a
-  script's `put` that failed on a dying link vanished without a word. It now
-  shows `[genie] send failed: …`. Also in this pass: a script sending during a
-  disconnect no longer faults, a login reply cut short over the secure port is
-  tried again instead of being read as a refusal, and stopping a Lich that
-  Genie started never touches another program that has since taken its process
-  id ([#585](https://github.com/GenieClient/Genie5/issues/585)).
 - **`$prompt` has the status letters with the game's StatusPrompt flag off.**
   The game then sends a bare `>`, and `$prompt` stayed `>` while the window
   showed `K>`. It now gets the letters from your status and roundtime, as
@@ -107,6 +136,23 @@
   voice "isn't installed". It now lists the matching voices and asks for the
   full name; `#tts use Microsoft Zira` picks that one even beside the Desktop
   voice.
+- **The Healing window and the Injuries window update when a transfer finishes.**
+  An empath's take ends with "You sense that X's internal right arm wounds are
+  fully healed." and nothing more, so the patient's chart kept the old wounds
+  until the next touch and your own kept your old state until the next `health`.
+  Each healed line now clears that wound from the patient's chart and adds it to
+  yours at the level the patient had, marked as an estimate until a `health` or
+  `perceive` measures it.
+- **Item weights in the Inventory View read "2.5" on any PC.** On a Windows set
+  to a language that writes decimals with a comma, such as Swedish or German,
+  weights showed as "2,5" stones. Thanks @vidde7.
+- **Update checks stay well inside GitHub's hourly limit.** GitHub allows 60
+  anonymous requests an hour for everything on your connection, and Genie used
+  about three each launch and three more each time the Updates dialog closed.
+  Genie now remembers each answer and asks only whether it changed, which GitHub
+  doesn't count; if the limit is reached anyway, every Genie window waits until
+  GitHub's reset time instead of failing over and over; and closing the Updates
+  dialog no longer checks again.
 - **Name highlights and preset colours saved with `#names save` or `#preset save`,
   or brought over by the Genie 4 import, load at connect.** They were written to
   `names.cfg` and `presets.cfg`, which connect never read, so they were gone after
@@ -116,7 +162,8 @@
   facing edge of the window beside it, and it lands exactly against it, as
   in Genie 4, so tiling Game, Room and Thoughts edge to edge takes a few
   quick drags instead of pixel-careful ones. A resize moves only the edge
-  being dragged, and loading a layout never snaps. (#492)
+  being dragged, and loading a layout never snaps
+  ([#492](https://github.com/GenieClient/Genie5/issues/492)).
 - **Add and remove your own windows from Configuration ▸ Layout ▸ Windows.**
   The page has **Add** and **Remove** buttons, as Genie 4's did. Add opens a
   blank form: name the window (ExpMods, say), set its font, colours,
@@ -126,7 +173,8 @@
   windows and plugin windows can only be closed. Save the layout to keep the
   change. Also fixed: loading a layout saved in windowed mode now brings back
   your own windows too. Before, they stayed missing until a script next
-  wrote to them. (#500)
+  wrote to them
+  ([#500](https://github.com/GenieClient/Genie5/issues/500)).
 - **Plugins hear when a variable changes.** `OnVariableChanged` now fires
   when `#var`, `#tvar`, `#math`, `#unvar` or `#untvar` changes a variable,
   typed or from a script, as Genie 4 told plugins about `#var`, `#tvar` and
