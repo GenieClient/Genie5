@@ -29,6 +29,12 @@
   gets the line with plain semicolons. Typed at the command line, the
   backslashes no longer reach the game either
   ([#648](https://github.com/GenieClient/Genie5/issues/648)).
+- **Installing a plugin from Help ▸ Updates finishes properly.** The first
+  Update of a newly added plugin source stayed on "`<name>.dll — writing`" and
+  never showed its result, and the plugin it installed sat inactive until
+  `#plugin load` or a restart. The row now ends on the result, and a first
+  install loads the plugin right away
+  ([#650](https://github.com/GenieClient/Genie5/issues/650)).
 - **Applying highlights no longer freezes a long scrollback.** The Game window
   repaints its lines a slice at a time, newest first, so the text on screen is
   right at once and the window stays usable. Also in this pass: starting an

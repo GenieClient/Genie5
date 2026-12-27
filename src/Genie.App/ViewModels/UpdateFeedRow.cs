@@ -150,18 +150,11 @@ public sealed class UpdateFeedRow : ReactiveObject
         {
             Status        = "Loading file list…";
             StatusDetails = null;
-            var progress = new Progress<UpdateProgress>(p =>
-                Dispatcher.UIThread.Post(() =>
-                {
-                    ProgressIndeterminate = p.Indeterminate || p.Total <= 0;
-                    Progress              = p.Total > 0
-                        ? Math.Clamp(p.Current * 100.0 / p.Total, 0, 100)
-                        : 0;
-                    Status = p.Indeterminate || p.Total <= 1
-                        ? $"{p.Item} — {p.Status}"
-                        : $"[{p.Current}/{p.Total}] {p.Item} — {p.Status}";
-                }));
-            Status = await _chooseFiles(_feed, progress);
+            var finished = false;
+            var progress = RowProgress(() => !finished);
+            var result   = await _chooseFiles(_feed, progress);
+            finished = true;
+            Status   = result;
         }
         catch (Exception ex) { Status = $"Error: {ex.Message}"; }
         finally
@@ -198,21 +191,11 @@ public sealed class UpdateFeedRow : ReactiveObject
         StatusDetails  = null;
         try
         {
-            var progress = new Progress<UpdateProgress>(p =>
-                Dispatcher.UIThread.Post(() =>
-                {
-                    ProgressIndeterminate = p.Indeterminate || p.Total <= 0;
-                    Progress              = p.Total > 0
-                        ? Math.Clamp(p.Current * 100.0 / p.Total, 0, 100)
-                        : 0;
-                    // Maps report a real N/M; show it. Plugins run unmeasured
-                    // steps where the counter is just 0/1 → omit the noise.
-                    Status = p.Indeterminate || p.Total <= 1
-                        ? $"{p.Item} — {p.Status}"
-                        : $"[{p.Current}/{p.Total}] {p.Item} — {p.Status}";
-                }));
-
-            Status = await _apply(_feed, progress, CancellationToken.None);
+            var finished = false;
+            var progress = RowProgress(() => !finished);
+            var result   = await _apply(_feed, progress, CancellationToken.None);
+            finished = true;
+            Status   = result;
         }
         catch (Exception ex) { Status = $"Error: {ex.Message}"; }
         finally
@@ -220,5 +203,32 @@ public sealed class UpdateFeedRow : ReactiveObject
             IsBusy         = false;
             ProgressActive = false;
         }
+    }
+
+    /// <summary>
+    /// Progress for a running Update / Update Selected. A report is delivered
+    /// later than it was made (Progress&lt;T&gt; posts to the UI thread, then
+    /// Dispatcher.Post queues it again), so the last step of a quick apply
+    /// could land AFTER the result and overwrite it — public #650: a plugin
+    /// install stuck on "Prism.dll — writing". Reports that arrive once
+    /// <paramref name="running"/> is false are dropped, so the row always
+    /// ends on the result.
+    /// </summary>
+    internal IProgress<UpdateProgress> RowProgress(Func<bool> running) =>
+        new Progress<UpdateProgress>(p =>
+            Dispatcher.UIThread.Post(() => ApplyProgress(p, running)));
+
+    internal void ApplyProgress(UpdateProgress p, Func<bool> running)
+    {
+        if (!running()) return;
+        ProgressIndeterminate = p.Indeterminate || p.Total <= 0;
+        Progress              = p.Total > 0
+            ? Math.Clamp(p.Current * 100.0 / p.Total, 0, 100)
+            : 0;
+        // Maps report a real N/M; show it. Plugins run unmeasured
+        // steps where the counter is just 0/1 → omit the noise.
+        Status = p.Indeterminate || p.Total <= 1
+            ? $"{p.Item} — {p.Status}"
+            : $"[{p.Current}/{p.Total}] {p.Item} — {p.Status}";
     }
 }
