@@ -95,4 +95,34 @@ public static class CommandBarDirective
         text.Contains(EscapedMark, StringComparison.Ordinal)
             ? text.Replace(EscapedMark, "@", StringComparison.Ordinal)
             : text;
+
+    /// <summary>
+    /// <see cref="Unescape(string)"/> plus the escaped command separator
+    /// (public #648): <c>\;</c> reaches the game as a plain <c>;</c>. The
+    /// separator split (<see cref="ArgumentParser.SafeSplit"/>, the script
+    /// <c>put</c> splitter) already kept the escaped separator inside one
+    /// command; Genie 4 then drops the backslash in <c>SendTextToGame</c>, so
+    /// the cleric RECITE block (<c>recite Phelim, …\;Chadatru, …</c>) arrives
+    /// as one line with plain semicolons. <c>\\</c> is a literal backslash and
+    /// is passed through as it stands; other backslashes are left alone (Genie 4
+    /// drops every lone backslash at this point — we keep the narrower rule so
+    /// regex-like text and paths in a send are not changed).
+    /// </summary>
+    public static string Unescape(string text, char separator)
+    {
+        text = Unescape(text);
+        if (text.IndexOf('\\') < 0) return text;
+
+        var sb = new System.Text.StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length)
+            {
+                if (text[i + 1] == '\\')      { sb.Append('\\').Append('\\'); i++; continue; }
+                if (text[i + 1] == separator) { sb.Append(separator);         i++; continue; }
+            }
+            sb.Append(text[i]);
+        }
+        return sb.ToString();
+    }
 }

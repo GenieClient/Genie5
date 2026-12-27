@@ -1596,7 +1596,7 @@ public sealed class ScriptEngine
                 // sigils as literal remnants and the condition is silently
                 // false forever (public #224's root cause).
                 bool cur;
-                try { cur = ScriptExpression.EvalBool(SubstituteVars(act.Pattern, inst), inst, Globals, UserVarLookup); }
+                try { cur = ScriptExpression.EvalBool(SubstituteCondition(act.Pattern, inst), inst, Globals, UserVarLookup); }
                 catch { cur = false; }
                 fire = cur && !act.LastEvalResult;
                 act.LastEvalResult = cur;
@@ -1858,7 +1858,9 @@ public sealed class ScriptEngine
         // as inert string data. (An earlier design reserved an AbortReason
         // flag here for undefined-$var aborts; it was never set and the
         // mechanism is gone — G4 has no such stop.)
-        var substituted = (isActionStmt || isJsStmt || isWaitEvalStmt) ? t : SubstituteVars(t, inst);
+        var substituted = (isActionStmt || isJsStmt || isWaitEvalStmt) ? t
+                        : IsConditionalStmt(t) ? SubstituteConditionalLine(t, inst)
+                        : SubstituteVars(t, inst);
 
         // Level 10: trace every executed line. Suppress repeats when a
         // statement backed off and re-attempted (the put-throttle, RT gate,
@@ -1867,7 +1869,7 @@ public sealed class ScriptEngine
         // entry per retry tick.
         if (inst.LastDebugLine != line.LineNumber)
         {
-            DbgEcho(inst, 10, $"{inst.Name}:{line.LineNumber} {substituted}");
+            DbgEcho(inst, 10, $"{inst.Name}:{line.LineNumber} {ShowCondition(substituted)}");
             inst.LastDebugLine = line.LineNumber;
         }
 
@@ -1982,7 +1984,7 @@ public sealed class ScriptEngine
                 var condText  = rest[..thenIdx].Trim();
                 var afterThen = rest[(thenIdx + 4)..].Trim();
                 bool cond = EvalConditionSafe(condText, inst, $"line {lineNo}", out var dbgNote);
-                DbgEcho(inst, 3, $"{lower} ({condText}) = {cond}" +
+                DbgEcho(inst, 3, $"{lower} ({ShowCondition(condText)}) = {cond}" +
                                  (dbgNote is null ? "" : $"  ⚠ {dbgNote}"));
                 return HandleConditional(cond, afterThen, inst, lineNo, currentIdx, fromAction);
             }
@@ -2482,7 +2484,7 @@ public sealed class ScriptEngine
                 // #428: baseline for "changed" / "turned true" (see WaitEvalReleases).
                 inst.WaitEvalKey      = WaitEvalChangeKey(rest, inst);
                 inst.WaitEvalWasTrue  = !IsBareVariable(rest) &&
-                                        EvalConditionSafe(SubstituteVars(rest, inst), inst, "waiteval", out _);
+                                        EvalConditionSafe(SubstituteCondition(rest, inst), inst, "waiteval", out _);
                 DbgEcho(inst, 2, inst.WaitEvalWasTrue
                     // Already true on entry: Genie 4 waits for a change here, which
                     // reads as a silent hang if the author expected a fall-through
@@ -2959,7 +2961,7 @@ public sealed class ScriptEngine
                         WarningsSuppressed?.Invoke() != true)
                     {
                         _echo($"[script] {inst.Name} {where}: unbalanced parentheses in " +
-                              $"'{condText}' — auto-balanced (Genie 4 compat)");
+                              $"'{ShowCondition(condText)}' — auto-balanced (Genie 4 compat)");
                     }
                     return v;
                 }
@@ -3021,7 +3023,7 @@ public sealed class ScriptEngine
     {
         if (!inst.WarnedBadConditions.Add(where)) return;   // dedupe even when suppressed
         if (WarningsSuppressed?.Invoke() == true) return;   // #151 ignorescriptwarnings
-        _echo($"[script] {inst.Name} {where}: bad condition '{condText}' — " +
+        _echo($"[script] {inst.Name} {where}: bad condition '{ShowCondition(condText)}' — " +
               $"{ex.Message}; treated as false");
     }
 
@@ -3501,6 +3503,12 @@ public sealed class ScriptEngine
     /// Split a command string on unquoted semicolons, trimming each part and
     /// dropping empty pieces. Quoted segments survive intact so a regex like
     /// <c>"foo;bar"</c> isn't accidentally split.
+    /// <para>A backslash escapes the next character (public #648, Genie 4
+    /// <c>Utility.SafeSplit</c>): <c>\;</c> is a literal semicolon and does not
+    /// split, so the cleric RECITE block (<c>put recite Phelim, …\;Chadatru, …</c>)
+    /// stays one command. The backslash is kept here — the send sink drops it
+    /// (<see cref="Commanding.CommandBarDirective.Unescape(string, char)"/>).
+    /// <c>\\</c> is a literal backslash, so <c>a\\;b</c> still splits.</para>
     /// </summary>
     private static List<string> SplitSemicolons(string s)
     {
@@ -3508,10 +3516,13 @@ public sealed class ScriptEngine
         if (string.IsNullOrEmpty(s)) return result;
 
         bool inStr = false;
+        bool escaped = false;
         int start = 0;
         for (int i = 0; i < s.Length; i++)
         {
-            if (s[i] == '"') inStr = !inStr;
+            if (escaped) { escaped = false; continue; }
+            if (s[i] == '\\') escaped = true;
+            else if (s[i] == '"') inStr = !inStr;
             else if (s[i] == ';' && !inStr)
             {
                 var part = s[start..i].Trim();
@@ -3647,6 +3658,85 @@ public sealed class ScriptEngine
         Extensions.DispatchCommand(outbound);
         _sendCommand(outbound);
     }
+
+    /// <summary>True for an <c>if</c> / <c>elseif</c> / <c>while</c> line, whose
+    /// condition is substituted by <see cref="SubstituteConditionalLine"/>.</summary>
+    private static bool IsConditionalStmt(string t)
+    {
+        int sp = 0;
+        while (sp < t.Length && !char.IsWhiteSpace(t[sp]) && t[sp] != '(') sp++;
+        var first = t[..sp];
+        return first.Equals("if",     StringComparison.OrdinalIgnoreCase)
+            || first.Equals("elseif", StringComparison.OrdinalIgnoreCase)
+            || first.Equals("while",  StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Substitute an <c>if</c> / <c>elseif</c> / <c>while</c> line (public #645).
+    /// The <c>then</c> is found on the RAW line, where every quote is one the
+    /// author wrote, so a value with quotes in it cannot hide it. The condition
+    /// goes through <see cref="SubstituteCondition"/>; the branch after
+    /// <c>then</c> is substituted as before (it runs as an ordinary statement,
+    /// so <c>then echo $roomdesc</c> still prints the quotes).
+    /// </summary>
+    private string SubstituteConditionalLine(string t, ScriptInstance inst)
+    {
+        if (t.IndexOf('%') < 0 && t.IndexOf('$') < 0) return t;
+        int sp = 0;
+        while (sp < t.Length && !char.IsWhiteSpace(t[sp]) && t[sp] != '(') sp++;
+        var rest    = t[sp..];
+        int thenIdx = ScriptParser.FindThenKeyword(rest);
+        if (thenIdx < 0)
+            return t[..sp] + SubstituteCondition(rest, inst);
+        return t[..sp]
+             + SubstituteCondition(rest[..thenIdx], inst)
+             + rest.Substring(thenIdx, 4)
+             + SubstituteVars(rest[(thenIdx + 4)..], inst);
+    }
+
+    /// <summary>
+    /// Substitute a condition so that a value is DATA, not expression syntax
+    /// (public #645). Genie scripts substitute first and parse second, so a
+    /// <c>$roomdesc</c> quoting a banner — <c>proclaims, "Best Repairs in
+    /// Elanthia!"</c> — used to end the string literal it was substituted
+    /// into: <c>matchre("$roomdesc", "Ylono")</c> failed with "missing ')'
+    /// after matchre(" and read as false. Here each quoted literal the author
+    /// wrote is substituted on its own, and any quote its value brings in is
+    /// swapped for <see cref="ScriptExpression.SubstitutedQuote"/>, which the
+    /// parser reads back as a quote inside the string. Text outside quotes is
+    /// substituted as before, so a value that is meant to be expression text
+    /// still is.
+    /// </summary>
+    private string SubstituteCondition(string cond, ScriptInstance inst)
+    {
+        if (cond.IndexOf('"') < 0) return SubstituteVars(cond, inst);
+        if (cond.IndexOf('%') < 0 && cond.IndexOf('$') < 0) return cond;
+
+        var sb    = new StringBuilder(cond.Length + 32);
+        int start = 0;
+        bool inStr = false;
+        for (int i = 0; i < cond.Length; i++)
+        {
+            char c = cond[i];
+            if (inStr && c == '\\' && i + 1 < cond.Length) { i++; continue; }   // \" stays inside
+            if (c != '"') continue;
+            var piece = cond[start..i];
+            sb.Append(inStr
+                ? SubstituteVars(piece, inst).Replace('"', ScriptExpression.SubstitutedQuote)
+                : SubstituteVars(piece, inst));
+            sb.Append('"');
+            inStr = !inStr;
+            start = i + 1;
+        }
+        var tail = SubstituteVars(cond[start..], inst);
+        sb.Append(inStr ? tail.Replace('"', ScriptExpression.SubstitutedQuote) : tail);
+        return sb.ToString();
+    }
+
+    /// <summary>A condition as the author would read it: masked quotes shown
+    /// as quotes again (for warnings and debug traces).</summary>
+    private static string ShowCondition(string s) =>
+        s.Replace(ScriptExpression.SubstitutedQuote, '"');
 
     private string SubstituteVars(string text, ScriptInstance inst)
     {
@@ -4211,7 +4301,7 @@ public sealed class ScriptEngine
 
         if (IsBareVariable(expr)) return changed;
 
-        bool isTrue  = EvalConditionSafe(SubstituteVars(expr, inst), inst, "waiteval", out _);
+        bool isTrue  = EvalConditionSafe(SubstituteCondition(expr, inst), inst, "waiteval", out _);
         bool turned  = isTrue && !inst.WaitEvalWasTrue;
         inst.WaitEvalWasTrue = isTrue;
         return isTrue && (changed || turned);

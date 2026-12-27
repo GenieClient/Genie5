@@ -464,6 +464,16 @@ internal sealed class ScriptExpression
         public override string ToString() => Text;
     }
 
+    /// <summary>
+    /// Stands in for a double quote that came from a substituted VALUE inside a
+    /// quoted literal (public #645). The engine swaps each such quote for this
+    /// private-use character before parsing, so a <c>$roomdesc</c> quoting a
+    /// banner ("Best Repairs in Elanthia!") cannot close the literal it sits in
+    /// or hide the line's <c>then</c>; <see cref="ParseString"/> turns it back
+    /// into a quote, so the value matches and compares as the text it is.
+    /// </summary>
+    internal const char SubstitutedQuote = '\uE022';
+
     private string ParseString()
     {
         _pos++; // opening "
@@ -488,6 +498,11 @@ internal sealed class ScriptExpression
                         sb.Append(esc);
                         break;
                 }
+                _pos++;
+            }
+            else if (_src[_pos] == SubstitutedQuote)
+            {
+                sb.Append('"');
                 _pos++;
             }
             else
