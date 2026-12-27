@@ -15,6 +15,20 @@
   `.doc` and `.docx`. Other dotted names, such as `hunt.v2`, are kept whole
 
 ## 🐛 Fixes
+- **A variable with quotes in it no longer breaks a script condition.**
+  `if matchre("$roomdesc", "Ylono")` failed with `bad condition … missing ')'`
+  in a room whose description quotes something (a banner reading "Best Repairs
+  in Elanthia!"), and was treated as false. The quotes in a variable's value
+  are now part of the text being matched or compared, in `if`, `elseif`,
+  `while`, `waiteval` and `action … when eval`
+  ([#645](https://github.com/GenieClient/Genie5/issues/645)).
+- **`\;` sends a semicolon, as in Genie 4.** The cleric RECITE block,
+  `put recite Phelim, give me strength…\;Chadatru, guide my sword…`, was sent as
+  separate commands, each ending in a backslash ("Please rephrase that
+  command."). A script's `put` now keeps `\;` inside one command, and the game
+  gets the line with plain semicolons. Typed at the command line, the
+  backslashes no longer reach the game either
+  ([#648](https://github.com/GenieClient/Genie5/issues/648)).
 - **Applying highlights no longer freezes a long scrollback.** The Game window
   repaints its lines a slice at a time, newest first, so the text on screen is
   right at once and the window stays usable. Also in this pass: starting an
