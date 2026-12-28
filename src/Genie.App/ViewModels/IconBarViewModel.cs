@@ -39,7 +39,8 @@ public sealed class IconBarViewModel : ReactiveObject
     /// <summary>True while the Rundmolen postal service has announced mail that
     /// hasn't been collected, rejected or dismissed
     /// (<see cref="Genie.Core.Extensions.Builtin.MailNoticeExtension"/>). Not an
-    /// indicator from the server: Genie remembers the one-line notice.</summary>
+    /// indicator from the server: Genie remembers the one-line notice. Shown as the
+    /// MAIL chip on the hands strip (<c>Views/MailChipView</c>), not on the Icon Bar.</summary>
     [Reactive] public bool MailWaiting { get; private set; }
 
     /// <summary>The MAIL chip: walk to the post office in the current map zone.

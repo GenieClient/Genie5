@@ -1249,6 +1249,9 @@
           </Border>
         </StackPanel>
 
+        <!-- Mail waiting (dragon chip): click walks to the post office, x dismisses. -->
+        <views:MailChipView/>
+
         <!-- Rested-EXP gauge (green/yellow/red spendable 3x time) — right end of the strip. -->
         <views:RestedExpBarView/>
 
@@ -1663,6 +1666,9 @@
             <TextBlock Text="DEAD" Foreground="#ff6060" FontSize="10" FontWeight="Bold"/>
           </Border>
         </StackPanel>
+
+        <!-- Mail waiting (dragon chip): click walks to the post office, x dismisses. -->
+        <views:MailChipView/>
 
         <!-- Rested-EXP gauge (green/yellow/red spendable 3x time) — right end of the strip. -->
         <views:RestedExpBarView/>
