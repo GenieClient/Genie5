@@ -298,13 +298,26 @@ public sealed class MapsUpdater : IUpdater
     /// "Update Maps" — and the Maps folder is the one the docs tell users to
     /// keep as a git clone and PR from.
     /// </summary>
-    private static void MergePreservingServerIds(MapZone existing, MapZone fresh)
+    /// <remarks>
+    /// Server room ids, once the downloaded map carries its own (public #499):
+    /// the downloaded id wins, since it is the one every player shares, and a
+    /// local id only fills a room the download leaves blank. A local id the
+    /// download has put on a DIFFERENT room is dropped rather than carried
+    /// over, or the merged file would name two rooms with one id.
+    /// </remarks>
+    internal static void MergePreservingServerIds(MapZone existing, MapZone fresh)
     {
+        var upstreamIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var n in fresh.Nodes.Values)
+            if (!string.IsNullOrEmpty(n.ServerRoomId)) upstreamIds.Add(n.ServerRoomId);
+
         foreach (var (id, freshNode) in fresh.Nodes)
         {
             if (!existing.Nodes.TryGetValue(id, out var existingNode)) continue;
 
-            if (!string.IsNullOrEmpty(existingNode.ServerRoomId))
+            if (string.IsNullOrEmpty(freshNode.ServerRoomId) &&
+                !string.IsNullOrEmpty(existingNode.ServerRoomId) &&
+                upstreamIds.Add(existingNode.ServerRoomId))
                 freshNode.ServerRoomId = existingNode.ServerRoomId;
 
             foreach (var tag in existingNode.Tags)

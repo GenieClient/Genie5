@@ -131,6 +131,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 | `automapperscript` | `True` | Let `#goto` hand the walk to a community `automapper.cmd` when one is present, so the map's special-move directives and the script's pacing are honored. Off forces the built-in walker. Cross-zone gotos always use the built-in walker. |
 | `showmapspoilers` | `True` | Draw hidden exits (search / objsearch arcs) and quick-send secret sequences on the map canvas and in Less Obvious Paths. Off lets a new player use the mapper without secrets pre-revealed. |
 | `avoidmapspoilers` | `False` | Keep `#goto` from routing through those arcs, so a walk can't lead through a secret either. |
+| `automappersaveids` | `False` | Write the server room ids the mapper becomes sure of into the local map files without asking: a map's ids when you leave it, all of them at disconnect. Off, they wait for `#mapper ids save`. |
 | `updatemapperscripts` | `False` | Let mapper updates also update mapper support scripts. (Not yet wired — the in-app updater doesn't read this key.) |
 
 ## Auto-Walk

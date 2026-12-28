@@ -18,6 +18,9 @@
       <CheckBox x:Name="RecordCheck"
                 Content="Record new rooms as you walk"
                 ToolTip.Tip="Add rooms and exits the loaded map doesn't have yet. Edits the map in memory until you save it. Starts off every session. Same as the ⏺ Record button, #mapper record and #config automapperrecord."/>
+      <CheckBox x:Name="SaveIdsCheck"
+                Content="Save server room ids to my maps"
+                ToolTip.Tip="The game sends an id for every room. When the mapper is sure which map room you are in, keep that id in the map file, so the room is recognised by its id from then on. Written when you leave a map and at disconnect. Off: the ids wait for #mapper ids save. Same as #config automappersaveids."/>
     </StackPanel>
 
     <StackPanel Spacing="4">

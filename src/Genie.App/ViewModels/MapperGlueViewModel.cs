@@ -309,6 +309,11 @@ public sealed class MapperGlueViewModel
             // Each has an answer of its own, so a trigger or alias imported
             // from Genie 4 says what to do instead of printing the usage line.
 
+            // Server room ids the mapper is sure of, for the map files (public #499).
+            case "ids":
+                foreach (var line in Mapper.IdsCommand(parts.Length > 1 ? parts[1] : "")) Echo(line);
+                break;
+
             // Place the character in a room by hand.
             case "roomid":
                 Echo(Mapper.RoomIdCommand(parts.Length > 1 ? parts[1] : ""));
@@ -364,7 +369,7 @@ public sealed class MapperGlueViewModel
                 break;
 
             default:   // includes Genie 4's `help`
-                Echo("[mapper] Usage: #mapper reset | save | load | clear | zone [<id|name>] | roomid [<room id>] | " +
+                Echo("[mapper] Usage: #mapper reset | save | load | clear | zone [<id|name>] | roomid [<room id>] | ids [save] | " +
                      "color <colour> | color <bg|text> <colour> | allowdupes [on|off] | record [on|off] | lock [on|off] | snap [on|off] | " +
                      "tag add|remove <tag> | tag list | tags | note [<text>] | path <room id> | portal [clear] | debug [on|off]");
                 break;

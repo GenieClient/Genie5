@@ -263,6 +263,9 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     public ShuntEngine         Shunts         { get; }
     public MacroEngine         Macros         { get; }
     public AutoMapperEngine    AutoMapper     { get; }
+    /// <summary>Server room ids the mapper became sure of this session, waiting
+    /// to be written into the map files (public #499).</summary>
+    public ServerRoomIdCollector MapIds       { get; } = new();
 
     /// <summary>Live per-stage timing for the performance overlay. Collection is
     /// gated by <see cref="Diagnostics.PipelineMetrics.Enabled"/> (off until the
@@ -759,6 +762,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // Start with an empty zone; the user opts in to auto-mapping via the UI
         // (IsEnabled = false by default = lookup-only mode).
         AutoMapper     = new AutoMapperEngine(new MapZone { Name = "(unsaved)" });
+        AutoMapper.ServerRoomIdLearned += MapIds.Record;
         // The adapter that feeds AutoMapper from the live parser/state is built
         // per connect (BuildConnection); the engine itself persists.
 

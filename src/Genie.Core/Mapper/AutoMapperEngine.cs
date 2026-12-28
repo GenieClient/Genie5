@@ -290,6 +290,29 @@ public sealed class AutoMapperEngine
     /// </summary>
     public event Action<string, IReadOnlyList<int>>? RoomAmbiguousInZone;
 
+    /// <summary>
+    /// The engine is sure which server room a node is, and the node has no
+    /// <c>server_id</c> on file (public #499). Arguments: the zone, the node,
+    /// the server room id. Raised once per node per zone load, in every mode;
+    /// nothing on the map is changed. <see cref="ServerRoomIdCollector"/> keeps
+    /// these so they can be written into the map files.
+    ///
+    /// <para>"Sure" is stricter than the session's own learning, because an id
+    /// on file outranks everything else. The placement must not rest on a text
+    /// guess anywhere along the way: it starts at a room with an id on file, or
+    /// at the only room of its title on the map when its exits and description
+    /// match too, and it carries from one room to the next only along a link
+    /// of the map that the move just walked. Any other match (a description
+    /// tiebreak, a reverse link, a placement by hand) ends it until the next
+    /// such room.</para>
+    /// </summary>
+    public event Action<MapZone, MapNode, string>? ServerRoomIdLearned;
+
+    // The node whose placement is sure in the sense above, or null.
+    private int? _certainNodeId;
+    // Nodes already reported through ServerRoomIdLearned since the last index rebuild.
+    private readonly HashSet<int> _certainLearned = new();
+
     // True while FollowLinkedZone's own LoadZone re-resolves, so a stub in the
     // new zone can't bounce the engine straight back.
     private bool _followingLink;
@@ -365,6 +388,7 @@ public sealed class AutoMapperEngine
     public void LoadZone(MapZone zone, MapNode? arrivalHint = null)
     {
         _zone = zone;
+        _certainNodeId = null;      // node ids are per zone
         _zoneEverLoaded = true;
         HasUnsavedChanges = false; UnsavedChangeCount = 0;
         RebuildIndex();
@@ -486,6 +510,7 @@ public sealed class AutoMapperEngine
         _deferredTitle        = string.Empty;
 
         Diagnostics?.Invoke($"[mapper]   -> {DescribeCurrent()} => #{node.Id} via roomid (placed by hand)");
+        _certainNodeId = null;      // the user's word, not evidence to write to a map
         CurrentNode = node;
         _placedServerRoomId = _state?.ServerRoomId ?? string.Empty;
         CurrentNodeChanged?.Invoke();
@@ -1617,11 +1642,51 @@ public sealed class AutoMapperEngine
             (srvVetoed ? " [srv-veto]" : "") +
             (prevNode is not null && prevNode.Id == node.Id ? "  [NO CHANGE]" : ""));
 
+        // Is this placement sure enough to put on file? See ServerRoomIdLearned.
+        bool prevCertain = prevNode is not null && _certainNodeId == prevNode.Id;
+        bool certain = tier switch
+        {
+            "a:server-id"             => !string.IsNullOrEmpty(node.ServerRoomId) || _certainLearned.Contains(node.Id),
+            "b:graph-walk" or
+            "c:fingerprint+adjacency" or
+            "stay-put"                => prevCertain,
+            "c:fingerprint-unique"    => IsOnlyRoomOfItsTitle(node) && !string.IsNullOrEmpty(description) &&
+                                         DescriptionMatches(node, description),
+            _                         => false,
+        };
+        _certainNodeId = certain ? node.Id : null;
+
         CurrentNode = node;
         _placedServerRoomId = _state?.ServerRoomId ?? string.Empty;
+
+        if (certain && !string.IsNullOrEmpty(serverRoomId) && string.IsNullOrEmpty(node.ServerRoomId) &&
+            !_certainLearned.Contains(node.Id))
+        {
+            // The session index may not have it yet (a unique-title match is
+            // not graph-grounded); it does now.
+            if (_serverRoomIndex.TryAdd(serverRoomId, node.Id))
+                _nodeServerIdIndex.TryAdd(node.Id, serverRoomId);
+            if (_serverRoomIndex.TryGetValue(serverRoomId, out var owner) && owner == node.Id &&
+                _nodeServerIdIndex.TryGetValue(node.Id, out var known) &&
+                string.Equals(known, serverRoomId, StringComparison.OrdinalIgnoreCase))
+            {
+                _certainLearned.Add(node.Id);
+                ServerRoomIdLearned?.Invoke(_zone, node, serverRoomId);
+            }
+        }
+
         CurrentNodeChanged?.Invoke();
         RoomLocated?.Invoke();
         if (zoneChanged) MarkChanged();
+    }
+
+    private bool IsOnlyRoomOfItsTitle(MapNode node)
+    {
+        if (string.IsNullOrWhiteSpace(node.Title)) return false;
+        foreach (var n in _zone.Nodes.Values)
+            if (!ReferenceEquals(n, node) && n.Title.Equals(node.Title, StringComparison.OrdinalIgnoreCase))
+                return false;
+        return true;
     }
 
     /// <summary>
@@ -2015,6 +2080,7 @@ public sealed class AutoMapperEngine
         _fingerprintIndex.Clear();
         _serverRoomIndex.Clear();
         _nodeServerIdIndex.Clear();
+        _certainLearned.Clear();
         _tagIndex.Clear();
         foreach (var node in _zone.Nodes.Values)
         {

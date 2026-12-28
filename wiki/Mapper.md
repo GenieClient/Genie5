@@ -78,6 +78,23 @@ Genie tells you in the game window when something on the map side is wrong, so a
 
 `#config mapperdebug on` still gives the full trace of how each room was matched.
 
+### Server room ids in your maps
+
+The game sends an id for every room (the number in brackets after the room title, if you have it shown). A map room that carries that id as `server_id` is recognised by it, ahead of the title, description and exits, so twin rooms, day and night descriptions and same-looking corridors stop being a guess. The community maps don't carry these ids yet. Genie can collect them into your own copy of the maps as you play:
+
+- As you walk, Genie notes the id of each room it is **sure** of. Sure means the placement doesn't rest on a guess anywhere along the way: it starts at a room that already has an id on file, or at the only room of its title on the map when its exits and description match too, and it carries from room to room only along the map's own links as you walk them. A room matched by a description tiebreak, or one you set with `#mapper roomid`, is not collected, and nothing after it is until you pass through another sure room.
+- `#mapper ids` shows how many rooms of the loaded map have an id on file and how many new ones are waiting, by map.
+- `#mapper ids save` writes the waiting ids into the map files in your Maps folder. Each file is read from disk, given its ids and written back, so unsaved edits to the map on screen are neither saved nor lost.
+- **Save server room ids to my maps** in **Maps ▸ AutoMapper Settings…** (`#config automappersaveids on`, off by default) writes them without asking: a map's ids when you leave it, and all of them at disconnect.
+
+An id on file outranks everything else the mapper knows, so Genie leaves an id out, and says so, wherever something disagrees: the room already has a different id, another room of the map already has that id, the room has been renamed or removed since, or two rooms were seen for one id in the same session.
+
+Ids waiting when you close Genie without saving them are dropped; nothing is lost but the collecting.
+
+**Updating maps** keeps your ids. If a downloaded map carries an id for a room, that id is used; yours fills in only the rooms the download leaves blank.
+
+**Sharing them.** The ids are ordinary `server_id` attributes in the map XML, so a Maps folder kept as a git clone shows them as a diff you can send as a pull request. Two things to know first: saving a map from **Genie 4** drops the attribute (Genie 4 loads it without trouble but does not write it back), and whether the community maps will carry ids in the map files or beside them is still being decided on [#499](https://github.com/GenieClient/Genie5/issues/499). Until then, treat the ids as yours.
+
 ### Setting your room by hand
 
 Some rooms can't be told apart: the same title, description and exits, and no server room id on the map (guild training rooms are the usual case). Genie does not guess between them. It reports the position as unknown, and `$roomid` reads `0`, until you walk somewhere it can place.

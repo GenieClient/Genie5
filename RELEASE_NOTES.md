@@ -1,6 +1,16 @@
 # Genie 5 — next release
 
 ## ✨ New
+- **Server room ids in your maps** — the game sends an id for every room, and a
+  map room that carries it is recognised by it instead of by its title and
+  exits, which ends the guessing between twin rooms. Genie now collects the ids
+  of rooms it is sure of as you walk. `#mapper ids` shows what is waiting,
+  `#mapper ids save` writes them into your map files, and **Save server room
+  ids to my maps** in the AutoMapper settings (`#config automappersaveids`, off
+  by default) does it when you leave a map and at disconnect. An id is left
+  out, with a note, wherever anything disagrees. Updating maps keeps your ids
+  and prefers an id the downloaded map carries
+  ([#499](https://github.com/GenieClient/Genie5/issues/499)).
 - **`#mapper roomid <room id>`, as in Genie 4** — sets the room the mapper has
   you in, for rooms it can't tell apart (same title, description and exits),
   where it reports the position as unknown instead of guessing. `$roomid` and

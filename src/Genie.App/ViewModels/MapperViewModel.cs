@@ -756,6 +756,84 @@ public partial class MapperViewModel : ReactiveObject
         }
     }
 
+    // ── Server room ids for the map files (public #499) ─────────────────────
+
+    /// <summary>
+    /// <c>#mapper ids</c>: what the loaded map has on file and what is waiting;
+    /// <c>#mapper ids save</c>: write the waiting ids into the local map files.
+    /// </summary>
+    public IReadOnlyList<string> IdsCommand(string arg)
+    {
+        if (_engine is null || _core is null) return new[] { "[mapper] Mapper not ready." };
+        arg = (arg ?? "").Trim().ToLowerInvariant();
+        if (arg == "save") return SaveLearnedIds(exceptFile: null);
+        if (arg.Length > 0) return new[] { "[mapper] Usage: #mapper ids | #mapper ids save" };
+
+        var zone   = _engine.ActiveZone;
+        int onFile = zone.Nodes.Values.Count(n => !string.IsNullOrEmpty(n.ServerRoomId));
+        var lines  = new List<string>
+        {
+            $"[mapper] {zone.Name}: {onFile} of {zone.Nodes.Count} rooms have a server room id on file.",
+        };
+        var pending = _core.MapIds.Pending;
+        if (pending.Count == 0)
+            lines.Add("[mapper] No new ids are waiting. They are collected as you walk through rooms the mapper is sure of.");
+        else
+        {
+            lines.Add($"[mapper] {_core.MapIds.PendingCount} new id(s) waiting: " +
+                      string.Join(", ", pending.Select(p => $"{p.File} ({p.Count})")) + ".");
+            lines.Add(_core.Config.AutoMapperSaveIds
+                ? "[mapper] They are written when you leave each map and at disconnect (#config automappersaveids), or now with #mapper ids save."
+                : "[mapper] #mapper ids save writes them into your map files; #config automappersaveids on does it without asking.");
+        }
+        return lines;
+    }
+
+    /// <summary>The automappersaveids setting: write the ids of maps the
+    /// character has left, or of every map at disconnect. Says so only when it
+    /// wrote something or had to leave something out.</summary>
+    private void AutoSaveLearnedIds(bool leavingOnly)
+    {
+        if (_core is null || _engine is null || !_core.Config.AutoMapperSaveIds) return;
+        var here = leavingOnly ? _engine.ActiveZone.SourceFile : null;
+        if (leavingOnly && here is null) return;
+        if (!_core.MapIds.Pending.Any(p => !string.Equals(p.File, here, StringComparison.OrdinalIgnoreCase))) return;
+        foreach (var line in SaveLearnedIds(here))
+            _core.EchoMapperNotice(line);
+    }
+
+    private IReadOnlyList<string> SaveLearnedIds(string? exceptFile)
+    {
+        if (_core is null || _engine is null || _zoneRepo is null || string.IsNullOrEmpty(MapsDirectory))
+            return new[] { "[mapper] Mapper not ready." };
+        if (_core.MapIds.PendingCount == 0)
+            return new[] { "[mapper] No new server room ids to save." };
+
+        ServerRoomIdCollector.SaveResult result;
+        try { result = _core.MapIds.Save(MapsDirectory, _zoneRepo, _engine.ActiveZone, exceptFile); }
+        catch (Exception ex) { return new[] { $"[mapper] Saving room ids failed: {ex.Message}" }; }
+
+        var lines = new List<string>();
+        if (result.Written > 0)
+        {
+            lines.Add($"[mapper] Saved {result.Written} server room id(s) to {string.Join(", ", result.Files)}.");
+            // The file under the loaded map changed without the map itself
+            // being saved: keep its age line honest, and repaint.
+            if (result.Files.Any(f => string.Equals(f, SelectedZoneFile, StringComparison.OrdinalIgnoreCase)))
+            {
+                try { ZoneLastWriteTime = File.GetLastWriteTime(Path.Combine(MapsDirectory, SelectedZoneFile + ".xml")); RefreshZoneAge(); }
+                catch { /* the age line is cosmetic */ }
+                RenderTick++;
+            }
+            // Other maps' rooms are found by these ids too.
+            _ = RebuildServerIdIndexAsync();
+        }
+        else if (result.Notes.Count == 0)
+            lines.Add("[mapper] No new server room ids to save.");
+        foreach (var note in result.Notes) lines.Add("[mapper] " + note);
+        return lines;
+    }
+
     // ── #mapper subcommand helpers (#146) ────────────────────────────────────
 
     /// <summary>Reload the active zone from disk, discarding unsaved in-memory
@@ -1240,7 +1318,17 @@ public partial class MapperViewModel : ReactiveObject
             .Where(s => s.Kind == Genie.Core.Events.ConnectionEventKind.Disconnected
                      || s.Kind == Genie.Core.Events.ConnectionEventKind.Error)
             .ObserveOn(RxApp.MainThreadScheduler)
-            .Subscribe(_ => AutoWalk.Cancel("connection lost"));
+            .Subscribe(_ =>
+            {
+                AutoWalk.Cancel("connection lost");
+                AutoSaveLearnedIds(leavingOnly: false);
+            });
+
+        // Server room ids for the map files (public #499). Subscribed after
+        // the core's own handler, so the collector already holds the id. The
+        // first id learned on a new map is the cue to write the last map's.
+        _engine.ServerRoomIdLearned += (_, _, _) =>
+            Dispatcher.UIThread.Post(() => AutoSaveLearnedIds(leavingOnly: true));
 
         // ── Skills prompt wiring ──────────────────────────────────────
         // The Fetch / Skip / Don't-ask commands themselves are created in the
