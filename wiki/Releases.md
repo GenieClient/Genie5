@@ -4,6 +4,19 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 > Genie 5 is **stable** as of v5.0.0. Stable releases are tagged like `v5.0.1` or `v5.1.0`; test builds of the next stable release are published as pre-releases, tagged like `v5.1.0-beta.1` (builds before 5.0.0 were `v5.0.0-alpha.N` and `v5.0.0-beta.N`). **Windows** release binaries are **EV code-signed** under **Shadow Realms LLC**, the project's support partner; **macOS and Linux** builds are unsigned for now and show a first-launch warning — see [Installation](Installation#platform-first-launch-notes).
 
+## Test build: v5.2.0-beta.2
+
+**The second pre-release of 5.2.0, with fixes for what testers found in beta.1.** Installs on the **beta** channel are offered it (**Help → Check for Updates**). 5.2.0 is still due on Wednesday 13 January.
+
+- **Scripts** — a variable with quotes in it no longer breaks an `if matchre(...)` condition ([#645](https://github.com/GenieClient/Genie5/issues/645)), and `\;` in a `put` sends a semicolon, as in Genie 4, so the cleric RECITE block works ([#648](https://github.com/GenieClient/Genie5/issues/648)).
+- **Display** — bold text from the game shows in bold ([#678](https://github.com/GenieClient/Genie5/issues/678)), and applying highlights no longer freezes a long scrollback ([#588](https://github.com/GenieClient/Genie5/issues/588)).
+- **Plugins** — installing a plugin from **Help → Updates** shows its result and loads it right away ([#650](https://github.com/GenieClient/Genie5/issues/650)).
+- **Connection** — a command that could not be sent says so, a login reply cut short over the secure port is tried again, and stopping a Lich that Genie started never touches another program ([#585](https://github.com/GenieClient/Genie5/issues/585)).
+
+Thanks @SaragosDR, @MPLLC and @digitalnyc1 for the reports.
+
+[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.2.0-beta.2)
+
 ## Test build: v5.2.0-beta.1
 
 **The first pre-release of 5.2.0, out for testing.** It is offered only to installs on the **beta** channel: open **Help → Check for Updates**, set **Channel** to **beta** and update. 5.2.0 is due on Wednesday 13 January.

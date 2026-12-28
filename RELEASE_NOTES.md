@@ -1,6 +1,16 @@
-# Genie 5 — next release
+# Genie 5 — v5.2.0-beta.2
+
+The second test build of 5.2.0, on the **beta** channel like beta.1. 5.2.0 is
+still due on Wednesday 13 January. It fixes what testers found in beta.1:
+scripts that match quoted room text or recite with `\;`, bold text from the
+game, installing a plugin from Help ▸ Updates, and a batch of connection and
+memory fixes. Thanks @SaragosDR, @MPLLC and @digitalnyc1 for the reports.
 
 ## 🐛 Fixes
+- **Bold text from the game shows in bold.** Bold that the game ends at the
+  start of the next line, as the login banner does, was shown plain. It now
+  shows in bold, and a bold run that covers several lines stays bold until it
+  ends ([#678](https://github.com/GenieClient/Genie5/issues/678)).
 - **A variable with quotes in it no longer breaks a script condition.**
   `if matchre("$roomdesc", "Ylono")` failed with `bad condition … missing ')'`
   in a room whose description quotes something (a banner reading "Best Repairs
