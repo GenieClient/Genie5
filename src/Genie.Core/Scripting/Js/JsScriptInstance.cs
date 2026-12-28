@@ -28,7 +28,9 @@ internal sealed class JsScriptInstance
 
     public Thread? Thread { get; set; }
     public CancellationTokenSource Cts { get; } = new();
-    public CancellationToken Token => Cts.Token;
+    /// <summary>Taken once: a token stays readable after <see cref="Release"/>
+    /// disposes its source, where <c>Cts.Token</c> would throw.</summary>
+    public CancellationToken Token { get; }
     public volatile bool Running = true;
 
     /// <summary>Set on the reload path so the corpse doesn't fire the
@@ -50,24 +52,60 @@ internal sealed class JsScriptInstance
     private readonly ManualResetEventSlim _promptWake = new(false);
     private volatile bool _waitingPrompt;
 
-    public JsScriptInstance(string name) => Name = name;
+    // Set by Release, under _gate. The game thread and the UI still hold this
+    // instance for a moment after its thread ends (a line being offered, a Stop
+    // or Pause in flight), and must not touch a disposed wait handle.
+    private bool _released;
+
+    public JsScriptInstance(string name)
+    {
+        Name  = name;
+        Token = Cts.Token;
+    }
 
     /// <summary>Wall-clock since this script was created (≈ since it started) —
     /// surfaced in the performance overlay's running-<c>.js</c> list.</summary>
     public readonly System.Diagnostics.Stopwatch RunClock = System.Diagnostics.Stopwatch.StartNew();
 
     public bool Paused => !_resume.IsSet;
-    public void Pause()  => _resume.Reset();
-    public void Resume() => _resume.Set();
+    public void Pause()  { lock (_gate) { if (!_released) _resume.Reset(); } }
+    public void Resume() { lock (_gate) { if (!_released) _resume.Set(); } }
 
     /// <summary>Cancel the script and release every park so the thread unwinds.</summary>
     public void Stop()
     {
         Running = false;
-        try { Cts.Cancel(); } catch { /* already disposed */ }
-        _resume.Set();      // let a paused script observe the cancellation
-        _lineWake.Set();
-        _promptWake.Set();
+        lock (_gate)
+        {
+            if (_released) return;
+            // Cancel runs no script code (nothing registers a callback on this
+            // token), so holding the gate across it is safe.
+            try { Cts.Cancel(); } catch { /* already disposed */ }
+            _resume.Set();      // let a paused script observe the cancellation
+            _lineWake.Set();
+            _promptWake.Set();
+        }
+    }
+
+    /// <summary>
+    /// Free the cancellation source and the three wait primitives. Each of
+    /// them holds an operating-system wait handle once it has been waited on,
+    /// and none was ever disposed: one leaked set per <c>.js</c> run
+    /// (2026-08-31 stability review). Called once, by the script's own thread
+    /// as it ends, when nothing can be parked on them any more.
+    /// </summary>
+    public void Release()
+    {
+        lock (_gate)
+        {
+            if (_released) return;
+            _released = true;
+            _linePredicate = null;
+            _resume.Dispose();
+            _lineWake.Dispose();
+            _promptWake.Dispose();
+            Cts.Dispose();
+        }
     }
 
     /// <summary>Set by the runtime to reset the runaway-loop statement counter
@@ -118,6 +156,7 @@ internal sealed class JsScriptInstance
     {
         lock (_gate)
         {
+            if (_released) return;
             bool matched;
             try { matched = _linePredicate is { } p && p(line); }
             catch { matched = false; }
@@ -148,7 +187,8 @@ internal sealed class JsScriptInstance
 
     public void FeedPrompt()
     {
-        if (_waitingPrompt) _promptWake.Set();
+        if (!_waitingPrompt) return;
+        lock (_gate) { if (!_released) _promptWake.Set(); }
     }
 
     // ── stopwatch (genie.timerStart / timerStop / timerElapsed) ──────────────

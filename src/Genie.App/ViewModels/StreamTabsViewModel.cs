@@ -342,8 +342,7 @@ public class StreamBuffer(string name) : ReactiveObject, Controls.IScrollHoldSin
 
     private void Trim()
     {
-        while (Lines.Count > TrimCap)
-            Lines.RemoveAt(0);
+        Lines.TrimTo(() => TrimCap);
     }
 
     public string Name { get; } = name;
@@ -354,7 +353,7 @@ public class StreamBuffer(string name) : ReactiveObject, Controls.IScrollHoldSin
     /// the main game window uses — user-defined highlights apply to side
     /// streams (logons, talk, whispers, thoughts, combat) as well as main.
     /// </summary>
-    public ObservableCollection<TextLine> Lines { get; } = [];
+    public Controls.ScrollbackCollection<TextLine> Lines { get; } = [];
 
     /// <summary>Live per-window settings (font / colour / timestamp / title),
     /// assigned by <see cref="Genie.App.Docking.StreamTool"/> from the

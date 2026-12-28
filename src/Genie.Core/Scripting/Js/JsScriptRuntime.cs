@@ -182,6 +182,9 @@ internal sealed class JsScriptRuntime
                     _echo($"[script] {inst.Name} finished");
                 _onFinished(inst.Name);
             }
+
+            // Last: this thread was the only one that waits on them.
+            inst.Release();
         }
     }
 
@@ -299,8 +302,21 @@ internal sealed class JsScriptRuntime
     public void   SetGlobal(string n, string v) { if (!string.IsNullOrEmpty(n)) _globals[n] = v; }
     public int    RoundtimeRemaining() => Math.Max(0, _roundtimeRemaining());
 
-    public Regex GetRegex(string pattern) =>
-        _regexCache.GetOrAdd(pattern, p =>
+    /// <summary>Most compiled patterns kept, as in the .cmd engine. A script
+    /// that builds its patterns from game text (a name, a room title) makes a
+    /// new one on every pass, and a compiled regex is never collected while it
+    /// is cached.</summary>
+    internal const int RegexCacheLimit = 256;
+
+    internal int RegexCacheCount => _regexCache.Count;
+
+    public Regex GetRegex(string pattern)
+    {
+        if (_regexCache.TryGetValue(pattern, out var cached)) return cached;
+        // Same eviction as the .cmd engine: start over when full. A script's
+        // working set of patterns refills in a pass or two.
+        if (_regexCache.Count >= RegexCacheLimit) _regexCache.Clear();
+        return _regexCache.GetOrAdd(pattern, p =>
         {
             // RegexSafety match-timeout (deep-dive Phase 0): waitForRe patterns
             // run inside FeedLine ON the game pipeline — a catastrophic pattern
@@ -309,6 +325,7 @@ internal sealed class JsScriptRuntime
             try { return Diagnostics.RegexSafety.Build(p, RegexOptions.Compiled | RegexOptions.IgnoreCase, safe: true); }
             catch { return Diagnostics.RegexSafety.Build(Regex.Escape(p), RegexOptions.Compiled | RegexOptions.IgnoreCase, safe: true); }
         });
+    }
 
     /// <summary>
     /// JS prelude run before every user script: builds the lowercase

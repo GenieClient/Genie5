@@ -39,8 +39,7 @@ public class RawXmlViewModel : ReactiveObject, Controls.IScrollHoldSink
         {
             if (_viewHeld == value) return;
             _viewHeld = value;
-            if (!value)
-                while (Lines.Count > MaxLines) Lines.RemoveAt(0);
+            if (!value) Lines.TrimTo(() => TrimCap);
         }
     }
 
@@ -52,7 +51,7 @@ public class RawXmlViewModel : ReactiveObject, Controls.IScrollHoldSink
     /// GameTextViewModel/StreamBuffer's shape so the AvaloniaEdit renderer
     /// (GameTextEditor) can bind against any of the three without a special
     /// case (#296).</summary>
-    public ObservableCollection<TextLine> Lines { get; } = [];
+    public Controls.ScrollbackCollection<TextLine> Lines { get; } = [];
 
     public ReactiveCommand<Unit, Unit> ClearCommand { get; }
 
@@ -91,8 +90,7 @@ public class RawXmlViewModel : ReactiveObject, Controls.IScrollHoldSink
             if (line.Length == 0) continue;
 
             Lines.Add(new TextLine(line, StreamColor.Main));
-            if (Lines.Count > TrimCap)
-                Lines.RemoveAt(0);
+            Lines.TrimTo(() => TrimCap);
         }
     }
 }

@@ -108,8 +108,21 @@ public sealed class AnalystCapture : IDisposable
         foreach (var c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '_');
         _basePath = Path.Combine(_captureDir, $"capture_{safe}_{startedUtc.ToLocalTime():yyyyMMdd_HHmmss}");
 
-        _xml     = new StreamWriter(_basePath + ".xml",         append: false) { AutoFlush = true };
-        _streams = new StreamWriter(_basePath + "_streams.txt", append: false) { AutoFlush = true };
+        // Both files or neither. A read-only, cloud-locked or full folder fails
+        // here; the caller reports it, and no half-open capture is left behind
+        // looking active (2026-08-31 stability review).
+        try
+        {
+            _xml     = new StreamWriter(_basePath + ".xml",         append: false) { AutoFlush = true };
+            _streams = new StreamWriter(_basePath + "_streams.txt", append: false) { AutoFlush = true };
+        }
+        catch
+        {
+            try { _xml?.Dispose(); }     catch { /* best effort */ }
+            try { _streams?.Dispose(); } catch { /* best effort */ }
+            _xml = null; _streams = null;
+            throw;
+        }
 
         _rawSub   = rawXml.Subscribe(OnRaw);
         _eventSub = events.OfType<TextEvent>().Subscribe(OnText);

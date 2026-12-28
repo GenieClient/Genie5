@@ -104,6 +104,8 @@ public static class DockedTitleBar
             _control.TemplateApplied      += OnTemplateApplied;
             _control.PropertyChanged      += OnControlPropertyChanged;
             _control.AttachedToVisualTree += OnAttached;
+            _control.DetachedFromVisualTree += OnDetached;
+            _attached = _control.GetVisualRoot() is not null;
             Rebind();
         }
 
@@ -113,6 +115,7 @@ public static class DockedTitleBar
             _control.TemplateApplied      -= OnTemplateApplied;
             _control.PropertyChanged      -= OnControlPropertyChanged;
             _control.AttachedToVisualTree -= OnAttached;
+            _control.DetachedFromVisualTree -= OnDetached;
             UnhookDock();
             UnhookMenu();
             Hidden = false;
@@ -121,7 +124,15 @@ public static class DockedTitleBar
         }
 
         private void OnDataContextChanged(object? s, EventArgs e) => Rebind();
-        private void OnAttached(object? s, VisualTreeAttachmentEventArgs e) => Apply();
+
+        // The dock, its dockable list and the window's menu model all outlive a
+        // frame's view: a layout load, a float or a re-dock builds new views
+        // over the same models. They are listened to only while this frame is
+        // in a window, so a discarded frame is not kept alive by them.
+        private bool _attached;
+
+        private void OnAttached(object? s, VisualTreeAttachmentEventArgs e) { _attached = true;  Rebind(); }
+        private void OnDetached(object? s, VisualTreeAttachmentEventArgs e) { _attached = false; Rebind(); }
 
         private void OnTemplateApplied(object? s, TemplateAppliedEventArgs e)
         {
@@ -140,7 +151,7 @@ public static class DockedTitleBar
         private void Rebind()
         {
             UnhookDock();
-            _dock = _control.DataContext as IDock;
+            _dock = _attached ? _control.DataContext as IDock : null;
             if (_dock is INotifyPropertyChanged npc) npc.PropertyChanged += OnDockPropertyChanged;
             HookDockables();
             Apply();

@@ -63,7 +63,7 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
     private UiQueue? _uiQueue;
     public UiQueue UiQueue => _uiQueue ??= new UiQueue();
 
-    public ObservableCollection<TextLine> Lines { get; } = [];
+    public Controls.ScrollbackCollection<TextLine> Lines { get; } = [];
 
     /// <summary>Live per-window settings for the main game window ("game-text"),
     /// assigned by <see cref="Genie.App.Docking.GameTextDocument"/>. The instance
@@ -312,27 +312,19 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
         Highlighting.UserHighlights.RulesChanged += RetokenizeAllLines;
     }
 
+    private Controls.ScrollbackRetokenizer? _retokenizer;
+
     /// <summary>
-    /// Force every existing <see cref="TextLine"/> to be re-tokenized by
-    /// replacing it with a fresh instance carrying identical content. The
-    /// <see cref="ObservableCollection{T}"/> raises Replace events, the
-    /// ItemsControl re-binds each item, and <see cref="TextLine.Inlines"/>
-    /// is re-evaluated against the current rule set.
+    /// Force every existing <see cref="TextLine"/> to be re-tokenized against
+    /// the current rule set, newest first and a slice per dispatcher job, so a
+    /// long scrollback does not freeze the window: see
+    /// <see cref="Controls.ScrollbackRetokenizer"/>.
     /// </summary>
     private void RetokenizeAllLines()
     {
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            for (int i = 0; i < Lines.Count; i++)
-            {
-                // `with { }` clones the record — a NEW instance (so the Replace
-                // event fires and Inlines re-evaluates) that keeps Links,
-                // BoldSpans, PresetSpans, Mono and Window. The old
-                // text+color-only rebuild stripped links and monster bold from
-                // the whole scrollback on every rule apply (public #232 sweep).
-                Lines[i] = Lines[i] with { };
-            }
-        });
+        // RulesChanged can be raised off the UI thread; Lines is UI-owned.
+        Avalonia.Threading.Dispatcher.UIThread.Post(
+            () => (_retokenizer ??= new Controls.ScrollbackRetokenizer(Lines)).Start());
     }
 
     /// <summary>
@@ -432,29 +424,12 @@ public class GameTextViewModel : ReactiveObject, Controls.IScrollHoldSink, Contr
     }
 
     /// <summary>
-    /// Drop oldest lines when over the scrollback cap. Trimming is deferred when
-    /// a <see cref="ObservableCollection{T}.CollectionChanged"/> is already in
-    /// flight (Avalonia ItemsControl / nested Add) — mutating inside that event
-    /// throws <c>Cannot change ObservableCollection during a CollectionChanged event</c>.
+    /// Drop oldest lines when over the scrollback cap. A trim asked for while a
+    /// change to <see cref="Lines"/> is still being raised (Avalonia's
+    /// ItemsControl, a nested Add) runs once that change is done: see
+    /// <see cref="Controls.ScrollbackCollection{T}.TrimTo"/>.
     /// </summary>
-    private void TrimScrollback()
-    {
-        if (Lines.Count <= TrimCap) return;
-        try
-        {
-            while (Lines.Count > TrimCap)
-                Lines.RemoveAt(0);
-        }
-        catch (InvalidOperationException ex)
-            when (ex.Message.Contains("CollectionChanged", StringComparison.Ordinal))
-        {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                while (Lines.Count > TrimCap)
-                    Lines.RemoveAt(0);
-            });
-        }
-    }
+    private void TrimScrollback() => Lines.TrimTo(() => TrimCap);
 
     /// <summary>
     /// Add a line that originated from a side stream (logons, talk, whispers, …)
