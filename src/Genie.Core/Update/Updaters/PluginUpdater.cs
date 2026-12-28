@@ -230,9 +230,27 @@ public sealed class PluginUpdater : IUpdater
         // Windows refuses while the old image is mapped; the next start sweeps it.
         TryDelete(backup);
 
+        // A first install (or a file nothing was loaded from) goes live now, as
+        // startup would load it — the dialog promises "no restart needed".
+        // Before public #650 only a replace reloaded, so a fresh install sat
+        // inactive until #plugin load or a restart.
+        var freshLoad = false;
+        if (!wasLoaded && _manager is not null && !_manager.IsFileLoaded(localPath))
+        {
+            progress?.Report(new UpdateProgress(1, 1, _feed.Name, "loading", Indeterminate: true));
+            freshLoad = _manager.LoadFile(localPath);
+            if (!freshLoad)
+            {
+                var failure = $"Installed {asset.Name} {latest.Version}, but it did not load. SHA256 {sha256[..16]}…";
+                return new UpdateApplyResult(false, failure, new[] { failure });
+            }
+        }
+
         var summary = wasLoaded
             ? $"Updated {asset.Name} to {latest.Version} (reloaded). SHA256 {sha256[..16]}…"
-            : $"Installed {asset.Name} {latest.Version}. SHA256 {sha256[..16]}…";
+            : freshLoad
+                ? $"Installed {asset.Name} {latest.Version} (loaded). SHA256 {sha256[..16]}…"
+                : $"Installed {asset.Name} {latest.Version}. SHA256 {sha256[..16]}…";
 
         return new UpdateApplyResult(
             Succeeded: errors.Count == 0,

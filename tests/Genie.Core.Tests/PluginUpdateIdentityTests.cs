@@ -173,6 +173,38 @@ public sealed class PluginUpdateIdentityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AFirstInstallLoadsThePluginRightAway()
+    {
+        // Public #650: only a replace reloaded, so a fresh install stayed inactive
+        // until #plugin load or a restart, despite "no restart needed".
+        var plugins = Path.Combine(_dir, "Plugins");
+        var name = Path.GetFileName(_target);
+        var updater = new PluginUpdater(new FeedEntry { AssetPattern = name },
+            new Release(name), plugins, _core.Plugins);
+
+        var result = await updater.ApplyAsync();
+
+        Assert.True(result.Succeeded, result.Summary);
+        Assert.Contains("(loaded)", result.Summary);
+        var installed = Path.Combine(plugins, name);
+        Assert.True(_core.Plugins.IsFileLoaded(installed));
+        Assert.Equal("4.0.0", updater.CurrentVersion);
+    }
+
+    [Fact]
+    public async Task AnInstalledFileNothingWasLoadedFromIsLoadedAfterTheUpdate()
+    {
+        Assert.False(_core.Plugins.IsFileLoaded(_target));
+
+        var result = await _updater.ApplyAsync();
+
+        Assert.True(result.Succeeded, result.Summary);
+        Assert.Contains("(loaded)", result.Summary);
+        Assert.True(_core.Plugins.IsFileLoaded(_target));
+        Assert.Contains(_unrelated, _core.Plugins.Plugins);
+    }
+
+    [Fact]
     public async Task UpdateKeepsTheInstalledFilesMode()
     {
         if (OperatingSystem.IsWindows()) return;   // no Unix file modes there
@@ -230,7 +262,8 @@ public sealed class PluginUpdateIdentityTests : IAsyncLifetime
     {
         var result = await _updater.ApplyAsync();
         Assert.True(result.Succeeded, result.Summary);
-        Assert.Equal("4.0.0.0", _updater.CurrentVersion);
+        // Since public #650 the update loads it, so the version is the plugin's, not the file's.
+        Assert.Equal("4.0.0", _updater.CurrentVersion);
         Assert.Equal([_target], Directory.EnumerateFiles(_dir));
     }
 
