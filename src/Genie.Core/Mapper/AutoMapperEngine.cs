@@ -436,6 +436,63 @@ public sealed class AutoMapperEngine
         Recalculate();
     }
 
+    /// <summary>
+    /// Put the character in room <paramref name="id"/> of the loaded map on
+    /// the user's say-so: Genie 4's <c>#mapper roomid &lt;N&gt;</c> (public #610).
+    /// It is for the rooms the resolver cannot tell apart (same title,
+    /// description and exits, no server id on the map), which it reports as
+    /// ambiguous rather than guess. Once placed, the walk from here follows the
+    /// map's links, and a <c>look</c> in the same room keeps the placement.
+    ///
+    /// <para>Unlike Genie 4 this does not take any number it is given. Room
+    /// numbers differ between copies of a map, and the usual caller is a
+    /// trigger written years ago for another copy, so a number that cannot be
+    /// right is refused:</para>
+    /// <list type="bullet">
+    /// <item>the room's title is not the title of the room the game shows;</item>
+    /// <item>the room is known to be a different game room (its server id,
+    /// from the map or learned this session, is not the live one);</item>
+    /// <item>the live server id is already known to belong to another room.</item>
+    /// </list>
+    ///
+    /// <para>Nothing on the map changes, and nothing is learned from it: a
+    /// wrong placement is gone at the next room the resolver is sure of.</para>
+    /// </summary>
+    /// <returns>Null when placed; otherwise why not, as a sentence.</returns>
+    public string? PlaceAt(int id)
+    {
+        if (!_zone.Nodes.TryGetValue(id, out var node))
+            return $"No room {id} in '{_zone.Name}'.";
+
+        var liveTitle = _state?.RoomTitle ?? string.Empty;
+        if (liveTitle.Length > 0 && !string.Equals(node.Title, liveTitle, StringComparison.OrdinalIgnoreCase))
+            return $"Room {id} is '{node.Title}', and the game shows '{liveTitle}'. Not moved.";
+
+        var liveId = _serverIdStale ? string.Empty : _state?.ServerRoomId ?? string.Empty;
+        if (liveId.Length > 0)
+        {
+            var known = !string.IsNullOrEmpty(node.ServerRoomId) ? node.ServerRoomId
+                      : _nodeServerIdIndex.TryGetValue(node.Id, out var learned) ? learned : string.Empty;
+            if (known.Length > 0 && !string.Equals(known, liveId, StringComparison.OrdinalIgnoreCase))
+                return $"Room {id} is a different room of that name (game room {known}; you are in {liveId}). Not moved.";
+            if (_serverRoomIndex.TryGetValue(liveId, out var owner) && owner != id && _zone.Nodes.ContainsKey(owner))
+                return $"The game's room id says you are in room {owner}, not {id}. Not moved.";
+        }
+
+        // Whatever move was pending belonged to the placement this replaces.
+        _pendingDirection     = Direction.None;
+        _pendingMoveCommand   = string.Empty;
+        _pendingVerbDirection = Direction.None;
+        _deferredTitle        = string.Empty;
+
+        Diagnostics?.Invoke($"[mapper]   -> {DescribeCurrent()} => #{node.Id} via roomid (placed by hand)");
+        CurrentNode = node;
+        _placedServerRoomId = _state?.ServerRoomId ?? string.Empty;
+        CurrentNodeChanged?.Invoke();
+        RoomLocated?.Invoke();
+        return null;
+    }
+
     public MapZone NewZone(string name)
     {
         var zone = new MapZone { Name = name };

@@ -2749,6 +2749,48 @@ public partial class MapperViewModel : ReactiveObject
         return line;
     }
 
+    /// <summary>
+    /// Genie 4's <c>#mapper roomid &lt;N&gt;</c>: place the character in room N
+    /// of the loaded map (public #610). See <see cref="AutoMapperEngine.PlaceAt"/>
+    /// for what it refuses and why.
+    /// </summary>
+    public string RoomIdCommand(string arg)
+    {
+        if (_engine is null || _core is null) return "[mapper] Mapper not ready.";
+        if (!_core.Config.AutoMapper) return AutoMapperEngine.DisabledMessage;
+        arg = (arg ?? "").Trim();
+        if (arg.Length == 0)
+            return _engine.CurrentNode is { } here && !BrowsingZone
+                ? $"[mapper] Current room: #{here.Id} ({here.Title}). To set it: #mapper roomid <room id>"
+                : "[mapper] Current room unknown. To set it: #mapper roomid <room id>";
+        if (!int.TryParse(arg, out var id) || id <= 0)
+            return "[mapper] Usage: #mapper roomid <room id> (a number from the map on screen)";
+        // The map on screen is not the character's: its room numbers are
+        // another zone's.
+        if (BrowsingZone)
+            return $"[mapper] The map on screen ('{_engine.ActiveZone.Name}') is not the one your character is on. " +
+                   "Use #mapper reset to go back to it first.";
+
+        if (_engine.PlaceAt(id) is { } refusal) return "[mapper] " + refusal;
+        return $"[mapper] Current room set to #{id} ({_engine.CurrentNode?.Title}).";
+    }
+
+    /// <summary>
+    /// Genie 4's <c>#mapper color &lt;colour&gt;</c>: colour the room the
+    /// character is in (public #610). The change is in memory until the zone
+    /// is saved, like any other edit.
+    /// </summary>
+    public string RoomColorCommand(string colour)
+    {
+        if (_engine is null) return "[mapper] Mapper not ready.";
+        if (_engine.CurrentNode is not { } here || BrowsingZone)
+            return "[mapper] No current room on this map to colour.";
+        if (!Avalonia.Media.Color.TryParse(colour, out _)) return $"[mapper] Not a colour: {colour}";
+        here.Color = colour;
+        _engine.NotifyStructureChanged();
+        return $"[mapper] Room #{here.Id} coloured {colour}. #mapper save to keep it.";
+    }
+
     /// <param name="fromGotoCommand">True for a typed or scripted <c>#goto</c>,
     /// which answers <c>DESTINATION FOUND</c> before walking (Genie 4); a
     /// click on the map sets <c>$destination</c> only.</param>

@@ -305,17 +305,77 @@ public sealed class MapperGlueViewModel
                         Echo($"[mapper] Return portal in {kv.Key} → {kv.Value.Zone} room {kv.Value.Room}");
                 break;
 
-            default:
-                Echo("[mapper] Usage: #mapper reset | save | load | clear | zone [<id|name>] | " +
-                     "color <bg|text> <colour> | allowdupes [on|off] | record [on|off] | " +
-                     "tag add|remove <tag> | tag list | tags | note [<text>] | path <room id> | portal [clear]");
+            // ── Genie 4's other #mapper subcommands (public #610) ────────────
+            // Each has an answer of its own, so a trigger or alias imported
+            // from Genie 4 says what to do instead of printing the usage line.
+
+            // Place the character in a room by hand.
+            case "roomid":
+                Echo(Mapper.RoomIdCommand(parts.Length > 1 ? parts[1] : ""));
+                break;
+
+            // Genie 4 walked from #mapper too; Genie 5's walk is #goto.
+            case "goto": case "go": case "g": case "walk": case "walkto":
+                if (_core is { Config.AutoMapper: false }) { Echo(Genie.Core.Mapper.AutoMapperEngine.DisabledMessage); break; }
+                if (parts.Length > 1) Mapper.GotoByName(RestAfterFirstToken(args));
+                else Echo("[mapper] Usage: #goto <room id | label | title | @tag>");
+                break;
+
+            // Genie 4 read and set these; Genie 5 reads them, and `zone` switches maps.
+            case "zoneid": case "id": case "zonename": case "name":
+                Echo(parts.Length > 1
+                    ? $"[mapper] #mapper {sub} does not rename a map in Genie 5. This one is {Mapper.ZoneName} (id {Mapper.DisplayedZoneId}); " +
+                      "#mapper zone <id|name> shows another."
+                    : $"[mapper] Current zone: {Mapper.ZoneName} (id {Mapper.DisplayedZoneId})");
+                break;
+
+            case "debug":
+                var dbg = parts.Length > 1 ? ParseOnOff(parts[1], _core!.Config.MapperDebug) : !_core!.Config.MapperDebug;
+                _core.Config.SetSetting("mapperdebug", dbg.ToString(), showException: false);
+                Echo($"[mapper] Debug trace: {(dbg ? "on" : "off")} (#config mapperdebug)");
+                break;
+
+            case "lock": case "locknodes":
+                Mapper.LockPositions = parts.Length > 1 ? ParseOnOff(parts[1], Mapper.LockPositions) : !Mapper.LockPositions;
+                Echo($"[mapper] Lock room positions: {(Mapper.LockPositions ? "on" : "off")}");
+                break;
+
+            case "snap":
+                Mapper.SnapToGrid = parts.Length > 1 ? ParseOnOff(parts[1], Mapper.SnapToGrid) : !Mapper.SnapToGrid;
+                Echo($"[mapper] Snap to grid: {(Mapper.SnapToGrid ? "on" : "off")}");
+                break;
+            case "show": case "hide":
+                Echo($"[mapper] #mapper {sub} is not in Genie 5: the map is a docked panel, opened and closed like the other panels.");
+                break;
+            case "find": case "locate":
+                Echo($"[mapper] #mapper {sub} is not in Genie 5. #goto <title> walks to a room on this map by its title, and the mapper changes to the right map by itself when you arrive somewhere.");
+                break;
+            case "select":
+                Echo("[mapper] #mapper select is not in Genie 5: select rooms on the map with the mouse.");
+                break;
+            case "delete":
+                Echo("[mapper] #mapper delete is not in Genie 5: in Edit mode, select the room on the map and press Delete. It is left out of #mapper so a trigger cannot remove rooms.");
+                break;
+            case "timeout":
+                Echo("[mapper] #mapper timeout is not in Genie 5: a walk waits for each room to arrive and has no timeout to set.");
+                break;
+            case "level": case "zoom":
+                Echo($"[mapper] #mapper {sub} did nothing in Genie 4 and does nothing here.");
+                break;
+
+            default:   // includes Genie 4's `help`
+                Echo("[mapper] Usage: #mapper reset | save | load | clear | zone [<id|name>] | roomid [<room id>] | " +
+                     "color <colour> | color <bg|text> <colour> | allowdupes [on|off] | record [on|off] | lock [on|off] | snap [on|off] | " +
+                     "tag add|remove <tag> | tag list | tags | note [<text>] | path <room id> | portal [clear] | debug [on|off]");
                 break;
         }
     }
 
     private void HandleMapperColor(string[] parts, Action<string> echo)
     {
-        if (parts.Length < 3) { echo("[mapper] Usage: #mapper color <bg|text> <colour>"); return; }
+        // Genie 4's form, one argument: colour the room you are in (public #610).
+        if (parts.Length == 2) { echo(Mapper.RoomColorCommand(parts[1])); return; }
+        if (parts.Length < 3) { echo("[mapper] Usage: #mapper color <colour> | #mapper color <bg|text> <colour>"); return; }
         if (!Avalonia.Media.Color.TryParse(parts[2], out var c)) { echo($"[mapper] Not a colour: {parts[2]}"); return; }
         switch (parts[1].ToLowerInvariant())
         {

@@ -1,6 +1,18 @@
 # Genie 5 — next release
 
 ## ✨ New
+- **`#mapper roomid <room id>`, as in Genie 4** — sets the room the mapper has
+  you in, for rooms it can't tell apart (same title, description and exits),
+  where it reports the position as unknown instead of guessing. `$roomid` and
+  the walk follow from there. Unlike Genie 4 it refuses a number that can't be
+  right, such as a room with a different title from the one the game shows, so
+  a trigger carrying a room number from another copy of the map can't move you
+  to the wrong room. Bare `#mapper roomid` shows the current room. Also from
+  Genie 4: `#mapper color <colour>` colours the room you are in, `#mapper goto
+  <room>` walks like `#goto`, and `#mapper lock`, `snap` and `debug` switch what
+  they did there. The Genie 4 subcommands Genie 5 leaves out (`find`, `select`,
+  `delete`, `show`, `hide`, `timeout`) each say what to use instead of printing
+  the usage line ([#610](https://github.com/GenieClient/Genie5/issues/610)).
 - **Rename… in the Script Manager** — right-click a script (or select it and
   press F2), type the new name and press Enter. The extension stays unless you
   type `.cmd`, `.inc` or `.js`. A name another script already has, a name with

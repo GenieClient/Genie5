@@ -78,6 +78,48 @@ Genie tells you in the game window when something on the map side is wrong, so a
 
 `#config mapperdebug on` still gives the full trace of how each room was matched.
 
+### Setting your room by hand
+
+Some rooms can't be told apart: the same title, description and exits, and no server room id on the map (guild training rooms are the usual case). Genie does not guess between them. It reports the position as unknown, and `$roomid` reads `0`, until you walk somewhere it can place.
+
+`#mapper roomid <room id>` tells it which one you are in, as in Genie 4:
+
+```
+#mapper roomid 368
+[mapper] Current room set to #368 (The Academy of Agility).
+```
+
+From there the walk follows that room's links, and a `look` in the same room keeps the placement. Bare `#mapper roomid` shows the room the mapper has you in.
+
+Unlike Genie 4, a number that can't be right is refused, and you stay where you were:
+
+- the room with that number has a different title from the room the game shows (`[mapper] Room 367 is 'North Hall', and the game shows 'The Academy of Agility'. Not moved.`);
+- that room, or the room you are standing in, is already known by its server room id to be a different one;
+- the number isn't on the loaded map, or the map on screen isn't the one your character is on.
+
+That matters for triggers brought over from Genie 4, such as `#trigger {The Academy of Agility} {#send .1 #mapper roomid 367}`. Room numbers differ between copies of a map, so check each one against your map (hover a room to see its number) before relying on it. Nothing on the map changes when you set your room, and nothing is remembered: a wrong placement is gone at the next room Genie is sure of.
+
+### Genie 4's `#mapper` commands
+
+Every `#mapper` subcommand Genie 4 had gets an answer in Genie 5, so an imported trigger or alias says what to do rather than printing the usage line.
+
+| Genie 4 | Genie 5 |
+|---|---|
+| `load`, `save`, `clear`, `reset`, `record`, `allowdupes`, `path`, `note` / `notes` / `label` / `labels` | The same. `reset` keeps the map and finds your room again, where Genie 4 cleared the map. |
+| `roomid <id>` | The same, with the checks [above](#setting-your-room-by-hand). |
+| `color <colour>` | The same: colours the room you are in. `#mapper save` keeps it. (`color bg` / `color text` are Genie 5's, for the map's own colours.) |
+| `goto` / `go` / `g` / `walk` / `walkto <room>` | Walks there, as `#goto <room>` does. |
+| `lock` / `locknodes`, `snap` | The same: the map editor's Lock and Snap switches. |
+| `debug` | Switches `#config mapperdebug`. |
+| `zoneid` / `id`, `zonename` / `name` | Shows the loaded map's name and id. They don't rename a map; `#mapper zone <id\|name>` shows another one. |
+| `help` | The usage line. |
+| `find` / `locate <title>` | Not in Genie 5. `#goto <title>` finds a room on the loaded map, and the mapper changes maps by itself when you arrive somewhere. Searching every map for a title is not there yet. |
+| `select` | Not in Genie 5: select rooms with the mouse. |
+| `delete` | Not in Genie 5 as a command, so a trigger can't remove rooms: in Edit mode, select the room and press Delete. |
+| `show`, `hide` | Not in Genie 5: the map is a docked panel, not a window of its own. |
+| `timeout` | Not in Genie 5: a walk waits for each room to arrive and has no timeout to set. |
+| `level`, `zoom` | Did nothing in Genie 4, and do nothing here. |
+
 ## Click-to-walk
 
 Right-click a room on the map and choose **Go Here** (or **Ctrl+click** the room — a plain click never starts a walk, so you can't walk by accident) and Genie plans a route and walks you there, one room at a time. Pathfinding is **skill-aware**: exits your character can't take — a climb beyond your skill, a guild-locked door, a level-gated arc — are excluded from the route, so it won't try to send you somewhere you can't go.
