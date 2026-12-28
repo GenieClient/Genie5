@@ -13,11 +13,15 @@ namespace Genie.Core.Extensions.Builtin;
 /// <c>$mailwaiting</c> script global (<c>1</c> / <c>0</c>) and a
 /// <see cref="Changed"/> event the App shows as an Icon Bar chip.</para>
 ///
-/// <para><b>When it clears.</b> The game's own "mailbox is empty" text has not
-/// been captured yet, so the flag clears on what the player does rather than on
-/// what the game says: a sent <c>MAIL COLLECT</c> or <c>MAIL REJECT</c>, or an
-/// explicit <see cref="Dismiss"/>. With several parcels waiting the first
-/// collect clears it early; the game's next notice sets it again.</para>
+/// <para><b>When it clears.</b> On the game's own collect success line
+/// (<c>You inquire with a mail clerk about picking up a parcel. … which they
+/// hand to you.</c>, live session 2026-12-28), so a <c>MAIL COLLECT</c> sent
+/// away from a post office or with a wrong stamp leaves the flag alone. The
+/// reject success text has not been captured, so a sent <c>MAIL REJECT</c>
+/// still clears it, as does an explicit <see cref="Dismiss"/>. The game's
+/// "mailbox is empty" text has not been captured either: with several parcels
+/// waiting the first collect clears the flag early, and the game's next notice
+/// sets it again.</para>
 ///
 /// <para>The flag lasts for the session and survives a same-character reconnect.
 /// A character switch drops it (<see cref="OnReset"/>).</para>
@@ -35,8 +39,8 @@ public sealed partial class MailNoticeExtension : IGameExtension
     private IExtensionHost? _host;
     private int _waiting;   // 0/1; written from the game thread and the send relay
 
-    /// <summary>True from the game's notice until the player collects, rejects
-    /// or dismisses.</summary>
+    /// <summary>True from the game's notice until a parcel is collected, or the
+    /// player rejects or dismisses.</summary>
     public bool Waiting => Volatile.Read(ref _waiting) == 1;
 
     /// <summary>Raised when <see cref="Waiting"/> flips, on whichever thread
@@ -62,6 +66,7 @@ public sealed partial class MailNoticeExtension : IGameExtension
     public void OnGameLine(string line)
     {
         if (IsMailNotice(line)) Set(true);
+        else if (Waiting && IsCollectSuccess(line)) Set(false);
     }
 
     /// <summary>Script-sent commands arrive here; typed ones arrive through
@@ -69,11 +74,12 @@ public sealed partial class MailNoticeExtension : IGameExtension
     /// stream. Both land in the same idempotent check.</summary>
     public void OnCommandSent(string command) => NoteCommandSent(command);
 
-    /// <summary>Tell the tracker a command went to the game. A collect or a
-    /// reject means the player has dealt with the mail.</summary>
+    /// <summary>Tell the tracker a command went to the game. Only a reject
+    /// clears on the send (its success text is not captured); a collect waits
+    /// for the game's success line in <see cref="OnGameLine"/>.</summary>
     public void NoteCommandSent(string? command)
     {
-        if (Waiting && IsMailHandled(command)) Set(false);
+        if (Waiting && IsMailReject(command)) Set(false);
     }
 
     /// <summary>Clear the flag by hand (the chip's dismiss button).</summary>
@@ -104,11 +110,25 @@ public sealed partial class MailNoticeExtension : IGameExtension
         return leadIn >= 0 && leadIn < at;
     }
 
-    /// <summary>True for a sent <c>MAIL COLLECT …</c> or <c>MAIL REJECT …</c>,
-    /// abbreviations included (<c>mail coll 3</c>).</summary>
-    public static bool IsMailHandled(string? command)
-        => !string.IsNullOrEmpty(command) && HandledRegex().IsMatch(command);
+    private const string CollectLeadIn   = "You inquire with a mail clerk about picking up a parcel.";
+    private const string CollectHandOver = "which they hand to you";
 
-    [GeneratedRegex(@"^\s*mail\s+(?:col|rej)[a-z]*\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex HandledRegex();
+    /// <summary>True for the game's collect success line. It must open the line
+    /// (so a quoted copy in speech doesn't count) and carry the hand-over, the
+    /// part a failed collect would not have; the parcel's name in between varies.</summary>
+    public static bool IsCollectSuccess(string? line)
+    {
+        if (string.IsNullOrEmpty(line)) return false;
+        var text = line.AsSpan().TrimStart();
+        return text.StartsWith(CollectLeadIn, StringComparison.Ordinal)
+            && text.Contains(CollectHandOver, StringComparison.Ordinal);
+    }
+
+    /// <summary>True for a sent <c>MAIL REJECT …</c>, abbreviations included
+    /// (<c>mail rej 3</c>).</summary>
+    public static bool IsMailReject(string? command)
+        => !string.IsNullOrEmpty(command) && RejectRegex().IsMatch(command);
+
+    [GeneratedRegex(@"^\s*mail\s+rej[a-z]*\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RejectRegex();
 }

@@ -9,8 +9,9 @@ namespace Genie.Core.Tests;
 
 /// <summary>
 /// The mail-waiting tracker: the Rundmolen "you have mail" line (pasted from a
-/// live session 2026-12-23) sets <c>$mailwaiting</c>, and a sent MAIL COLLECT /
-/// MAIL REJECT, a dismiss or a character switch clears it.
+/// live session 2026-12-23) sets <c>$mailwaiting</c>, and the game's collect
+/// success line (live session 2026-12-28), a sent MAIL REJECT, a dismiss or a
+/// character switch clears it.
 /// </summary>
 public class MailNoticeExtensionTests
 {
@@ -18,6 +19,11 @@ public class MailNoticeExtensionTests
     private const string Notice =
         "A monotone voice with a Dwarven accent interrupts your thoughts, \"The Rundmolen postal service " +
         "wishes to inform you that you have mail awaiting retrieval.\"";
+
+    // Verbatim from the live session.
+    private const string Collected =
+        "You inquire with a mail clerk about picking up a parcel.  They disappear for a little while " +
+        "before returning with a festively wrapped package, which they hand to you.";
 
     private static ScriptEngine NewEngine()
     {
@@ -59,23 +65,72 @@ public class MailNoticeExtensionTests
     }
 
     [Theory]
-    [InlineData("mail collect 3", true)]
-    [InlineData("MAIL COLLECT 12", true)]
-    [InlineData("  mail coll 3", true)]
     [InlineData("mail reject 3", true)]
+    [InlineData("MAIL REJECT 12", true)]
+    [InlineData("  mail rej 3", true)]
+    [InlineData("mail collect 3", false)]
     [InlineData("mail check", false)]
     [InlineData("mail status", false)]
     [InlineData("mail send Naper", false)]
-    [InlineData("say mail collect", false)]
-    [InlineData("mailbox collect", false)]
+    [InlineData("say mail reject", false)]
+    [InlineData("mailbox reject", false)]
     [InlineData("", false)]
-    public void Only_collect_and_reject_count_as_handled(string command, bool handled)
+    public void Only_a_reject_clears_on_the_send(string command, bool handled)
     {
-        Assert.Equal(handled, MailNoticeExtension.IsMailHandled(command));
+        Assert.Equal(handled, MailNoticeExtension.IsMailReject(command));
+    }
+
+    [Theory]
+    [InlineData(Collected, true)]
+    [InlineData("You inquire with a mail clerk about picking up a parcel.  They disappear for a little while " +
+                "before returning with a small envelope, which they hand to you.", true)]
+    // Verbatim, 2026-12-28: the MAIL CHECK reply is not a collect.
+    [InlineData("You hail down a mail clerk and ask if you have any parcels available for pickup.  After a brief " +
+                "search, they return to you and say, \"Ah, yes.  It appears that you've got mail.\"", false)]
+    [InlineData("If you'd like to pick up one of your parcels, you can MAIL COLLECT it now.", false)]
+    // Verbatim, 2026-12-23: MAIL CHECK away from a post office.
+    [InlineData("You'll need to head to an appropriate post office to check your mail.", false)]
+    // The lead-in without the hand-over (what a failed collect could look like).
+    [InlineData("You inquire with a mail clerk about picking up a parcel.", false)]
+    [InlineData("Bob says, \"You inquire with a mail clerk about picking up a parcel.  They disappear for a " +
+                "little while before returning with a box, which they hand to you.\"", false)]
+    [InlineData("", false)]
+    public void Only_the_collect_success_line_counts_as_collected(string line, bool collected)
+    {
+        Assert.Equal(collected, MailNoticeExtension.IsCollectSuccess(line));
     }
 
     [Fact]
-    public void A_sent_collect_clears_it()
+    public void The_collect_success_line_clears_it()
+    {
+        var engine = NewEngine();
+        int changed = 0;
+        engine.OnGameLine(Notice);
+        engine.MailNotice.Changed += () => changed++;
+
+        engine.OnGameLine(Collected);
+
+        Assert.False(engine.MailNotice.Waiting);
+        Assert.Equal("0", engine.Globals[MailNoticeExtension.GlobalName]);
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public void A_sent_collect_alone_does_not_clear_it()
+    {
+        var engine = NewEngine();
+        engine.OnGameLine(Notice);
+
+        // Sent away from a post office: the game refuses, nothing was collected.
+        engine.MailNotice.NoteCommandSent("mail collect 458002080");
+        engine.OnGameLine("You'll need to head to an appropriate post office to check your mail.");
+
+        Assert.True(engine.MailNotice.Waiting);
+        Assert.Equal("1", engine.Globals[MailNoticeExtension.GlobalName]);
+    }
+
+    [Fact]
+    public void A_sent_reject_clears_it()
     {
         var engine = NewEngine();
         engine.OnGameLine(Notice);
@@ -83,7 +138,7 @@ public class MailNoticeExtensionTests
         engine.MailNotice.NoteCommandSent("mail check");
         Assert.True(engine.MailNotice.Waiting);
 
-        engine.MailNotice.NoteCommandSent("mail collect 3");
+        engine.MailNotice.NoteCommandSent("mail reject 3");
         Assert.False(engine.MailNotice.Waiting);
         Assert.Equal("0", engine.Globals[MailNoticeExtension.GlobalName]);
     }
