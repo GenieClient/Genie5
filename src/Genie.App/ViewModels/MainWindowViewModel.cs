@@ -1108,6 +1108,9 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
                     $"profiles.json could not be read — starting with an empty profile list. {profileFault}"));
         }
 
+        SavedLoginProtection.Start(Profiles, _profilesPath, _configDir,
+            line => GameText.AddSystemLine(line), () => ProfileInUse);
+
         Display = DisplaySettings.Load(_displayPath);
         Display.Apply();  // push values into Application.Resources
         Mapper.AttachDisplay(Display, _displayPath);

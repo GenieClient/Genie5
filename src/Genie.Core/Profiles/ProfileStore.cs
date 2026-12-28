@@ -627,4 +627,44 @@ public sealed class ProfileStore
 
     public string GetPassword(ConnectionProfile profile)
         => ProfileCrypto.Decrypt(profile.EncryptedPassword);
+
+    /// <summary>True when a saved password is still in the format releases
+    /// before 5.3 wrote, whose key is a hash of the machine name (public #583).
+    /// Reads no keystore.</summary>
+    public bool HasOlderFormatLogins
+        => _profiles.Any(p => ProfileCrypto.IsLegacy(p.EncryptedPassword));
+
+    /// <summary>
+    /// Re-encrypts every older-format saved password under the key the
+    /// operating system's keystore holds, and returns how many it changed. The
+    /// caller saves. A password that does not open (the machine was renamed
+    /// since) is left as it is, and with no usable keystore nothing changes:
+    /// the old value keeps working, so nobody is locked out
+    /// (see <see cref="KeystoreUnavailableReason"/>).
+    ///
+    /// <para>The first use asks the keystore, which on Linux and macOS runs a
+    /// system tool and may wait on an unlock prompt. Call
+    /// <see cref="PrepareKeystore"/> off the UI thread first.</para>
+    /// </summary>
+    public int UpgradeSavedLogins()
+    {
+        var changed = 0;
+        foreach (var profile in _profiles)
+        {
+            if (!ProfileCrypto.TryUpgrade(profile.EncryptedPassword, out var upgraded)) continue;
+            profile.EncryptedPassword = upgraded;
+            changed++;
+        }
+        return changed;
+    }
+
+    /// <summary>Asks the keystore for the key now, so later calls don't wait.
+    /// Safe from any thread. True when the keystore can be used.</summary>
+    public static bool PrepareKeystore() => ProfileCrypto.KeystoreAvailable;
+
+    /// <summary>Why saved logins cannot use the keystore, or null when they can.</summary>
+    public static string? KeystoreUnavailableReason => ProfileCrypto.KeystoreUnavailableReason;
+
+    /// <summary>The keystore's name for messages ("the macOS Keychain").</summary>
+    public static string KeystoreName => ProfileCrypto.KeystoreName ?? "the system keystore";
 }

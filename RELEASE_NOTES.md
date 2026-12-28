@@ -8,6 +8,16 @@
   running are refused, with a line that says why.
 
 ## 🔄 Changes
+- **Saved passwords are protected by your system's keystore.** The key that
+  encrypts them was made from the computer's name, so anyone holding
+  `profiles.json` could work it out. It is now 32 random bytes kept by Windows
+  data protection, the macOS Keychain, or the Linux keyring (through
+  `secret-tool`). Logins you already saved move over at the first start, with a
+  `[profiles] … now protected by …` line; nothing needs retyping. On Linux with
+  no keyring they stay as they were and keep working, and Genie says so once.
+  The key stays on the computer: on another one, or in a Genie older than 5.3,
+  those passwords read as blank and need typing again
+  ([#583](https://github.com/GenieClient/Genie5/issues/583)).
 - **A name typed with `.txt` makes a script without it.** New script… or
   `#edit walk.txt` used to create `walk.txt.cmd`, which only ran as
   `.walk.txt`. It now creates `walk.cmd` (or opens it, if it already exists)

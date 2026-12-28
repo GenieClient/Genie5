@@ -61,7 +61,18 @@ login.
 
 A **profile** is a saved connection so you don't retype next time. Save one from the Connect dialog; it stores the account, game, character, and (optionally) the password. Two optional per-profile fields sit above the login details: **Data folder** keeps that character's Config, Scripts, Maps, Plugins and Logs in a folder you choose (blank = the default location), and **Layout** applies a saved layout automatically whenever that character connects.
 
-- **Passwords are encrypted.** If you save a password, it's stored with **AES-256-GCM** using a machine-bound key — never plain text. That protects against casual reading of the file, but it isn't a substitute for OS account security: anyone who can run programs as you on your machine could recover it. If you'd rather not store it, save the profile without a password and type it at connect time.
+- **Passwords are encrypted.** If you save a password, it's stored with **AES-256-GCM** — never plain text. From 5.3 the key is 32 random bytes that your operating system's keystore holds, so a copy of `profiles.json` (a backup, a synced folder, a file sent for support) does not give up the passwords by itself:
+
+  | System | Where the key is kept |
+  |---|---|
+  | Windows | Wrapped by Windows data protection (DPAPI) for your Windows account, in `%APPDATA%\Genie5\Keys\saved-logins.key`. Only that account on that PC can open it. |
+  | macOS | Your login Keychain, as the item **Genie 5 saved logins**. |
+  | Linux | The Secret Service keyring (GNOME Keyring, KWallet, KeePassXC), through `secret-tool`. Install it with your package manager if it is missing (`libsecret-tools` on Debian and Ubuntu, `libsecret` on Fedora and Arch). |
+
+  It isn't a substitute for OS account security: a program running as you can ask the keystore for the key, as Genie does. If you'd rather not store a password, save the profile without one and type it at connect time.
+- **Logins saved before 5.3 move over by themselves.** At the first start Genie re-encrypts them under the keystore key and shows `[profiles] N saved logins are now protected by …`. Nothing needs retyping.
+- **Linux with no keyring.** On a headless or minimal desktop, where no keyring is running or `secret-tool` isn't installed, saved logins stay in the older format, whose key is made from the computer's name. That stops casual reading of the file and nothing more. They keep working, and Genie says so once (`[profiles] Saved logins are still stored the older way …`). Start a keyring and install `secret-tool`, and they move over at the next start. The same applies on any system whose keystore refuses.
+- **What does not come along.** The key stays on the computer and account that made it. Copy `profiles.json` to another computer, restore it after reinstalling the operating system, or open it with a Genie older than 5.3, and the saved passwords read as blank: type them again and save. The profiles themselves are unaffected.
 - **Per-character settings.** Each character gets its own profile directory (`Profiles/<Character>-<Account>/`) holding the rules that belong to that character alone — they **layer over** your shared `Config/` rules, which keep applying underneath. Combat triggers saved to one character don't follow you onto a shopping alt, while shared rules work everywhere. See [Application Folders](Application-Folders) for the layout.
 - **Character-Account naming.** Characters are identified as `Character-Account` (for example `Mychar-MYACCOUNT`) so two accounts with a same-named character never collide.
 
