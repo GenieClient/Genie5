@@ -216,11 +216,12 @@ public sealed class GameConnection : IAsyncDisposable
                 return;
             }
             catch (OperationCanceledException) { throw; }
-            catch (SgeAuthException ex)
+            catch (SgeAuthException ex) when (!ex.Retryable)
             {
                 // Non-transient: bad credentials, a server PROBLEM (already
-                // logged in / character in game / billing / unavailable), or an
-                // unparseable login reply. Retrying won't change the outcome, so
+                // logged in / character in game / billing / unavailable). A reply
+                // that could not be read (Retryable) is not one of these: it
+                // falls to the catch below and is tried again. Retrying won't change the outcome, so
                 // surface the real reason and stop immediately instead of burning
                 // MaxReconnectAttempts on a futile loop (the symptom that turned
                 // a "character is currently in game" into ~50s of silent retries
@@ -247,24 +248,42 @@ public sealed class GameConnection : IAsyncDisposable
     public async Task SendCommandAsync(string command, CancellationToken ct = default)
     {
         if (_writer is null)
-            throw new InvalidOperationException("Not connected.");
+            throw new NotConnectedException();
 
         _log.LogDebug("→ {Command}", command);
-        await _sendGate.WaitAsync(ct);
-        try
-        {
-            await _writer.WriteLineAsync(command.AsMemory(), ct);
-            await _writer.FlushAsync(ct);
-        }
-        finally
-        {
-            _sendGate.Release();
-        }
+        await WriteUnderGateAsync(command, ct);
 
         // Published after the flush, outside the gate: subscribers see exactly
         // what reached the wire, in wire order, and a slow subscriber never
         // holds up the next send.
         try { _sentSubject.OnNext(command); } catch (ObjectDisposedException) { /* disposed mid-send */ }
+    }
+
+    /// <summary>
+    /// One line onto the wire, under the send gate. The writer is read once,
+    /// inside the gate: <see cref="Cleanup"/> clears it under the same gate, so
+    /// a teardown can neither null it between a check and a use nor dispose it
+    /// mid-write (public #585). A .js script sends from its own thread and
+    /// outlives a reconnect, so this race is a normal one.
+    ///
+    /// <para>No await here resumes on the caller's context: the gate must be
+    /// released even while that context (the UI thread) is blocked in
+    /// <see cref="Cleanup"/> waiting for it.</para>
+    /// </summary>
+    private async Task WriteUnderGateAsync(string command, CancellationToken ct)
+    {
+        try { await _sendGate.WaitAsync(ct).ConfigureAwait(false); }
+        catch (ObjectDisposedException) { throw new NotConnectedException(); }
+        try
+        {
+            var writer = _writer ?? throw new NotConnectedException();
+            await writer.WriteLineAsync(command.AsMemory(), ct).ConfigureAwait(false);
+            await writer.FlushAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _sendGate.Release();
+        }
     }
 
     public async Task DisconnectAsync()
@@ -291,7 +310,7 @@ public sealed class GameConnection : IAsyncDisposable
     {
         Cleanup();
         _authTransport = null;   // set by the SGE path; stays null for Lich/DevReplay
-        _tcp = new TcpClient { ReceiveTimeout = _cfg.ReadTimeoutMs };
+        _tcp = new TcpClient();
 
         switch (_cfg.Mode)
         {
@@ -710,12 +729,32 @@ public sealed class GameConnection : IAsyncDisposable
 
     private void Cleanup()
     {
-        _writer?.Dispose();
-        _networkStream?.Dispose();
-        _tcp?.Dispose();
-        _writer = null;
-        _networkStream = null;
-        _tcp = null;
+        // The socket goes first, outside the gate: a send stuck in a write on a
+        // dead link fails now and lets go of the gate, instead of holding the
+        // teardown behind it.
+        try { _networkStream?.Dispose(); } catch (Exception ex) { _log.LogDebug(ex, "Stream dispose failed"); }
+        try { _tcp?.Dispose(); }           catch (Exception ex) { _log.LogDebug(ex, "Socket dispose failed"); }
+
+        // The writer is cleared under the send gate, so a send never sees it
+        // half torn down (public #585). The wait is bounded: a teardown must
+        // finish even if a send somehow keeps the gate.
+        bool held = false;
+        try { held = _sendGate.Wait(TimeSpan.FromSeconds(2)); }
+        catch (ObjectDisposedException) { /* already disposed: no sender can be inside */ }
+        try
+        {
+            var writer = _writer;
+            _writer = null;
+            _networkStream = null;
+            _tcp = null;
+            // Its stream is closed, so a pending flush has nowhere to go.
+            try { writer?.Dispose(); }
+            catch (Exception ex) { _log.LogDebug(ex, "Writer dispose failed"); }
+        }
+        finally
+        {
+            if (held) _sendGate.Release();
+        }
     }
 
     public async ValueTask DisposeAsync()

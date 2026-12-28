@@ -658,11 +658,13 @@ public sealed class SessionLifecycleViewModel : ReactiveObject
     internal void StopOwnedLich()
     {
         if (_ownedLichProcessId is not int pid) return;
+        var startedUtc = _ownedLichProcessStartUtc;
         _ownedLichProcessId = null;
         _ownedLichProcessStartUtc = null;
         _ownedLichLaunchKey = null;
         _ownedLichArguments = null;
-        Genie.Core.Connection.LichLauncher.TryStop(pid, out var message);
+        // With the start time: a reused process id is never killed (public #585).
+        Genie.Core.Connection.LichLauncher.TryStop(pid, startedUtc, out var message);
         if (!string.IsNullOrEmpty(message))
             _gameText.AddSystemLine(message);
         // Kill first, tail after: Lich logs the FE detach, script shutdown and its

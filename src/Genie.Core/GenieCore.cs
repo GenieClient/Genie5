@@ -443,6 +443,56 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     public event Action<string, string?, bool>? EchoStyledLine;
 
     // ── Echo funnels ─────────────────────────────────────────────────────────
+    private long _lastSendFailureTicks;
+
+    /// <summary>
+    /// Fire-and-forget send for the two paths that cannot await: typed input and
+    /// a script's <c>put</c>. With no connection the line is dropped, by design
+    /// (issue #88: a script runs offline and its sends resume when a connection
+    /// exists). Any other failure used to end as an unobserved task fault: the
+    /// command never reached the game and nothing said so. It now shows as
+    /// <c>[genie] send failed: …</c> (public #585), at most once a second so a
+    /// script looping on a dead link cannot flood the window.
+    /// </summary>
+    private void SendAndReport(string text)
+    {
+        if (_connection is not { } conn) return;
+
+        Task send;
+        try { send = conn.SendCommandAsync(text); }
+        catch (Exception ex) { ReportSendFailure(text, ex); return; }
+
+        if (send.IsCompletedSuccessfully) return;
+        _ = send.ContinueWith(
+            static (t, state) =>
+            {
+                var (core, line) = ((GenieCore, string))state!;
+                core.ReportSendFailure(line, t.Exception!.GetBaseException());
+            },
+            (this, text),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private void ReportSendFailure(string text, Exception ex)
+    {
+        // The designed offline case: a connection object with no live link
+        // (between reconnect attempts, or torn down under the send).
+        if (ex is Genie.Core.Connection.NotConnectedException) return;
+
+        (_pipelineLog ??= _loggerFactory.CreateLogger("Genie.Core.Pipeline"))
+            .LogWarning(ex, "Send failed: {Command}", text);
+
+        var now  = Environment.TickCount64;
+        var last = Interlocked.Read(ref _lastSendFailureTicks);
+        if (last != 0 && now - last < 1000) return;
+        if (Interlocked.CompareExchange(ref _lastSendFailureTicks, now == 0 ? 1 : now, last) != last) return;
+
+        var line = $"[genie] send failed: '{text.Trim()}' did not reach the game ({ex.Message})";
+        RunOnLoop(() => RaiseEchoLine(line));
+    }
+
     // Every echoed display line runs through the plugin chain (OnEcho) before
     // its event fires — a deliberate Genie 5 extension (Genie 4 never ran
     // echoes through ParseText). A plugin can rewrite the line or gag it
@@ -792,7 +842,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                                // dropped — a script can still run, set variables,
                                // toggle trigger classes and #connect (issue #88).
                                // Sends resume the moment a connection exists.
-                               _ = _connection?.SendCommandAsync(cmd);
+                               SendAndReport(cmd);
                            }),
             echo:          msg => RunOnLoop(() => RaiseScriptOutput(msg)),
             handleHashCmd: cmd => RunOnLoop(() =>
@@ -1578,7 +1628,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             // Offline (no live connection) the send is dropped — user input is
             // still echoed and observed by the mapper above, so the command bar
             // stays usable while disconnected (issue #88).
-            _ = _connection?.SendCommandAsync(text);
+            SendAndReport(text);
         }
 
         // Genie 4 triggeroninput (Config.cs:19 default TRUE; FormMain:4127):

@@ -174,7 +174,7 @@ public sealed class SgeAuthClient(ILogger<SgeAuthClient> logger)
 
         if (!authResponse.StartsWith("A\t"))
             throw new SgeAuthException(
-                $"SGE auth failed — unexpected response: {authResponse}");
+                $"SGE auth failed — unexpected response: {authResponse}", retryable: true);
 
         var authParts = authResponse.Split('\t');
         // Success: response contains KEY somewhere; failure codes: PASSWORD, UNKNOWN, etc.
@@ -269,8 +269,9 @@ public sealed class SgeAuthClient(ILogger<SgeAuthClient> logger)
     /// by <see cref="TlsAttemptTimeoutSeconds"/>, and on ANY failure or stall —
     /// other than bad credentials or user cancellation — the ENTIRE operation is
     /// retried over plaintext 7900 (the transport Genie 4 uses; byte protocol
-    /// identical). Bad credentials (<see cref="SgeAuthException"/>) do NOT fall
-    /// back — they'd fail the same way over plain.
+    /// identical). A refusal (<see cref="SgeAuthException"/>, not
+    /// <see cref="SgeAuthException.Retryable"/>) does NOT fall back — it would
+    /// fail the same way over plain.
     /// </summary>
     private async Task<T> WithTlsFallback<T>(
         ConnectionConfig cfg, CancellationToken ct,
@@ -288,7 +289,9 @@ public sealed class SgeAuthClient(ILogger<SgeAuthClient> logger)
                 Diag?.Invoke($"[conn] TLS login OK in {sw.ElapsedMilliseconds}ms");
                 return r;
             }
-            catch (SgeAuthException) { throw; }   // wrong creds — no point retrying over plain
+            // A refusal fails the same way over plain. A reply cut short by the
+            // TLS read-idle is not a refusal, and falls back like any other failure.
+            catch (SgeAuthException ex) when (!ex.Retryable) { throw; }
             catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
             {
                 var why = ex is OperationCanceledException ? $"stalled past {TlsAttemptTimeoutSeconds}s"
@@ -540,7 +543,7 @@ public sealed class SgeAuthClient(ILogger<SgeAuthClient> logger)
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
-    private static SgeResult ParseLoginResponse(string response)
+    internal static SgeResult ParseLoginResponse(string response)
     {
         // Error responses: L\t[optional fields]\tPROBLEM N
         // The PROBLEM field can appear at any tab position depending on the login mode.
@@ -574,7 +577,7 @@ public sealed class SgeAuthClient(ILogger<SgeAuthClient> logger)
 
         if (key is null || host is null || port == 0)
             throw new SgeAuthException(
-                $"Could not parse SGE login response: {response}");
+                $"Could not parse SGE login response: {RedactSecrets(response)}", retryable: true);
 
         return new SgeResult(host, port, key);
     }

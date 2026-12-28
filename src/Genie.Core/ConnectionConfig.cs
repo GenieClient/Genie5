@@ -166,7 +166,6 @@ public sealed record ConnectionConfig
     /// when running DUAL mode to validate parser output against plain text.
     /// </summary>
     public GameClientMode   ClientMode { get; init; } = GameClientMode.StormFront;
-    public int    ReadTimeoutMs  { get; init; } = 30_000;
     public int    ReconnectDelayMs { get; init; } = 5_000;
     public int    MaxReconnectAttempts { get; init; } = 10;
 
