@@ -1,3 +1,42 @@
+# Genie 5 — next release
+
+## 🐛 Fixes
+- **A variable with quotes in it no longer breaks a script condition.**
+  `if matchre("$roomdesc", "Ylono")` failed with `bad condition … missing ')'`
+  in a room whose description quotes something (a banner reading "Best Repairs
+  in Elanthia!"), and was treated as false. The quotes in a variable's value
+  are now part of the text being matched or compared, in `if`, `elseif`,
+  `while`, `waiteval` and `action … when eval`
+  ([#645](https://github.com/GenieClient/Genie5/issues/645)).
+- **`\;` sends a semicolon, as in Genie 4.** The cleric RECITE block,
+  `put recite Phelim, give me strength…\;Chadatru, guide my sword…`, was sent as
+  separate commands, each ending in a backslash ("Please rephrase that
+  command."). A script's `put` now keeps `\;` inside one command, and the game
+  gets the line with plain semicolons. Typed at the command line, the
+  backslashes no longer reach the game either
+  ([#648](https://github.com/GenieClient/Genie5/issues/648)).
+- **Installing a plugin from Help ▸ Updates finishes properly.** The first
+  Update of a newly added plugin source stayed on "`<name>.dll — writing`" and
+  never showed its result, and the plugin it installed sat inactive until
+  `#plugin load` or a restart. The row now ends on the result, and a first
+  install loads the plugin right away
+  ([#650](https://github.com/GenieClient/Genie5/issues/650)).
+- **Applying highlights no longer freezes a long scrollback.** The Game window
+  repaints its lines a slice at a time, newest first, so the text on screen is
+  right at once and the window stays usable. Also in this pass: starting an
+  Analyst Capture into a folder that cannot be written shows
+  `[analyst] cannot write to …` instead of closing the client, a closed or
+  replaced text window is freed instead of staying in memory, and a long-running
+  `.js` script no longer leaks its compiled patterns and wait handles
+  ([#588](https://github.com/GenieClient/Genie5/issues/588)).
+- **A command that could not be sent now says so.** A typed command or a
+  script's `put` that failed on a dying link vanished without a word. It now
+  shows `[genie] send failed: …`. Also in this pass: a script sending during a
+  disconnect no longer faults, a login reply cut short over the secure port is
+  tried again instead of being read as a refusal, and stopping a Lich that
+  Genie started never touches another program that has since taken its process
+  id ([#585](https://github.com/GenieClient/Genie5/issues/585)).
+
 # Genie 5 — v5.2.0-beta.1
 
 The first test build of 5.2.0. It is a pre-release: installs on the **beta** channel
