@@ -810,7 +810,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
                                    CommandBarRequested?.Invoke(scriptDirective);
                                    return;
                                }
-                               cmd = Commanding.CommandBarDirective.Unescape(cmd);
+                               cmd = Commanding.CommandBarDirective.Unescape(cmd, Config?.SeparatorChar ?? ';');
 
                                if (Config?.TraceSends == true)
                                    RaiseEchoLine($"[send:script] {cmd}");
@@ -1576,8 +1576,10 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         }
 
         // Not a directive, but it may still carry an escaped marker — `look
-        // \@home` has to arrive as "look @home", not with the backslash.
-        text = Commanding.CommandBarDirective.Unescape(text);
+        // \@home` has to arrive as "look @home", not with the backslash — or an
+        // escaped separator: `recite One\;Two` arrives as "recite One;Two"
+        // (public #648, Genie 4 SendTextToGame).
+        text = Commanding.CommandBarDirective.Unescape(text, Config?.SeparatorChar ?? ';');
 
         // Local echo of user-typed commands so the player can see what they sent.
         // Script/alias commands are not echoed here — scripts have their own echo path.
