@@ -494,7 +494,9 @@ public sealed class UpdatesDialogViewModel : ReactiveObject
                 source:     MakeReleaseSource(feed),
                 pluginsDir: _pluginsDir,
                 manager:    _pluginManager,
-                channel:    _config.Core.Channel);
+                channel:    _config.Core.Channel,
+                pin:        ct => Genie.Core.Plugins.PluginRegistryClient.Shared.FindAsync(feed.Owner, feed.Repo, ct),
+                persist:    () => _store.Save(_config));
         }
     }
 
@@ -561,10 +563,17 @@ public sealed class UpdatesDialogViewModel : ReactiveObject
     {
         var entry = await ShowAddSourceDialog.Handle(AddSourceKind.Plugins);
         if (entry is null) return;
+        // Listed in the curated registry, or the user's own choice? Decided
+        // here, once, and held to at every load (public #582).
+        var (fromRegistry, fault) = await Genie.Core.Plugins.PluginRegistryClient.Shared.ClassifyAsync(entry);
         DedupeAdd(_config.Plugins, entry);
         _store.Save(_config);
         RefreshRows();
-        Status = $"Added plugin source '{entry.Name}' ({entry.Owner}/{entry.Repo}). Use Update to install.";
+        Status = fromRegistry
+            ? $"Added '{entry.Name}' ({entry.Owner}/{entry.Repo}) from the plugin registry: Update installs the reviewed release, and it is checked each time it loads."
+            : $"Added plugin source '{entry.Name}' ({entry.Owner}/{entry.Repo}), not in the plugin registry"
+              + (fault is null ? "" : " (the registry could not be read)")
+              + ": it runs on your say-so, unchecked. Use Update to install.";
     }
 
     private async Task AddScriptsAsync()

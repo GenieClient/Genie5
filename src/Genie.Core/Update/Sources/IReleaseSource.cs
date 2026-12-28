@@ -26,6 +26,14 @@ public interface IReleaseSource
     Task<ReleaseInfo?> GetLatestReleaseAsync(string channel = "stable", CancellationToken ct = default);
 
     /// <summary>
+    /// Fetch one release by its tag: the release a registry pin names
+    /// (public #582). Null when the source has no such release. A source that
+    /// cannot look a release up by tag throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    Task<ReleaseInfo?> GetReleaseByTagAsync(string tag, CancellationToken ct = default)
+        => throw new NotSupportedException($"{Description} cannot look a release up by its tag.");
+
+    /// <summary>
     /// Download the bytes of a single asset within a release. Caller chooses
     /// the asset (typically via <see cref="ResolveAsset"/> or a pattern match
     /// on <see cref="ReleaseInfo.Assets"/>).

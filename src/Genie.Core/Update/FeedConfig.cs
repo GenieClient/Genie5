@@ -128,6 +128,33 @@ public sealed class FeedEntry
     // ── http-manifest fields ─────────────────────────────────────────────
     public string ManifestUrl   { get; set; } = "";
 
+    // ── Plugins-only: where the DLL came from, and what it must be ───────
+    // Read by PluginTrustGate every time a plugin DLL is loaded (public #582).
+
+    /// <summary><see cref="SourceRegistry"/> for a plugin the curated registry
+    /// lists; anything else (blank in files written before 5.3, or
+    /// <see cref="SourceCommunity"/>) is a source the user added on their own
+    /// say-so, with no promise about its bytes.</summary>
+    public string Source        { get; set; } = "";
+
+    /// <summary>Registry plugins: the release tag the installed DLL came from.</summary>
+    public string PinnedVersion { get; set; } = "";
+
+    /// <summary>Registry plugins: the SHA-256 (lower-case hex) the registry
+    /// gave for that release. The DLL must hash to this at every load.</summary>
+    public string PinnedSha256  { get; set; } = "";
+
+    /// <summary>The file name the last install wrote in the Plugins folder.
+    /// Blank until something is installed.</summary>
+    public string InstalledFile { get; set; } = "";
+
+    public const string SourceRegistry  = "registry";
+    public const string SourceCommunity = "community";
+
+    /// <summary>True when this entry claims its DLL is the registry's.</summary>
+    public bool IsFromRegistry
+        => string.Equals(Source, SourceRegistry, StringComparison.OrdinalIgnoreCase);
+
     // ── common state ─────────────────────────────────────────────────────
     public bool             Enabled     { get; set; } = true;
     public DateTimeOffset?  LastChecked { get; set; }

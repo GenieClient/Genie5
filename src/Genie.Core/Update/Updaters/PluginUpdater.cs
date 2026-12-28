@@ -19,13 +19,18 @@ namespace Genie.Core.Update.Updaters;
 /// write, even if it supplied multiple plugin registrations. When the new DLL
 /// does not load, the previous one is put back and reloaded, and Apply fails.</para>
 ///
-/// <para><b>Trust model in v1.</b> HTTPS-only and GitHub-hosts-only: the
+/// <para><b>Trust model.</b> HTTPS-only and GitHub-hosts-only: the
 /// source's <c>GithubHttp</c> refuses the asset URL, or any redirect hop, that
-/// is anything else (dev #46). SHA256 of the
-/// downloaded bytes is computed and surfaced in <see cref="UpdateApplyResult"/>;
-/// no verification against a signed manifest yet — that's Phase 4 hardening
-/// together with the <c>PluginKey</c>/<c>IsVerified</c> trust model ported
-/// from Genie 4.</para>
+/// is anything else (dev #46). Two kinds of source (public #582):</para>
+/// <list type="bullet">
+/// <item>A <b>registry</b> source (<see cref="FeedEntry.IsFromRegistry"/>)
+/// installs the release the curated registry pins, not the newest one, and
+/// only when the downloaded bytes hash to the registry's SHA-256. The pin is
+/// recorded on the feed entry, and <see cref="PluginTrustGate"/> holds the DLL
+/// to it at every load.</item>
+/// <item>Any other source installs the newest release on the channel, with no
+/// promise about its bytes; the SHA-256 is shown for the record only.</item>
+/// </list>
 /// </summary>
 public sealed class PluginUpdater : IUpdater
 {
@@ -34,6 +39,8 @@ public sealed class PluginUpdater : IUpdater
     private readonly string           _pluginsDir;
     private readonly PluginManager?   _manager;
     private readonly string           _channel;
+    private readonly Func<CancellationToken, Task<PluginRegistryEntry?>>? _pin;
+    private readonly Action?          _persist;
 
     public string Name           => _feed.Name;
     public string CurrentVersion => DescribeInstalled();
@@ -56,13 +63,25 @@ public sealed class PluginUpdater : IUpdater
     ///   to restart. When null, Apply just drops the file — the user can
     ///   load it via the Plugins menu or restart.</param>
     /// <param name="channel">Release channel (<c>"stable"</c> or <c>"beta"</c>).</param>
+    /// <param name="pin">
+    ///   For a registry source: looks up what the curated registry pins for
+    ///   this plugin now (null = no longer listed). Without it a registry
+    ///   source cannot be checked or installed.</param>
+    /// <param name="persist">
+    ///   Saves the feed configuration. Called as soon as an install changes
+    ///   what the entry records, BEFORE the new DLL is loaded, because the
+    ///   load-time check reads the saved record.</param>
     public PluginUpdater(
         FeedEntry      feed,
         IReleaseSource source,
         string         pluginsDir,
         PluginManager? manager = null,
-        string         channel = "stable")
+        string         channel = "stable",
+        Func<CancellationToken, Task<PluginRegistryEntry?>>? pin = null,
+        Action?        persist = null)
     {
+        _pin        = pin;
+        _persist    = persist;
         _feed       = feed;
         _source     = source;
         _pluginsDir = pluginsDir;
@@ -72,6 +91,8 @@ public sealed class PluginUpdater : IUpdater
 
     public async Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default)
     {
+        if (_feed.IsFromRegistry) return await CheckRegistryAsync(ct);
+
         ReleaseInfo? latest;
         try
         {
@@ -99,11 +120,59 @@ public sealed class PluginUpdater : IUpdater
             Notes:           latest.Notes);
     }
 
+    /// <summary>
+    /// A registry source is up to date when the installed DLL is the one the
+    /// registry pins now, whatever the author has released since: a newer
+    /// release that nobody has reviewed is not offered.
+    /// </summary>
+    private async Task<UpdateCheckResult> CheckRegistryAsync(CancellationToken ct)
+    {
+        PluginRegistryEntry? pinned;
+        try { pinned = await ResolvePinAsync(ct); }
+        catch (Exception ex) { return UpdateCheckFailure.ToResult(ex); }
+
+        if (pinned is null)
+            return new UpdateCheckResult(false, "(no longer in the plugin registry)", null);
+
+        var assetName = ResolveAssetName(_feed.AssetPattern);
+        var installed = InstalledPath(assetName) is { } path && File.Exists(path);
+        var current   = installed
+            && string.Equals(_feed.PinnedSha256, pinned.Sha256, StringComparison.OrdinalIgnoreCase);
+        return new UpdateCheckResult(
+            UpdateAvailable: !current,
+            LatestVersion:   pinned.Version,
+            Notes:           null);
+    }
+
+    private Task<PluginRegistryEntry?> ResolvePinAsync(CancellationToken ct)
+        => _pin is null
+            ? throw new InvalidOperationException("The plugin registry is not available to this updater.")
+            : _pin(ct);
+
     public async Task<UpdateApplyResult> ApplyAsync(
         IProgress<UpdateProgress>? progress = null,
         CancellationToken          ct       = default)
     {
         var errors = new List<string>();
+
+        // A registry source installs the release the registry pins, and only
+        // that one (public #582).
+        PluginRegistryEntry? pinned = null;
+        if (_feed.IsFromRegistry)
+        {
+            try { pinned = await ResolvePinAsync(ct); }
+            catch (Exception ex)
+            {
+                var message = $"Couldn't read the plugin registry: {ex.Message} Nothing was installed.";
+                return new UpdateApplyResult(false, message, new[] { message });
+            }
+            if (pinned is null)
+            {
+                var message = $"'{_feed.Name}' is no longer in the plugin registry. Nothing was installed. " +
+                              "To keep using it as a plugin you vouch for yourself, remove this source and add it again.";
+                return new UpdateApplyResult(false, message, new[] { message });
+            }
+        }
 
         ReleaseInfo? latest;
         try
@@ -112,7 +181,9 @@ public sealed class PluginUpdater : IUpdater
             // download doesn't stream a percent), so every beat is reported
             // indeterminate — a marquee bar rather than a 0%-then-100% jump.
             progress?.Report(new UpdateProgress(0, 1, _feed.Name, "checking", Indeterminate: true));
-            latest = await _source.GetLatestReleaseAsync(_channel, ct);
+            latest = pinned is null
+                ? await _source.GetLatestReleaseAsync(_channel, ct)
+                : await _source.GetReleaseByTagAsync(pinned.Version, ct);
         }
         catch (Exception ex)
         {
@@ -120,7 +191,11 @@ public sealed class PluginUpdater : IUpdater
         }
 
         if (latest is null)
-            return new UpdateApplyResult(false, $"{_source.Description} has no releases on the {_channel} channel.", Array.Empty<string>());
+            return new UpdateApplyResult(false,
+                pinned is null
+                    ? $"{_source.Description} has no releases on the {_channel} channel."
+                    : $"{_source.Description} has no release {pinned.Version}, the one the plugin registry pins. Nothing was installed.",
+                Array.Empty<string>());
 
         var assetName = ResolveAssetName(_feed.AssetPattern);
         var asset     = latest.Assets.FirstOrDefault(a =>
@@ -142,6 +217,15 @@ public sealed class PluginUpdater : IUpdater
         }
 
         var sha256   = ComputeSha256(bytes);
+
+        // Before anything is written: these are not the bytes that were
+        // reviewed. No way to go on from here, by design.
+        if (pinned is not null && !string.Equals(sha256, pinned.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            var refusal = $"Refused '{asset.Name}' {latest.Version}: it is not the file the plugin registry pinned " +
+                          $"(expected SHA-256 {pinned.Sha256[..12]}…, downloaded {sha256[..12]}…). Nothing was installed.";
+            return new UpdateApplyResult(false, refusal, new[] { refusal });
+        }
 
         // The asset name comes from the remote release. This routine writes the file
         // and then LOADS it, so a name that escapes the Plugins folder is arbitrary
@@ -206,6 +290,12 @@ public sealed class PluginUpdater : IUpdater
         }
         finally { TryDelete(staged); }
 
+        // The new file is in place. Record what it is before it is loaded: the
+        // load-time check reads the saved record, and would refuse a registry
+        // DLL that still had the last version's hash against it.
+        var before = (_feed.InstalledFile, _feed.PinnedVersion, _feed.PinnedSha256);
+        Record(Path.GetFileName(localPath), pinned?.Version ?? "", pinned?.Sha256 ?? "");
+
         if (wasLoaded)
         {
             progress?.Report(new UpdateProgress(1, 1, _feed.Name, "reloading", Indeterminate: true));
@@ -219,6 +309,7 @@ public sealed class PluginUpdater : IUpdater
                 else if (TryMove(localPath, rejected) && PutBack(backup, localPath))
                 {
                     TryDelete(rejected);
+                    Record(before.InstalledFile, before.PinnedVersion, before.PinnedSha256);
                     failure += Reload()
                         ? "; the previous version was put back and reloaded."
                         : "; the previous version was put back but did not load either.";
@@ -251,6 +342,7 @@ public sealed class PluginUpdater : IUpdater
             : freshLoad
                 ? $"Installed {asset.Name} {latest.Version} (loaded). SHA256 {sha256[..16]}…"
                 : $"Installed {asset.Name} {latest.Version}. SHA256 {sha256[..16]}…";
+        if (pinned is not null) summary += " Matches the plugin registry.";
 
         return new UpdateApplyResult(
             Succeeded: errors.Count == 0,
@@ -259,6 +351,17 @@ public sealed class PluginUpdater : IUpdater
     }
 
     // ── helpers ───────────────────────────────────────────────────────────
+
+    /// <summary>Write what is installed onto the feed entry and save it. A
+    /// save that fails is not fatal here: for a registry plugin the load that
+    /// follows then refuses the DLL, which is the safe way to be wrong.</summary>
+    private void Record(string installedFile, string pinnedVersion, string pinnedSha256)
+    {
+        _feed.InstalledFile = installedFile;
+        _feed.PinnedVersion = _feed.IsFromRegistry ? pinnedVersion : "";
+        _feed.PinnedSha256  = _feed.IsFromRegistry ? pinnedSha256  : "";
+        try { _persist?.Invoke(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
 
     private static void TryDelete(string path)
     {

@@ -261,7 +261,9 @@ public sealed class UpdatesViewModel : ReactiveObject
                     {
                         var src = new Genie.Core.Update.Sources.GithubReleasesSource(feed.Owner, feed.Repo);
                         var u = new Genie.Core.Update.Updaters.PluginUpdater(
-                            feed, src, _pluginsDir(), pluginMgr, channel);
+                            feed, src, _pluginsDir(), pluginMgr, channel,
+                            pin:     ct => Genie.Core.Plugins.PluginRegistryClient.Shared.FindAsync(feed.Owner, feed.Repo, ct),
+                            persist: () => store.Save(cfg));
                         if (!(await u.CheckAsync()).UpdateAvailable) continue;
                         if (cfg.PluginsPolicy.AutoApply && (await u.ApplyAsync()).Succeeded)
                             applied.Add("Plugins");
@@ -360,21 +362,37 @@ public sealed class UpdatesViewModel : ReactiveObject
         {
             var enabled = f.Enabled ? "on " : "off";
             var src     = string.IsNullOrEmpty(f.Owner) ? f.ManifestUrl : $"{f.Owner}/{f.Repo}";
-            _systemLine($"  [{enabled}] {f.Name}  ({f.Kind} · {src})  asset={f.AssetPattern}");
+            var trust   = f.IsFromRegistry ? $"registry, pinned {(f.PinnedVersion.Length > 0 ? f.PinnedVersion : "(not installed)")}" : "unchecked";
+            _systemLine($"  [{enabled}] {f.Name}  ({f.Kind} · {src})  asset={f.AssetPattern}  {trust}");
         }
     }
 
-    public void PluginCmdAddSource(string url)
+    public async Task PluginCmdAddSourceAsync(string arguments)
     {
-        if (string.IsNullOrWhiteSpace(url))
+        // "#plugin add <source>" or "#plugin add <source> confirm".
+        var words     = (arguments ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var confirmed = words.Length > 1 && words[^1].Equals("confirm", StringComparison.OrdinalIgnoreCase);
+        var url       = words.Length == 0 ? "" : words[0];
+        if (url.Length == 0 || words.Length > (confirmed ? 2 : 1))
         {
-            _systemLine("[plugin] usage: #plugin add <github-url-or-owner/repo>");
+            _systemLine("[plugin] usage: #plugin add <github-url-or-owner/repo> [confirm]");
             return;
         }
 
         if (!Genie.Core.Update.PluginSourceParser.TryParse(url, out var entry, out var err))
         {
             _systemLine($"[plugin] {err}");
+            return;
+        }
+
+        // Listed in the curated registry, or the user's own choice (public #582)?
+        var (fromRegistry, fault) = await Genie.Core.Plugins.PluginRegistryClient.Shared.ClassifyAsync(entry);
+        if (!fromRegistry && !confirmed)
+        {
+            _systemLine($"[plugin] {entry.Owner}/{entry.Repo} is not in the plugin registry"
+                        + (fault is null ? "." : $" (the registry could not be read: {fault})."));
+            _systemLine("[plugin] A plugin runs inside Genie with full access to what you type, your character's data and your computer, and nothing checks this one. Add it only if you trust its author.");
+            _systemLine($"[plugin] To add it anyway: #plugin add {url} confirm");
             return;
         }
 
@@ -391,14 +409,17 @@ public sealed class UpdatesViewModel : ReactiveObject
         cfg.Plugins.Add(entry);
 
         if (store.Save(cfg))
-            _systemLine($"[plugin] added '{entry.Name}' ({entry.Owner}/{entry.Repo}, asset {entry.AssetPattern}). Run `#plugin update {entry.Name}` to install.");
+            _systemLine($"[plugin] added '{entry.Name}' ({entry.Owner}/{entry.Repo}, asset {entry.AssetPattern}"
+                        + (fromRegistry ? ", from the plugin registry" : ", unchecked")
+                        + $"). Run `#plugin update {entry.Name}` to install.");
         else
             _systemLine($"[plugin] failed to save {store.FilePath}");
     }
 
     public async Task PluginCmdUpdateAsync(string idOrName)
     {
-        var cfg     = PluginFeedStore().Load();
+        var store   = PluginFeedStore();
+        var cfg     = store.Load();
         var channel = cfg.Core.Channel;
         var targets = string.IsNullOrWhiteSpace(idOrName)
             ? cfg.Plugins.Where(p => p.Enabled).ToList()
@@ -417,11 +438,11 @@ public sealed class UpdatesViewModel : ReactiveObject
 
         foreach (var feed in targets)
         {
-            await PluginCmdUpdateOneAsync(feed, channel);
+            await PluginCmdUpdateOneAsync(feed, channel, () => store.Save(cfg));
         }
     }
 
-    private async Task PluginCmdUpdateOneAsync(Genie.Core.Update.FeedEntry feed, string channel)
+    private async Task PluginCmdUpdateOneAsync(Genie.Core.Update.FeedEntry feed, string channel, Action persist)
     {
         Genie.Core.Update.Sources.IReleaseSource source;
         switch (feed.Kind.ToLowerInvariant())
@@ -439,7 +460,9 @@ public sealed class UpdatesViewModel : ReactiveObject
             source:     source,
             pluginsDir: _pluginsDir(),
             manager:    _core()!.Plugins,
-            channel:    channel);
+            channel:    channel,
+            pin:        ct => Genie.Core.Plugins.PluginRegistryClient.Shared.FindAsync(feed.Owner, feed.Repo, ct),
+            persist:    persist);
 
         var progress = new Progress<Genie.Core.Update.UpdateProgress>(p =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>

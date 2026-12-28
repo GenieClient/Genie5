@@ -1757,11 +1757,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             case "reload":  ReloadPluginsCommand.Execute().Subscribe(); Menus.RefreshPluginList(); break;
             case "folder":  Menus.OpenPluginsFolder();             break;
             case "sources": Updates.PluginCmdSources();              break;
-            case "add":     Updates.PluginCmdAddSource(rest);        break;
+            case "add":     _ = Updates.PluginCmdAddSourceAsync(rest); break;
             case "update":  _ = Updates.PluginCmdUpdateAsync(rest);  break;
             default:
                 GameText.AddSystemLine(
-                    "[plugin] usage: #plugin [list | enable <id> | disable <id> | unload <id> | load <file> | reload | folder | sources | add <url> | update [<id>]]");
+                    "[plugin] usage: #plugin [list | enable <id> | disable <id> | unload <id> | load <file> | reload | folder | sources | add <url> [confirm] | update [<id>]]");
                 break;
         }
     }
@@ -3403,6 +3403,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // Load external plugin DLLs from {AppData}/Genie5/Plugins (the builtin
         // Experience plugin is already registered in GenieCore's ctor), then
         // populate the Plugins menu.
+        // Every DLL load is checked against the plugin sources as saved: a
+        // plugin installed from the registry must still be the pinned file
+        // (public #582). A DLL no source names loads as before.
+        var pluginFeeds = new Genie.Core.Update.FeedConfigStore(_configDir);
+        _core.Plugins.Trust = new Genie.Core.Plugins.PluginTrustGate(() => pluginFeeds.Load().Plugins).Evaluate;
         _core.Plugins.DiscoverAndLoad(_pluginsDir);
         Menus.RefreshPluginList();
         ScriptBar.Attach(_core);

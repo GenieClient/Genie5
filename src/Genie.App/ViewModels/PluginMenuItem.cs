@@ -13,14 +13,19 @@ public sealed class PluginMenuItem : ReactiveObject
 {
     private readonly IGeniePlugin _plugin;
 
-    public PluginMenuItem(IGeniePlugin plugin, Action onUnload)
+    private readonly bool _verified;
+
+    /// <param name="verified">True only when the plugin's DLL matched the hash
+    /// the plugin registry pinned for it at this load (public #582).</param>
+    public PluginMenuItem(IGeniePlugin plugin, Action onUnload, bool verified = false)
     {
         _plugin       = plugin;
+        _verified     = verified;
         ToggleCommand = ReactiveCommand.Create(() => { Enabled = !Enabled; });
         UnloadCommand = ReactiveCommand.Create(onUnload);
     }
 
-    public string Display => $"{_plugin.Name}  v{_plugin.Version}";
+    public string Display => $"{_plugin.Name}  v{_plugin.Version}" + (_verified ? "  ✓ verified" : "");
 
     public bool Enabled
     {

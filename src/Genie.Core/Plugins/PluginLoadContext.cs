@@ -34,9 +34,18 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
     // image to a new load of the same path, even after an update replaced the
     // file (Linux and Windows alike). Compare module IDs before registering
     // anything. Most loads keep their normal Assembly.Location.
-    public static PluginLoadContext Open(string path, out Assembly assembly)
+    //
+    // `check` sees the open file before anything is loaded from it and throws
+    // to refuse it. The file stays open, without write sharing, until the load
+    // is over, so what was checked is what is loaded.
+    public static PluginLoadContext Open(string path, out Assembly assembly, Action<Stream>? check = null)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        if (check is not null)
+        {
+            check(file);
+            file.Position = 0;
+        }
         var context = new PluginLoadContext(path);
         try
         {

@@ -52,6 +52,15 @@ public sealed class GithubReleasesSource : IReleaseSource
         return await GithubHttp.GetBytesAsync(_http, asset.DownloadUrl, ct);
     }
 
+    public async Task<ReleaseInfo?> GetReleaseByTagAsync(string tag, CancellationToken ct = default)
+    {
+        var url = $"https://api.github.com/repos/{_owner}/{_repo}/releases/tags/{Uri.EscapeDataString(tag)}";
+        var json = await GithubHttp.GetApiStringAsync(_http, url, allowNotFound: true, ct);
+        if (json is null) return null;
+        var release = JsonSerializer.Deserialize<RawRelease>(json);
+        return release is null ? null : Map(release);
+    }
+
     private async Task<ReleaseInfo?> GetLatestStableAsync(CancellationToken ct)
     {
         var url = $"https://api.github.com/repos/{_owner}/{_repo}/releases/latest";

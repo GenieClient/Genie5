@@ -712,7 +712,7 @@ public sealed class MenuBarViewModel : ReactiveObject
         var any = false;
         foreach (var p in _core!.Plugins.Plugins)
         {
-            GameText.AddSystemLine($"  {p.Name} v{p.Version}  [{p.Id}]  {(p.Enabled ? "enabled" : "disabled")}");
+            GameText.AddSystemLine($"  {p.Name} v{p.Version}  [{p.Id}]  {(p.Enabled ? "enabled" : "disabled")}{(_core.Plugins.IsVerified(p.Id) ? "  verified" : "")}");
             any = true;
         }
         if (!any) GameText.AddSystemLine("  (none loaded)");
@@ -791,7 +791,7 @@ public sealed class MenuBarViewModel : ReactiveObject
                 _core?.Plugins.Unload(id);
                 RefreshPluginList();
                 GameText.AddSystemLine($"[plugin] unloaded '{id}'.");
-            }));
+            }, verified: _core.Plugins.IsVerified(id)));
         }
 
         // Unloaded DLLs in the folder (load each individually).

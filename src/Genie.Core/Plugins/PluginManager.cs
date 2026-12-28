@@ -32,7 +32,24 @@ public sealed class PluginManager
             "genie.circlecalc", "genie.inventoryview",
         };
 
+    // DLLs (full path) whose bytes matched the plugin registry's pin when loaded.
+    private readonly HashSet<string>                         _verifiedFiles  =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public PluginManager(IPluginHost host) => _host = host;
+
+    /// <summary>
+    /// Asked before every DLL load: may this file be loaded, and where did it
+    /// come from (public #582)? Null (no host wired one) loads everything, as
+    /// before. See <see cref="PluginTrustGate"/>.
+    /// </summary>
+    public Func<string, Stream, PluginVerdict>? Trust { get; set; }
+
+    /// <summary>True when the plugin was loaded from a DLL whose bytes matched
+    /// the hash the plugin registry pinned for it. Nothing else is "verified":
+    /// not a community plugin, not a hand-placed one, not a built-in.</summary>
+    public bool IsVerified(string pluginId)
+        => _pluginFiles.TryGetValue(pluginId, out var file) && _verifiedFiles.Contains(file);
 
     public IReadOnlyList<IGeniePlugin> Plugins => _plugins;
 
@@ -63,6 +80,7 @@ public sealed class PluginManager
         foreach (var dll in Directory.EnumerateFiles(pluginsDir, "*.dll"))
         {
             try { LoadAssembly(dll); }
+            catch (PluginRefusedException ex) { _host.Log($"[plugin] refused '{Path.GetFileName(dll)}': {ex.Message}"); }
             catch (Exception ex) { _host.Log($"[plugin] failed to load '{Path.GetFileName(dll)}': {ex.Message}"); }
         }
     }
@@ -73,6 +91,7 @@ public sealed class PluginManager
     {
         var before = _plugins.Count;
         try { LoadAssembly(dllPath); }
+        catch (PluginRefusedException ex) { _host.Log($"[plugin] refused '{Path.GetFileName(dllPath)}': {ex.Message}"); }
         catch (Exception ex) { _host.Log($"[plugin] failed to load '{Path.GetFileName(dllPath)}': {ex.Message}"); }
         return _plugins.Count > before;
     }
@@ -96,7 +115,17 @@ public sealed class PluginManager
     private void LoadAssembly(string dllPath)
     {
         var fullPath = Path.GetFullPath(dllPath);
-        var alc = PluginLoadContext.Open(fullPath, out var asm);
+        // The one place a plugin DLL is loaded, so the one place it is checked.
+        // There is no way past a refusal from here: not loading is the point.
+        var provenance = PluginProvenance.Unmanaged;
+        var alc = PluginLoadContext.Open(fullPath, out var asm, Trust is not { } trust ? null : file =>
+        {
+            var verdict = trust(fullPath, file);
+            if (!verdict.MayLoad) throw new PluginRefusedException(verdict.Reason ?? "it did not pass the plugin check.");
+            provenance = verdict.Provenance;
+        });
+        var verified = provenance == PluginProvenance.Verified;
+        if (verified) _verifiedFiles.Add(fullPath); else _verifiedFiles.Remove(fullPath);
         var loadedAny = false;
 
         foreach (var type in asm.GetTypes())
@@ -113,11 +142,16 @@ public sealed class PluginManager
                 _pluginContexts[plugin.Id] = alc;
                 _pluginFiles[plugin.Id]    = fullPath;
                 loadedAny = true;
-                _host.Log($"[plugin] loaded '{plugin.Id}' v{plugin.Version} from {Path.GetFileName(dllPath)}");
+                _host.Log($"[plugin] loaded '{plugin.Id}' v{plugin.Version} from {Path.GetFileName(dllPath)}"
+                          + (verified ? " (verified against the plugin registry)" : ""));
             }
         }
 
-        if (!loadedAny) alc.Unload();   // nothing useful in it — don't pin the context
+        if (!loadedAny)
+        {
+            alc.Unload();   // nothing useful in it — don't pin the context
+            _verifiedFiles.Remove(fullPath);
+        }
     }
 
     /// <summary>
@@ -182,6 +216,7 @@ public sealed class PluginManager
         foreach (var alc in _pluginContexts.Values) { try { alc.Unload(); } catch { } }
         _pluginContexts.Clear();
         _pluginFiles.Clear();
+        _verifiedFiles.Clear();
     }
 
     // ── Transform dispatch (chained; null = gag/swallow) ─────────────────────

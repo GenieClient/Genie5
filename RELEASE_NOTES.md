@@ -18,6 +18,20 @@
   The key stays on the computer: on another one, or in a Genie older than 5.3,
   those passwords read as blank and need typing again
   ([#583](https://github.com/GenieClient/Genie5/issues/583)).
+- **A plugin from the plugin registry is checked every time it loads.** The
+  registry pins each listed plugin to one reviewed release and its SHA-256.
+  Genie installs that release only, and a registry plugin whose file no longer
+  matches is not loaded: `[plugin] refused '<file>': …`, with no way to load it
+  anyway. A match shows as **✓ verified** in the Plugins menu. This guards
+  against a changed file from the place it was downloaded from; it does not
+  stop someone who can already change files in your Genie folder. A DLL you put
+  in the Plugins folder yourself loads as before. The registry is not published
+  yet, so for now every source is an unchecked one
+  ([#582](https://github.com/GenieClient/Genie5/issues/582)).
+- **`#plugin add` asks before adding an unchecked source.** For a plugin that
+  is not in the registry it explains that the plugin runs with full access and
+  nothing checks it, and adds it when you repeat the command with `confirm` on
+  the end. The Add Source dialog already asked.
 - **A name typed with `.txt` makes a script without it.** New script… or
   `#edit walk.txt` used to create `walk.txt.cmd`, which only ran as
   `.walk.txt`. It now creates `walk.cmd` (or opens it, if it already exists)

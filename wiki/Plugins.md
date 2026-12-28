@@ -13,15 +13,15 @@ Plugins extend Genie 5 with compiled .NET code — drop a plugin in your `Plugin
 - Or from the command bar (these need a live session — while disconnected, `#plugin` answers `[plugin] connect first.`):
 
 ```
-#plugin list            # show loaded plugins (also bare #plugin)
+#plugin list            # show loaded plugins (also bare #plugin); "verified" marks a registry plugin that matched its hash
 #plugin enable <id>     # enable a loaded plugin
 #plugin disable <id>    # disable it (stays loaded; re-enable is instant)
 #plugin unload <id>     # fully unload it and release the DLL
 #plugin load <file>     # load an individual DLL from the Plugins folder
 #plugin reload          # re-scan the Plugins folder
 #plugin folder          # open the Plugins folder
-#plugin sources         # list plugin update sources
-#plugin add <url>       # add an update source
+#plugin sources         # list plugin update sources, and whether each is from the registry or unchecked
+#plugin add <url>       # add an update source; one that is not in the plugin registry needs "confirm" on the end
 #plugin update [<id>]   # update plugins from their sources
 ```
 
@@ -63,7 +63,24 @@ A plugin's own commands (Genie 4 style, e.g. `/timers start BLESS`) reach it thr
 
 ## Trust model
 
-.NET has no real in-process sandbox — a loaded assembly runs at full trust. Genie is honest about this: trust comes from **curation, signing, and API-surface linting**, not a hard security boundary. The roadmap adds load-time linting (flagging things like raw process/socket access or attempts to reach into host internals), a signing/consent flow for unsigned plugins, and a curated source.
+### Where a plugin came from decides how it loads
+
+Genie checks every plugin DLL each time it loads it, and what it does depends on where the file came from:
+
+| Where the DLL came from | What happens when it loads |
+|---|---|
+| Installed from the **plugin registry** | Its SHA-256 must match the one the registry pinned for that release. If it doesn't, Genie does **not** load it and shows `[plugin] refused '<file>': …`. There is no "load anyway". A match shows as **✓ verified** in the Plugins menu and `verified` in `#plugin list`. |
+| Installed from a source **you added yourself** | Loads. Nothing checks its bytes. You are asked to agree when you add the source: a tick box in **Help ▸ Check for Updates ▸ Add Source**, or `confirm` on the end of `#plugin add <url>`. |
+| **Put in the folder by hand**, or your own build | Loads exactly as it always has. No source names the file, so nothing is checked. |
+
+- **The plugin registry** is a list the Genie project keeps, where each plugin is pinned to one reviewed release and its hash. When you add a source, Genie looks it up: a listed plugin becomes a registry source by itself. A registry source installs the pinned release, not the author's newest one, and offers an update when the registry moves the pin.
+- **If a registry plugin is refused**, install it again with **Update** in Help ▸ Check for Updates (or `#plugin update <name>`); that fetches the pinned file. To run a different build of it on your own say-so, remove the source: the file is then yours, as in the third row.
+- **What this does and doesn't protect.** It stops a changed or substituted DLL from the place it was downloaded from, and a damaged download. The hash is recorded on your computer, in `update-feeds.json`, so it does not stop someone who can already change files in your Genie folder. And a verified plugin still runs with full access; the check is about which file runs, not what it may do.
+- The registry is not published yet. Until it is, every source you add is an unchecked one.
+
+### No sandbox
+
+.NET has no real in-process sandbox — a loaded assembly runs at full trust. Genie is honest about this: trust comes from **curation and hash-pinning** (above), not a hard security boundary. The roadmap adds load-time linting (flagging things like raw process/socket access or attempts to reach into host internals).
 
 Crucially, the **policy gates are not negotiable** and the host API simply doesn't expose the forbidden paths: a plugin cannot enable headless mode, feed text into the command pipeline to drive the game agentively, or trigger reconnection (reconnect is host behavior, attendance-gated, and outside the plugin API). See [Policy Compliance](Policy-Compliance).
 
