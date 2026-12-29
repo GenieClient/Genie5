@@ -7,6 +7,7 @@ using Genie.Core.Aliases;
 using Genie.Core.Classes;
 using Genie.Core.Highlights;
 using Genie.Core.Macros;
+using Genie.Core.Presets;
 using Genie.Core.Variables;
 using Xunit;
 
@@ -198,6 +199,71 @@ public class PanelFilterFixesHeadlessTests
 
         h.SetFilter("");
         Assert.Equal(3, h.Rows<ClassesPanel.ClassRow>().Count);
+    }
+
+    // ------------------------------------------------------------------ Presets
+
+    private static DataGrid PresetGrid(Hosted<PresetsPanel> h) =>
+        h.Panel.FindControl<DataGrid>("PresetList")!;
+
+    private static System.Collections.Generic.List<PresetsPanel.PresetRow> PresetRows(Hosted<PresetsPanel> h) =>
+        PresetGrid(h).ItemsSource!.Cast<PresetsPanel.PresetRow>().ToList();
+
+    [AvaloniaFact]
+    public void Presets_find_box_narrows_by_id_and_clears()
+    {
+        using var h = new Hosted<PresetsPanel>(new PresetsPanel());
+        h.Panel.Initialize(new PresetEngine());
+        h.Pump();
+        var all = PresetRows(h).Count;
+        Assert.True(all > 1);
+
+        h.SetFilter("ROOMNAME");   // case-insensitive, like the other tabs
+        var rows = PresetRows(h);
+        Assert.NotEmpty(rows);
+        Assert.True(rows.Count < all);
+        Assert.All(rows, r => Assert.Contains("roomname", r.Id, System.StringComparison.OrdinalIgnoreCase));
+
+        h.SetFilter("");
+        Assert.Equal(all, PresetRows(h).Count);
+    }
+
+    [AvaloniaFact]
+    public void Presets_filter_keeps_the_selection_and_unapplied_edits_or_blanks_a_hidden_one()
+    {
+        using var h = new Hosted<PresetsPanel>(new PresetsPanel());
+        h.Panel.Initialize(new PresetEngine());
+        h.Pump();
+        PresetGrid(h).SelectedItem = PresetRows(h).First(r => r.Id == "roomname");
+        h.Pump();
+        var idLabel = h.Panel.FindControl<TextBlock>("IdLabel")!;
+        var line    = h.Panel.FindControl<CheckBox>("HighlightLineCheck")!;
+        Assert.Equal("roomname", idLabel.Text);
+        line.IsChecked = line.IsChecked != true;   // an unapplied edit
+        var edited = line.IsChecked;
+
+        h.SetFilter("roomn");      // still matches the selected row
+        Assert.Equal("roomname", ((PresetsPanel.PresetRow)PresetGrid(h).SelectedItem!).Id);
+        Assert.Equal(edited, line.IsChecked);
+
+        h.SetFilter("zzz-no-such-preset");
+        Assert.Null(PresetGrid(h).SelectedItem);
+        Assert.True(string.IsNullOrEmpty(idLabel.Text));
+    }
+
+    [AvaloniaFact]
+    public void Presets_reinitialize_clears_the_filter()
+    {
+        using var h = new Hosted<PresetsPanel>(new PresetsPanel());
+        h.Panel.Initialize(new PresetEngine());
+        h.Pump();
+        var all = PresetRows(h).Count;
+        h.SetFilter("roomname");
+
+        h.Panel.Initialize(new PresetEngine());
+        h.Pump();
+        Assert.True(string.IsNullOrEmpty(h.Text("FilterBox").Text));
+        Assert.Equal(all, PresetRows(h).Count);
     }
 
     // ---------------------------------------------------------------- Variables

@@ -28,6 +28,12 @@ public partial class PresetsPanel : UserControl
     private Action?              _onConfigChanged;
     private ScopeEditingContext? _scopeCtx;
     private bool                 _suppressMonsterBold;   // guard the initial IsChecked set
+    private string               _filter = string.Empty;
+
+    /// <summary>Id of the preset currently loaded in the editor pane. When a
+    /// Refresh restores the selection to this same preset (a Find… keystroke),
+    /// OnSelectionChanged skips the reload so unapplied colour edits survive.</summary>
+    private string?              _loadedId;
 
     public PresetsPanel()
     {
@@ -59,6 +65,12 @@ public partial class PresetsPanel : UserControl
         MonsterBoldCheck.IsEnabled   = config is not null;
         _suppressMonsterBold = false;
 
+        // A re-Initialize (profile switch) must not carry the previous
+        // profile's filter over, and must reload the editor pane from the new
+        // engine even when the same preset id stays selected.
+        _loadedId      = null;
+        _filter        = string.Empty;
+        FilterBox.Text = string.Empty;
         Refresh();
     }
 
@@ -88,10 +100,28 @@ public partial class PresetsPanel : UserControl
                 kv.Value.ForegroundColor,
                 kv.Value.BackgroundColor,
                 kv.Value.HighlightLine ? "✓" : ""))
+            .Where(r => PanelFilterHelpers.Matches(_filter, r.Id, r.ForegroundColor, r.BackgroundColor))
             .ToList();
         if (keep is not null)
-            PresetList.SelectedItem = ((IEnumerable<PresetRow>)PresetList.ItemsSource)
+        {
+            var restored = ((IEnumerable<PresetRow>)PresetList.ItemsSource)
                 .FirstOrDefault(r => r.Id == keep);
+            if (restored is not null) PresetList.SelectedItem = restored;
+            // The filter hid the selected preset — blank the editor's id so it
+            // can't look like Apply / Reset still target an invisible row.
+            else
+            {
+                _loadedId       = null;
+                IdLabel.Text    = string.Empty;
+                StatusText.Text = string.Empty;
+            }
+        }
+    }
+
+    private void OnFilterChanged(object? sender, TextChangedEventArgs e)
+    {
+        _filter = FilterBox.Text ?? string.Empty;
+        Refresh();
     }
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -99,6 +129,8 @@ public partial class PresetsPanel : UserControl
         if (_engine is null || PresetList.SelectedItem is not PresetRow row) return;
         var rule = _engine.Get(row.Id);
         if (rule is null) return;
+        if (row.Id == _loadedId) return;   // restored selection — keep unapplied edits
+        _loadedId = row.Id;
 
         IdLabel.Text = row.Id;
         ColorPickerHelpers.LoadColor(FgColorPicker, FgDefaultCheck, rule.ForegroundColor, "Default");
