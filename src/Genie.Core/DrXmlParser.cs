@@ -746,6 +746,7 @@ public sealed partial class DrXmlParser : IDisposable
             while (end > start && buf[end - 1] == '\r') end--;
             var line = buf[start..end];
             SplitOpenStyleSpan(line.Length);
+            SplitOpenBoldSpan(line.Length);
             EmitLine(line);
             start = nlPos + 1;
         }
@@ -758,6 +759,7 @@ public sealed partial class DrXmlParser : IDisposable
     {
         if (_textLineBuffer.Length == 0) return;
         SplitOpenStyleSpan(_textLineBuffer.Length);
+        SplitOpenBoldSpan(_textLineBuffer.Length);
         EmitLine(_textLineBuffer.ToString());
         _textLineBuffer.Clear();
     }
@@ -778,6 +780,24 @@ public sealed partial class DrXmlParser : IDisposable
             _pendingPresetSpans.Add(new PresetSpan(
                 _styleStart, lineLength - _styleStart, _styleId));
         _styleStart = 0;
+    }
+
+    // Bold open across a line boundary covers the emitted line's tail — the
+    // same split SplitOpenStyleSpan does for <style>. DR's login banner sends
+    // <pushBold/>text\n<popBold/>: the pop arrives on the NEXT line, so
+    // without this the bold line's TextEvent carried no span and the pop then
+    // measured zero length against the fresh buffer (public #678). Every open
+    // entry re-anchors at 0 so a bold run of several lines keeps painting
+    // until its pop; nested opens collapse to one span from the outermost.
+    private void SplitOpenBoldSpan(int lineLength)
+    {
+        var open = _boldStack.Count;
+        if (open == 0) return;
+        var start = _boldStack.Min();
+        if (lineLength > start)
+            _pendingBoldSpans.Add(new BoldSpan(start, lineLength - start));
+        _boldStack.Clear();
+        for (var i = 0; i < open; i++) _boldStack.Push(0);
     }
 
     // Find the index of the first lowercase→uppercase adjacency (e.g. the "Y"
@@ -1708,6 +1728,11 @@ public sealed partial class DrXmlParser : IDisposable
             case "prompt":
             {
                 FlushTextLine(); // flush any partial line before the prompt marker
+
+                // Bold never spans a prompt. Now that an open pushBold carries
+                // across lines (public #678), a lost <popBold/> must not leave
+                // every later line bold — bound it to the current message.
+                _boldStack.Clear();
 
                 // Stream-routing backstop: a server prompt marks a message
                 // boundary at which DR is always back on the main stream. If a
