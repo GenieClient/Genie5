@@ -2,23 +2,30 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Genie.App.Views.PresetsPanel">
 
-  <!-- Top: MonsterBold toggle. Middle: preset list. Bottom: editor pane. -->
-  <Grid RowDefinitions="Auto,*,Auto" Margin="6">
+  <!-- Top: MonsterBold toggle, then Find + scope filter. Middle: preset list.
+       Bottom: editor pane. -->
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="6">
 
     <!-- #131 MonsterBold: one global on/off. When on, DR's <pushBold> creature
          names + combat hits render bold in the 'creatures' preset colour, in
          every window that shows them (main, stream windows, Room panel). Edit
          the colour via the 'creatures' row below. -->
-    <DockPanel Grid.Row="0" Margin="0,0,0,6">
-      <ComboBox Name="ScopeFilterBox" DockPanel.Dock="Right" MinWidth="120" VerticalAlignment="Center"
+    <CheckBox Name="MonsterBoldCheck" Grid.Row="0" Margin="0,0,0,4"
+              Content="MonsterBold — bold creatures (uses the 'creatures' colour) in every window"
+              IsCheckedChanged="OnMonsterBoldToggled"/>
+
+    <!-- Same Find… box as the other Configuration tabs; on its own row because
+         the MonsterBold label is too long to share one with it. -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="0,0,0,6">
+      <TextBox Name="FilterBox" Width="220"
+               VerticalAlignment="Center" Watermark="Find… (id or colour)"
+               TextChanged="OnFilterChanged"/>
+      <ComboBox Name="ScopeFilterBox" MinWidth="120" VerticalAlignment="Center"
                 ToolTip.Tip="Show every preset, only this character's overrides, or only the shared ones every character loads."/>
-      <CheckBox Name="MonsterBoldCheck"
-                Content="MonsterBold — bold creatures (uses the 'creatures' colour) in every window"
-                IsCheckedChanged="OnMonsterBoldToggled"/>
-    </DockPanel>
+    </StackPanel>
 
     <DataGrid Name="PresetList"
-              Grid.Row="1"
+              Grid.Row="2"
               Margin="0,0,0,6"
               IsReadOnly="True"
               SelectionMode="Single"
@@ -48,7 +55,7 @@
       </DataGrid.Columns>
     </DataGrid>
 
-    <Grid Grid.Row="2"
+    <Grid Grid.Row="3"
           ColumnDefinitions="Auto,*,Auto,Auto"
           RowDefinitions="Auto,Auto,Auto,Auto,Auto"
           Margin="0,4,0,0">

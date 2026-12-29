@@ -1,6 +1,10 @@
 # Genie 5 — next release
 
 ## ✨ New
+- **Find on the Presets tab.** Configuration ▸ Presets has the same **Find…**
+  box as the other tabs. Type part of a preset's id or of a colour name
+  (`automapper`, `cyan`) to narrow the list. Colours you have picked but not
+  applied stay as they are while the selected preset is still listed.
 - **Server room ids in your maps** — the game sends an id for every room, and a
   map room that carries it is recognised by it instead of by its title and
   exits, which ends the guessing between twin rooms. Genie now collects the ids
