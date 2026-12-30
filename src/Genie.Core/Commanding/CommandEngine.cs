@@ -1066,6 +1066,9 @@ public sealed class CommandEngine
             case "math":
                 HandleMath(parts);
                 break;
+            case "if":
+                HandleIf(command, parts);
+                break;
             case "eval":
             case "evalmath":
             {
@@ -2585,6 +2588,67 @@ public sealed class CommandEngine
         {
             return value;
         }
+    }
+
+    /// <summary>
+    /// Genie 4 <c>#if {condition} {command} [{else command}]</c>
+    /// (Core/Command.cs:1087) — the conditional a trigger, alias or macro
+    /// action uses, since those have no script around them (public #643).
+    /// <para>The condition gets its own variable pass, as in Genie 4
+    /// (<c>EvalIf(ParseGlobalVars(args[1]))</c>). That is what makes the
+    /// community idiom <c>#if {(\$stand != 1)} {…}</c> work: each pass the
+    /// text goes through takes one backslash off, and the last one — here —
+    /// reads the variable as it is when the trigger fires. A condition that is
+    /// itself <c>#eval …</c> / <c>#evalmath …</c> is replaced by its result
+    /// first.</para>
+    /// <para>A braced or quoted command is run on its own, and the argument
+    /// after it is the else command. An unbraced command is everything to the
+    /// end of the line (Genie 4 rejoins the remaining arguments), so
+    /// <c>#if {$standing = 0} stand</c> works and has no else.</para>
+    /// </summary>
+    private void HandleIf(string command, IReadOnlyList<string> parts)
+    {
+        if (parts.Count < 3)
+        {
+            _host.Echo("Usage: #if {condition} {command} [{else command}]");
+            return;
+        }
+
+        var condition = _host.ExpandVariables(parts[1]);
+        if (condition.TrimStart().StartsWith('#'))
+            condition = ResolveValueCommand(condition);
+
+        bool isTrue;
+        try
+        {
+            isTrue = Scripting.ScriptExpression.EvalBool(condition.Trim(), new Scripting.ScriptInstance());
+        }
+        catch (Exception ex)
+        {
+            // Same wording as a script's bad condition, and the same outcome:
+            // the condition counts as false.
+            _host.Echo($"[if] bad condition '{condition.Trim()}': {ex.Message}");
+            isTrue = false;
+        }
+
+        var thenRaw  = Parsing.ArgumentParser.RawTail(command, 2);
+        bool grouped = thenRaw.Length > 0 && (thenRaw[0] == '{' || thenRaw[0] == '"');
+
+        string? branch;
+        if (isTrue)
+            branch = grouped ? parts[2] : thenRaw;
+        else if (grouped && parts.Count > 3)
+        {
+            var elseRaw = Parsing.ArgumentParser.RawTail(command, 3);
+            branch = elseRaw.Length > 0 && (elseRaw[0] == '{' || elseRaw[0] == '"') && parts.Count == 4
+                ? parts[3]
+                : elseRaw;
+        }
+        else
+            branch = null;
+
+        if (!string.IsNullOrWhiteSpace(branch))
+            ProcessInput(branch);
     }
 
     private void ListVars(string? filter)

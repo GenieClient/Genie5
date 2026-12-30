@@ -64,6 +64,17 @@
   and says that `.txt` was left off. The same goes for `.md`, `.log`, `.rtf`,
   `.doc` and `.docx`. Other dotted names, such as `hunt.v2`, are kept whole
 
+## 🐛 Fixes
+- **`#if` works in triggers, aliases and macros, as in Genie 4.**
+  `#if {condition} {command} {else command}` showed `Unknown command: if`. It
+  now runs the command when the condition is true and the else command, if
+  there is one, when it is not: `#if {($standing = 0)} {stand}`. With it,
+  `\$name` is an escaped variable in a command and in a script line: it is left
+  alone for one pass and loses its backslash, so
+  `put #trigger {…} {#if {(\\$stand != 1)} {…}}` tests `$stand` when the
+  trigger fires, not when it is made
+  ([#643](https://github.com/GenieClient/Genie5/issues/643)).
+
 # Genie 5 — v5.2.0-beta.2
 
 The second test build of 5.2.0, on the **beta** channel like beta.1. 5.2.0 is

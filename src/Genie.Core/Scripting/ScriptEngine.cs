@@ -3741,7 +3741,13 @@ public sealed class ScriptEngine
     private string SubstituteVars(string text, ScriptInstance inst)
     {
         if (text.IndexOf('%') < 0 && text.IndexOf('$') < 0) return text;
-        return ReplaceSigils(text, inst, includeLocals: true);
+        if (!text.Contains("\\$", StringComparison.Ordinal))
+            return ReplaceSigils(text, inst, includeLocals: true);
+        // An escaped `\$name` is held back here too (public #643), so a script
+        // can hand it on: `put #trigger {…} {#if {(\\$stand != 1)} {…}}`.
+        var held = HoldEscapedGlobals(text, out bool any);
+        var done = ReplaceSigils(held, inst, includeLocals: true);
+        return any ? done.Replace(HeldDollar, '$') : done;
     }
 
     /// <summary>
@@ -3768,8 +3774,49 @@ public sealed class ScriptEngine
     public string ExpandGlobalVars(string text)
     {
         if (string.IsNullOrEmpty(text) || text.IndexOf('$') < 0) return text;
-        return ReplaceSigils(text, _hostScope, includeLocals: false);
+        if (!text.Contains("\\$", StringComparison.Ordinal))
+            return ReplaceSigils(text, _hostScope, includeLocals: false);
+
+        // `\$name` is an escaped variable (public #643): it is not replaced on
+        // this pass, and the backslash is taken off, so the NEXT pass the text
+        // goes through sees `$name`. Genie 4's ParseGlobalVars does this for
+        // every `\$`; here it applies only where a name follows, so a regex's
+        // `\$` (a literal dollar, `cost \$5`, `gold\$`) is left exactly as
+        // written. It is what lets a trigger hold a variable back until it
+        // fires: `#if {(\\$stand != 1)} {…}` is stored as `\$stand`, runs as
+        // `$stand`, and #if reads the value then.
+        var held = HoldEscapedGlobals(text, out bool any);
+        var s = ReplaceSigils(held, _hostScope, includeLocals: false);
+        return any ? s.Replace(HeldDollar, '$') : s;
     }
+
+    /// <summary>Swap the <c>\$</c> of every <c>\$name</c> for
+    /// <see cref="HeldDollar"/>, so the name is not replaced on this pass and
+    /// the backslash is gone when the stand-in is turned back into
+    /// <c>$</c>.</summary>
+    private static string HoldEscapedGlobals(string text, out bool any)
+    {
+        any = false;
+        var sb = new System.Text.StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\\' && i + 2 < text.Length && text[i + 1] == '$' &&
+                (char.IsLetter(text[i + 2]) || text[i + 2] == '_'))
+            {
+                sb.Append(HeldDollar);
+                any = true;
+                i++;            // the '$' itself
+                continue;
+            }
+            sb.Append(text[i]);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Stand-in for an escaped <c>$</c> while
+    /// <see cref="ExpandGlobalVars"/> runs (a private-use code point: it cannot
+    /// come from game text or a keyboard).</summary>
+    private const char HeldDollar = '\uE0D4';
 
     /// <summary>Empty variable scope backing <see cref="ExpandGlobalVars"/>:
     /// no %locals, no $0..$9 frame. Read-only during resolution, so a single
