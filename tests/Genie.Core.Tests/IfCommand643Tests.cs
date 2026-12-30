@@ -208,7 +208,32 @@ public class IfCommand643Tests : IAsyncLifetime
         Assert.True(Saw("ALREADY-UP"));
     }
 
+    [Fact]
+    public void An_alias_made_with_an_escaped_variable_tests_it_when_the_alias_runs()
+    {
+        // Typed: the #alias line gets one variable pass, so the variable is
+        // escaped to keep it out of the stored alias.
+        _core.Scripts.Globals["standing"] = "1";
+        Run(@"#alias add {su643} {#if {(\$standing = 0)} {#echo GET-UP} {#echo ALREADY-UP}}");
+        _lines.Clear();
+
+        Run("su643");
+        Assert.True(Saw("ALREADY-UP"));
+
+        _core.Scripts.Globals["standing"] = "0";
+        _lines.Clear();
+        Run("su643");
+        Assert.True(Saw("GET-UP"));
+    }
+
     // ── the escape ───────────────────────────────────────────────────────────
+
+    [Fact]
+    public void A_backslash_dollar_that_is_not_a_variable_is_echoed_as_typed()
+    {
+        Run(@"#echo cost \$5 and gold\$");
+        Assert.Contains(@"cost \$5 and gold\$", _lines);
+    }
 
     [Theory]
     [InlineData(@"#echo \$stand",        @"#echo $stand")]        // held back, backslash taken off
