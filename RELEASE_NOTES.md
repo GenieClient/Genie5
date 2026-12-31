@@ -5,6 +5,16 @@
   box as the other tabs. Type part of a preset's id or of a colour name
   (`automapper`, `cyan`) to narrow the list. Colours you have picked but not
   applied stay as they are while the selected preset is still listed.
+- **Session Insights.** A new **Insights** window (**Window ▸ Insights**,
+  hidden until you open it) watches your session for things worth knowing: a
+  command that keeps failing, a skill that stopped learning while others in its
+  group still learn, mind lock, a script stuck looping on one label, heavy
+  burden, and a script reloaded while it was running. Each finding shows the
+  evidence behind it and suggests what you might do. New findings also appear
+  in the main window as `[advisor]` lines; `#class advisor off` silences them,
+  and a gag hides them like any other line. Insights only reads what the game
+  shows you: it never sends a command, and nothing leaves your computer. It is
+  on by default; `#config insights off` turns it off.
 
 ## 🐛 Fixes
 - **`#if` works in triggers, aliases and macros, as in Genie 4.**
