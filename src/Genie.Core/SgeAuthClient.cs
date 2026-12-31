@@ -216,7 +216,10 @@ public sealed class SgeAuthClient(ILogger<SgeAuthClient> logger)
         if (charCode is null)
         {
             var names = string.Join(", ", characters.Select(c => c.Name));
-            throw new InvalidOperationException(
+            // A name that is not on the account will not appear by retrying, and
+            // every retry sends the account and password again (public #663):
+            // a refusal, not a transient failure.
+            throw new SgeAuthException(
                 $"Character '{cfg.CharacterName}' not found. " +
                 $"Available: {(names.Length > 0 ? names : "(none)")}");
         }

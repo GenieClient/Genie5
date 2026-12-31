@@ -150,6 +150,23 @@ public class ConnectionHardening585Tests
         await refused.DisposeAsync();
     }
 
+    [Fact]
+    public async Task A_character_not_on_the_account_is_tried_once()
+    {
+        // public #663: the name will not appear by retrying, and each retry
+        // would send the account and password to the login server again.
+        await using var sge = new ScriptedSge("L\tOK\n", "L\tOK\n", "L\tOK\n");
+        var cfg  = Config(sge.Port, retries: 3) with { CharacterName = "Nobody" };
+        var conn = new GameConnection(cfg,
+            new SgeAuthClient(NullLogger<SgeAuthClient>.Instance), NullLogger<GameConnection>.Instance);
+        var ex = await Assert.ThrowsAsync<SgeAuthException>(() => conn.ConnectAsync());
+        Assert.False(ex.Retryable);
+        Assert.Contains("Character 'Nobody' not found", ex.Message);
+        Assert.Contains("Tester", ex.Message);
+        Assert.Equal(1, sge.Connections);
+        await conn.DisposeAsync();
+    }
+
     private static ConnectionConfig Config(int sgePort, int retries) => new()
     {
         Mode                 = ConnectionMode.DirectSGE,
@@ -208,6 +225,8 @@ public class ConnectionHardening585Tests
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
         public int Logins => Volatile.Read(ref _logins);
+        public int Connections => Volatile.Read(ref _connections);
+        private int _connections;
 
         private async Task ServeAsync(string[] loginReplies, CancellationToken ct)
         {
@@ -216,6 +235,7 @@ public class ConnectionHardening585Tests
                 foreach (var reply in loginReplies)
                 {
                     using var client = await _listener.AcceptTcpClientAsync(ct);
+                    Interlocked.Increment(ref _connections);
                     var s = client.GetStream();
                     async Task Say(string text) => await s.WriteAsync(Encoding.ASCII.GetBytes(text), ct);
                     bool done = false;
