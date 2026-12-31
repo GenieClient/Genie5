@@ -2410,6 +2410,7 @@ public sealed class ScriptEngine
             case "matchre":
             {
                 var (label, pat) = SplitCmd(rest);
+                pat = NormalizeSlashPattern(pat);   // public #655: `/…/` and `/…/i`
                 if (!string.IsNullOrEmpty(label))
                 {
                     WarnUnknownMatchLabel(inst, label.Trim(), lineNo);
@@ -2450,6 +2451,7 @@ public sealed class ScriptEngine
             case "waitforre":
             {
                 bool wfRegex = lower == "waitforre";
+                if (wfRegex) rest = NormalizeSlashPattern(rest);   // public #655
                 DbgEcho(inst, 2, $"{lower} \"{rest}\"");
 
                 // Same G4-parity replay as matchwait (public #309): a waitfor
@@ -2664,16 +2666,25 @@ public sealed class ScriptEngine
                                 ? d : 0;
                 if (!double.TryParse(arg.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
                     n = 0;
-                double result = op.ToLowerInvariant() switch
+                // Every Genie 4 spelling (Utility.cs 828-900, public #657). An
+                // unknown operator is a script error there; here it warns and
+                // leaves the value alone instead of silently doing nothing.
+                double? computed = op.ToLowerInvariant() switch
                 {
-                    "add"      => cur + n,
-                    "subtract" => cur - n,
-                    "multiply" => cur * n,
-                    "divide"   => n == 0 ? 0 : cur / n,
-                    "modulus"  => n == 0 ? 0 : cur % n,
-                    "set"      => n,
-                    _          => cur,
+                    "add" or "+"                                   => cur + n,
+                    "subtract" or "sub" or "substract" or "-"      => cur - n,
+                    "multiply" or "*"                              => cur * n,
+                    "divide" or "/"                                => n == 0 ? 0 : cur / n,
+                    "modulus" or "mod" or "%"                      => n == 0 ? 0 : cur % n,
+                    "set" or "="                                   => n,
+                    _                                              => null,
                 };
+                if (computed is null)
+                {
+                    _echo($"[script] {inst.Name}:{lineNo} math: unknown operator '{op}' (use add/+, subtract/sub/-, multiply/*, divide//, modulus/mod/%, set/=)");
+                    return true;
+                }
+                double result = computed.Value;
                 var resultStr = result == Math.Floor(result) && !double.IsInfinity(result)
                     ? ((long)result).ToString(CultureInfo.InvariantCulture)
                     : result.ToString("0.################", CultureInfo.InvariantCulture);
@@ -3282,7 +3293,9 @@ public sealed class ScriptEngine
             var arg = trimmed[7..].Trim();
             var pat = arg.StartsWith("eval ", StringComparison.OrdinalIgnoreCase)
                 ? arg[5..].Trim()
-                : SubstituteVars(arg, inst);
+                : arg.StartsWith("e/", StringComparison.Ordinal)
+                    ? arg[2..].Trim()
+                    : NormalizeSlashPattern(SubstituteVars(arg, inst));
             int n = inst.Actions.RemoveAll(a =>
                 string.Equals(a.Pattern, pat, StringComparison.OrdinalIgnoreCase));
             if (n == 0) DbgEcho(inst, 3, $"action remove: no trigger matched '{pat}'");
@@ -3338,9 +3351,17 @@ public sealed class ScriptEngine
             isEval  = true;
             pattern = pattern[5..].Trim();
         }
+        else if (pattern.StartsWith("e/", StringComparison.Ordinal))
+        {
+            // Genie 4's short eval form: `action … when e/<expr>`.
+            isEval  = true;
+            pattern = pattern[2..].Trim();
+        }
         else
         {
-            pattern = SubstituteVars(pattern, inst);
+            // public #655: a Genie 4 `/…/` or `/…/i` trigger loses its slashes;
+            // `/i` means ignore case.
+            pattern = NormalizeSlashPattern(SubstituteVars(pattern, inst));
         }
         bool isRegex = !isEval;
 
@@ -4359,6 +4380,28 @@ public sealed class ScriptEngine
             }
             catch (ArgumentException) { return null; }
         }
+    }
+
+    /// <summary>
+    /// Genie 4 slash form for script regexes (public #655). <c>matchre</c>,
+    /// <c>waitforre</c> and <c>action … when</c> strip a leading <c>/</c> and a
+    /// trailing <c>/</c> or <c>/i</c>, each on its own, as Genie 4 does
+    /// (Script.cs 380-393, 518-531, 3350-3362). A trailing <c>/i</c> means
+    /// ignore case. Genie 4's <c>waitforre</c> dropped the <c>/i</c> without
+    /// honouring it; here it is honoured everywhere. A pattern with no slash at
+    /// either end is returned unchanged, whitespace and all.
+    /// </summary>
+    internal static string NormalizeSlashPattern(string pattern)
+    {
+        if (string.IsNullOrEmpty(pattern)) return pattern;
+        var t = pattern.Trim();
+        if (t.Length == 0 || (t[0] != '/' && t[^1] != '/' && !t.EndsWith("/i", StringComparison.Ordinal)))
+            return pattern;
+        bool ignoreCase = false;
+        if (t.StartsWith('/')) t = t[1..];
+        if (t.EndsWith("/i", StringComparison.Ordinal)) { ignoreCase = true; t = t[..^2]; }
+        else if (t.EndsWith('/')) t = t[..^1];
+        return ignoreCase ? "(?i)" + t : t;
     }
 
     private static bool TryMatch(string line, string pattern, bool isRegex,
