@@ -448,8 +448,12 @@ public sealed class GenieConfig
     /// <summary>Maximum seconds to wait for the Lich port to open after
     /// launching it, before giving up. Clamped 1–120. Genie 4's
     /// <c>LichStartPause</c> (a fixed sleep); Genie 5 polls the port and returns
-    /// as soon as it's up, so this is an upper bound. <c>#config lichstartpause N</c>.</summary>
-    public int LichStartPause { get; set; } = 8;
+    /// as soon as it's up, so this is an upper bound. <c>#config lichstartpause N</c>.
+    /// Default 15, and the launcher never waits less than
+    /// <see cref="Connection.LichLauncher.MinStartPauseSeconds"/> (public #682): 8
+    /// was too short for some Lich installs, and a longer limit costs nothing
+    /// because the wait ends as soon as the port opens or Lich exits.</summary>
+    public int LichStartPause { get; set; } = 15;
 
     /// <summary>Genie 4's <c>lichserver</c>: where a Lich started the Genie 4 way
     /// (<c>--genie</c>, no <c>--login</c>) waits for the game key, used by the

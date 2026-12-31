@@ -55,6 +55,19 @@ public sealed partial record LichLaunchResult(
 /// </summary>
 public static partial class LichLauncher
 {
+    /// <summary>The shortest start wait Genie uses, whatever
+    /// <c>#config lichstartpause</c> says (public #682). The wait is only an
+    /// upper bound: Genie checks the port every second and connects as soon as
+    /// it opens, and stops at once if Lich exits. A short limit therefore never
+    /// made a connect faster, but 8 seconds (the old default, still stored in
+    /// most configs) was too short for some Lich installs, which Genie then
+    /// stopped before they could open the port.</summary>
+    public const int MinStartPauseSeconds = 15;
+
+    /// <summary>How long to keep checking the port after the launched process
+    /// has exited, in case it handed off to a child that opens it.</summary>
+    internal const int ExitGraceSeconds = 3;
+
     private static readonly Regex CharacterPlaceholder = CharacterPlaceholderRegex();
     [System.Text.RegularExpressions.GeneratedRegex(@"\{character\}", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex CharacterPlaceholderRegex();
@@ -174,6 +187,7 @@ public static partial class LichLauncher
         //    UI thread and race CollectionChanged (character change: "disconnected" + relaunch).
         int pid;
         DateTime startUtc;
+        Process? proc = null;
         try
         {
             var psi = new ProcessStartInfo
@@ -188,7 +202,7 @@ public static partial class LichLauncher
                 psi.ArgumentList.Add(a);
 
             var launchedAt = DateTime.UtcNow;
-            using var proc = Process.Start(psi);
+            proc = Process.Start(psi);
             if (proc is null)
                 return new(LichLaunchOutcome.Failed, "[lich] failed to start the Lich process.");
             pid = proc.Id;
@@ -197,16 +211,28 @@ public static partial class LichLauncher
         }
         catch (Exception ex)
         {
+            proc?.Dispose();
             return new(LichLaunchOutcome.Failed, $"[lich] failed to start Lich: {ex.Message}");
         }
+
+        using var launched = proc;
 
         ReportProgress(progress, $"[lich] starting pid {pid}: {ruby} {lichPath} {arguments}".TrimEnd());
 
         // 4. Poll the Lich port until it opens or the start-pause elapses.
-        //    If we never see the port, kill the orphan we just started.
-        var pause = Math.Clamp(startPauseSeconds, 1, 120);
+        //    If we never see the port, kill the orphan we just started. If the
+        //    process exits, give a child it may have handed off to a few seconds
+        //    to open the port, then stop waiting (public #682).
+        var pause = Math.Clamp(startPauseSeconds, MinStartPauseSeconds, 120);
+        int? exitedAt = null;
         for (var i = 0; i < pause; i++)
         {
+            if (exitedAt is null && HasExited(launched))
+                exitedAt = i;
+            if (exitedAt is { } e && i - e >= ExitGraceSeconds && !IsLichPortInUse(host, port))
+                return new(LichLaunchOutcome.Failed,
+                    $"[lich] Lich exited{ExitCodeText(launched)} before opening {host}:{port}. " +
+                    "Check Lich's own log (its temp folder) or run it by hand to see why.");
             if (ct.IsCancellationRequested)
             {
                 TryStop(pid, startUtc, out _);
@@ -227,6 +253,18 @@ public static partial class LichLauncher
         return new(LichLaunchOutcome.Failed,
             $"[lich] Lich did not open {host}:{port} within {pause}s. " +
             "Increase #config lichstartpause, or check Lich's own window for errors.");
+    }
+
+    private static bool HasExited(Process p)
+    {
+        try { return p.HasExited; }
+        catch { return false; }
+    }
+
+    private static string ExitCodeText(Process p)
+    {
+        try { return $" (exit code {p.ExitCode})"; }
+        catch { return string.Empty; }
     }
 
     /// <summary>

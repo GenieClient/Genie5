@@ -668,7 +668,8 @@ public record TextLine(string Text, StreamColor Color,
     {
         if (EchoColor is not null && TryParseColor(EchoColor, out var c))
             return new SolidColorBrush(c);
-        return EchoPreset is null ? null : DefaultHighlights.PresetForeground(EchoPreset);
+        return EchoPreset is null ? null
+            : EchoReadability.Readable(DefaultHighlights.PresetForeground(EchoPreset)); // #682
     }
 
     /// <summary>Parse a Genie 4 echo colour — a named colour (Yellow, DodgerBlue)

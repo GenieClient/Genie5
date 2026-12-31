@@ -7,6 +7,22 @@ window and fixes more of what testers found: Genie 4 slash patterns and every
 the Experience window after a favor orb hug, and a mistyped character name
 being retried eleven times. Thanks @MPLLC and @Tirost for the reports.
 
+## 🐛 Fixed after beta.3 (in 5.2.0)
+- **A `#id` in a script condition is text, not an error.** A variable holding
+  a Lich-style id such as `#149975753` made `if ($enemy != 0)` print
+  `bad condition … unexpected '#'` and count as false. Genie 4 compares any
+  word that isn't an operator as text, and Genie 5 now does the same
+  ([#683](https://github.com/GenieClient/Genie5/issues/683)).
+- **A Lich connect that fails says why.** Three changes:
+  - Genie now waits up to 15 seconds for Lich to start, not 8. The wait ends
+    as soon as Lich is ready, so a normal connect is no slower.
+  - If Lich exits before it is ready, Genie stops waiting and says so.
+  - Genie's own messages stay readable when the `scriptecho` colour in a
+    `presets.cfg` matches the window background (black on a dark theme). That
+    file is loaded at connect since 5.2, and the colour hid every `[connect]`
+    and `[lich]` line, so a failed connect looked like nothing happened
+  ([#682](https://github.com/GenieClient/Genie5/issues/682)).
+
 ## ✨ New
 - **Find on the Presets tab.** Configuration ▸ Presets has the same **Find…**
   box as the other tabs. Type part of a preset's id or of a colour name
