@@ -190,6 +190,19 @@ public sealed partial class ExperienceExtension : IGameExtension
     [System.Text.RegularExpressions.GeneratedRegex(@"Rested EXP Stored:\s*(.+?)\s+Usable This Cycle:\s*(.+?)\s+Cycle Refreshes:\s*(.+)$", System.Text.RegularExpressions.RegexOptions.None)]
     private static partial System.Text.RegularExpressions.Regex RestedRegex();
 
+    /// <summary>A favor-orb HUG that took experience (public #679). HUG gives up ALL
+    /// unabsorbed field experience at once, but the Experience panel kept every
+    /// learning row at its old mindstate until that skill next pulsed, so the
+    /// drain evidently arrives without a per-skill <c>exp</c> component push.
+    /// (A RUB takes a little at a time and DOES push per-skill drops, so it needs
+    /// nothing here.) Both the "not yet fully prepared" and the "properly
+    /// prepared" endings mean the drain happened. The no-op hug ("...but nothing
+    /// really seems to happen") and the already-full orb ("The strange tugging
+    /// sensation is gone") don't match.</summary>
+    private static readonly Regex OrbHugDrainRe = OrbHugDrainRegex();
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*As you press the .*?orb against your chest, .*?something has been moved from you to the orb", System.Text.RegularExpressions.RegexOptions.None)]
+    private static partial System.Text.RegularExpressions.Regex OrbHugDrainRegex();
+
     public void Initialize(IExtensionHost host) => _host = host;
     public void OnCommandSent(string command) { }
     public void Shutdown() { }
@@ -275,6 +288,12 @@ public sealed partial class ExperienceExtension : IGameExtension
 
     public void OnGameLine(string line)
     {
+        if (line.IndexOf("against your chest", StringComparison.Ordinal) >= 0 && OrbHugDrainRe.IsMatch(line))
+        {
+            DrainAllMindstates();
+            return;
+        }
+
         // The `exp`/`experience` full dump arrives as plain text (two skills per
         // line). The skill regex is specific enough to be safe across streams.
         if (line.IndexOf('%') >= 0 && line.IndexOf(':') >= 0)
@@ -414,6 +433,20 @@ public sealed partial class ExperienceExtension : IGameExtension
         var m = SkillLineRe.Match(line);
         if (m.Success)
             Apply(skillName ?? m.Groups[1].Value.Trim(), m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value);
+    }
+
+    /// <summary>Set every learning skill to clear (mindstate 0), keeping its rank
+    /// and percent, so the panel, the <c>$Skill.LearningRate*</c> globals and the
+    /// session gain all agree with the server after a favor-orb HUG (#679).
+    /// Goes through <see cref="Apply(string,int,int,int,string)"/> so each change
+    /// fires <see cref="SkillUpdated"/> and the pulse echo like any other drop. A
+    /// later component push from the server still wins.</summary>
+    private void DrainAllMindstates()
+    {
+        List<KeyValuePair<string, SkillInfo>> learning;
+        lock (_gate) learning = _skills.Where(kv => kv.Value.Mindstate > 0).ToList();
+        foreach (var (name, info) in learning)
+            Apply(name, info.Rank, info.Percent, 0, MindStates[0]);
     }
 
     private void Apply(string name, string rankText, string pctText, string mindstateText)
