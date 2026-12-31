@@ -163,6 +163,7 @@ setting; only `frontend` appears in `settings.cfg` and `#config list`).
 
 | Key | Default | What it does |
 | --- | --- | --- |
+| `insights` | `True` | Master switch for Session Insights — the in-session detectors (repeated command failures, stalled skills, mind lock, script label loops, sustained heavy burden, mid-run script reloads). Advisory only and local-only; findings mirror into the main window as gaggable `[advisor]` lines (silence them with `#class advisor off`). |
 | `analytics` | `True` | Master switch for local skill-history recording (Analytics window data; local-only JSONL, never uploaded). |
 | `analyticsinterval` | `60` | Seconds between skill-history snapshot flushes (clamped 10–600). |
 | `analyticsretentiondays` | `90` | Days of raw snapshot history kept before folding into daily rollups (0 = keep raw forever). |

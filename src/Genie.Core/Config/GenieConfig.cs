@@ -623,6 +623,14 @@ public sealed class GenieConfig
     public string ConfigDir => _localDirectory.Current.ResolvePath(ConfigDirRaw);
     public string ConfigProfileDir => _localDirectory.Current.ResolvePath(ProfileConfigDirRaw);
 
+    // ── Session Insights ─────────────────────────────────
+
+    /// <summary>Master switch for Session Insights — the deterministic
+    /// in-session detectors (failure clusters, stalled skills, script loops,
+    /// burden). Local-only; nothing leaves the machine. On by default.
+    /// <c>#config insights</c>.</summary>
+    public bool Insights { get; set; } = true;
+
     // ── Analytics (local skill-history recording) ───────────────────────────
 
     /// <summary>Master switch for local skill-history recording (the Analytics
@@ -867,6 +875,7 @@ public sealed class GenieConfig
         ("ttsstreampriority", TtsStreamPriorityRaw),
         ("ttsrate", TtsRate.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         ("ttsvolume", TtsVolume.ToString()),
+        ("insights", Insights.ToString()),
         ("analytics", Analytics.ToString()),
         ("analyticsinterval", AnalyticsInterval.ToString()),
         ("analyticsretentiondays", AnalyticsRetentionDays.ToString()),
@@ -1080,7 +1089,7 @@ public sealed class GenieConfig
         ("Auto-Walk",        new[] { "autowalkpauseonunfocus", "autowalkunfocusseconds" }),
         ("Sound / TTS",      new[] { "muted", "ttsvoice", "ttsvoicedir", "ttsread", "ttsreadstreams", "ttsstreampriority", "ttsrate", "ttsvolume" }),
         ("Logging",          new[] { "autolog" }),
-        ("Analytics",        new[] { "analytics", "analyticsinterval", "analyticsretentiondays", "analyticsreplay", "analyticsnoticeshown", "analyticsdir" }),
+        ("Analytics",        new[] { "insights", "analytics", "analyticsinterval", "analyticsretentiondays", "analyticsreplay", "analyticsnoticeshown", "analyticsdir" }),
         ("Updates",          new[] { "autoupdate", "checkforupdates", "mapfestivals", "mapquests" }),
         ("Directories",      new[] { "scriptdir", "reposcriptdir", "sounddir", "artdir", "mapdir", "plugindir", "configdir", "logdir" }),
     };
@@ -1280,6 +1289,7 @@ public sealed class GenieConfig
                     var ttsVol = (int)UtilityCore.StringToDouble(value);
                     if (ttsVol >= 0) TtsVolume = Math.Clamp(ttsVol, 0, 100);
                     break;
+                case "insights": Insights = ToBool(value); Notify(ConfigFieldUpdated.Insights); break;
                 case "analytics": Analytics = ToBool(value); break;
                 case "analyticsinterval":
                     var ai = (int)UtilityCore.StringToDouble(value);

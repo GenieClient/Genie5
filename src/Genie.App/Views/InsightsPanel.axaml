@@ -1,0 +1,86 @@
+<!-- Insights dock tool (Session Insights): the
+     full-detail list of the deterministic advisor findings. Severity badge +
+     title + time, expandable to the detail, the evidence the detector cites,
+     and suggested PLAYER actions (plain text — nothing in this panel sends a
+     game command; Session Insights is advisory only). -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Genie.App.ViewModels"
+             x:Class="Genie.App.Views.InsightsPanel"
+             x:DataType="vm:InsightsViewModel">
+
+  <DockPanel>
+
+    <!-- Header: status + master toggle -->
+    <Border DockPanel.Dock="Top" Padding="8,4">
+      <DockPanel>
+        <CheckBox DockPanel.Dock="Right" Content="Enabled"
+                  IsChecked="{Binding InsightsEnabled}"
+                  FontSize="11" VerticalAlignment="Center"
+                  ToolTip.Tip="Master switch (#config insights). Findings stay local; nothing leaves the machine."/>
+        <TextBlock Text="{Binding StatusText}" FontSize="11" Opacity="0.75"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+    </Border>
+
+    <!-- Findings list -->
+    <ScrollViewer>
+      <ItemsControl ItemsSource="{Binding Findings}" Margin="4">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:InsightsViewModel+FindingRow">
+            <Border Margin="4,3" Padding="8,6" CornerRadius="4"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource ThemeBorderMidBrush}">
+              <StackPanel Spacing="4">
+
+                <!-- Badge · title · time · expand · dismiss -->
+                <DockPanel>
+                  <Border DockPanel.Dock="Left" CornerRadius="3" Padding="6,1"
+                          Background="{Binding SeverityColor}" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SeverityLabel}" FontSize="10"
+                               FontWeight="Bold" Foreground="White"/>
+                  </Border>
+                  <Button DockPanel.Dock="Right" Content="✕" FontSize="11"
+                          Padding="6,0" MinWidth="0" MinHeight="0"
+                          Background="Transparent" BorderThickness="0"
+                          Command="{Binding DismissCommand}"
+                          CommandParameter="{Binding}"
+                          ToolTip.Tip="Dismiss (won't re-raise this session)"/>
+                  <ToggleButton DockPanel.Dock="Right" FontSize="11"
+                                Padding="6,0" MinWidth="0" MinHeight="0"
+                                Background="Transparent" BorderThickness="0"
+                                IsChecked="{Binding Expanded}"
+                                Content="…" ToolTip.Tip="Details"/>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding TimeText}"
+                             FontSize="10" Opacity="0.6" Margin="6,0"
+                             VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding Title}" Margin="8,0,0,0"
+                             FontSize="12" TextWrapping="Wrap"
+                             VerticalAlignment="Center"/>
+                </DockPanel>
+
+                <!-- Expanded detail -->
+                <StackPanel IsVisible="{Binding Expanded}" Spacing="4" Margin="4,2,0,0">
+                  <TextBlock Text="{Binding Detail}" FontSize="11" Opacity="0.85"
+                             TextWrapping="Wrap"/>
+                  <StackPanel IsVisible="{Binding HasEvidence}" Spacing="1">
+                    <TextBlock Text="Evidence" FontSize="10" FontWeight="Bold" Opacity="0.6"/>
+                    <TextBlock Text="{Binding Evidence}" FontSize="11" Opacity="0.85"
+                               TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <StackPanel IsVisible="{Binding HasActions}" Spacing="1">
+                    <TextBlock Text="You could" FontSize="10" FontWeight="Bold" Opacity="0.6"/>
+                    <TextBlock Text="{Binding Actions}" FontSize="11" Opacity="0.85"
+                               TextWrapping="Wrap"/>
+                  </StackPanel>
+                </StackPanel>
+
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+  </DockPanel>
+</UserControl>

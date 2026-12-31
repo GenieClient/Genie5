@@ -20,6 +20,10 @@ public enum EchoKind
     /// <summary>The mapper's "Mapped exits:" / "Mapped directions:" lines
     /// (public #497), coloured by the <c>automapper.exits</c> preset.</summary>
     MapperExits,
+    /// <summary>A Session Insights finding mirrored into the main window as a
+    /// <c>[advisor]</c> one-liner — gaggable, class-gated
+    /// (<c>#class advisor off</c>), coloured by the <c>advisor</c> preset.</summary>
+    Advisor,
 }
 
 /// <summary>The preset id each <see cref="EchoKind"/> is coloured with.</summary>
@@ -29,12 +33,14 @@ public static class EchoKindPresets
     public const string InputOther = "inputother";
     public const string ScriptEcho = "scriptecho";
     public const string MapperExits = "automapper.exits";
+    public const string Advisor     = "advisor";
 
     public static string PresetId(this EchoKind kind) => kind switch
     {
         EchoKind.Command       => InputUser,
         EchoKind.ScriptCommand => InputOther,
         EchoKind.MapperExits   => MapperExits,
+        EchoKind.Advisor       => Advisor,
         _                      => ScriptEcho,
     };
 }

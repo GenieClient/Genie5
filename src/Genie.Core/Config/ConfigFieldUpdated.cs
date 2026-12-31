@@ -54,5 +54,9 @@ public enum ConfigFieldUpdated
     /// <summary>A map-spoiler setting changed (<c>#config showmapspoilers</c> /
     /// <c>avoidmapspoilers</c>, public #254) — the mapper re-filters its canvas,
     /// Less Obvious Paths and routing.</summary>
-    MapSpoilers
+    MapSpoilers,
+    /// <summary>The Session Insights master switch changed
+    /// (<c>#config insights</c>) — GenieCore re-syncs the
+    /// engine's Enabled flag.</summary>
+    Insights
 }

@@ -60,6 +60,8 @@ public sealed class PresetEngine
         // "Mapped exits:" / "Mapped directions:" in the game window (#497):
         // Genie 4's fixed Cyan, now a preset so it can be recoloured.
         Set("automapper.exits",     "Cyan");
+        // Session Insights "[advisor]" lines in the game window.
+        Set("advisor",              "Gold");
         Set("automapper.panel",     "Black", "PaleGoldenrod");
         Set("automapper.path",      "Green", "LightGreen");
 

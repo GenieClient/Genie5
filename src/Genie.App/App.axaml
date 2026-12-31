@@ -1801,6 +1801,13 @@
       </DockPanel>
     </DataTemplate>
 
+    <!-- Insights (Session Insights): layout lives in
+         Views/InsightsPanel.axaml; findings come from Core's InsightsEngine.
+         Advisory only — the panel never sends a game command. -->
+    <DataTemplate DataType="docking:InsightsTool">
+      <views:InsightsPanel DataContext="{Binding ViewModel}"/>
+    </DataTemplate>
+
     <DataTemplate DataType="docking:AnalyticsTool">
       <DockPanel>
         <!-- Header: character picker, refresh, and inline recording settings.  -->

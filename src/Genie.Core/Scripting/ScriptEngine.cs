@@ -468,6 +468,30 @@ public sealed class ScriptEngine
     public event Action<string>? ScriptStarted;
 
     /// <summary>
+    /// Fired when a running script enters a label — by a match jump, a
+    /// fall-through ("passing label"), a <c>goto</c>, or a <c>gosub</c>.
+    /// Args: (script name, label). Feeds Session Insights' loop detector.
+    /// <para><b>Raised under the engine's exec lock on the hot path:</b>
+    /// handlers must be cheap (append + counter), must not throw, and must
+    /// never call back into the engine.</para>
+    /// </summary>
+    public event Action<string, string>? LabelEntered;
+
+    private void NotifyLabel(ScriptInstance inst, string label)
+    {
+        try { LabelEntered?.Invoke(inst.Name, label); } catch { /* observer fault must not stop the script */ }
+    }
+
+    /// <summary>
+    /// Fired after a successful hot reload — the script's source (or an
+    /// include) was re-read from disk mid-run (<c>#script reload</c>, applied
+    /// at the next <c>goto</c>). Arg: script name. Session Insights surfaces
+    /// this as an advisory, because a mid-run reload can leave the script in
+    /// an unexpected state.
+    /// </summary>
+    public event Action<string>? ScriptReloaded;
+
+    /// <summary>
     /// Fired whenever a script's per-line debug/trace level changes — from the
     /// Script Bar chip (<see cref="SetTrace"/>) OR the script's own
     /// <c>#debug N</c> line. Args: (script name, new level). Lets the Script Bar
@@ -1048,6 +1072,7 @@ public sealed class ScriptEngine
         inst.PendingReload = false;
         inst.Trace.Add($"hot reload → {label}");
         _echo($"[script] {inst.Name} reloaded from disk (continuing at '{label}')");
+        try { ScriptReloaded?.Invoke(inst.Name); } catch { /* observer fault must not stop the reload */ }
         return true;
     }
 
@@ -1261,6 +1286,7 @@ public sealed class ScriptEngine
             inst.PendingMatches.Clear();
             inst.GateReplay.Clear();
             inst.Trace.Add($"match {label}");
+            NotifyLabel(inst, label);
             DbgEcho(inst, 2, $"match {label}{(replayed ? " (replayed)" : "")} on \"{line}\" → line {TargetLineNo(inst, idx + 1)}");
             return true;
         }
@@ -1799,6 +1825,7 @@ public sealed class ScriptEngine
         if ((t[0] == ':' || t[^1] == ':') && !t.Contains(' '))
         {
             inst.Trace.Add($"passing label {t.Trim(':')}", line.Origin, line.LineNumber);
+            NotifyLabel(inst, t.Trim(':'));
             return true;
         }
 
@@ -2308,6 +2335,7 @@ public sealed class ScriptEngine
                     }
                     DbgEcho(inst, 1, $"goto {gLabel} → line {TargetLineNo(inst, gi + 1)}");
                     inst.Trace.Add($"goto {gLabel}", gOrigin, lineNo);
+                    NotifyLabel(inst, gLabel);
                 }
                 else { _echo($"[script] unknown label: {rest}"); inst.Running = false; NotifyFinished(inst); }
                 return true;
@@ -2350,6 +2378,7 @@ public sealed class ScriptEngine
                 DbgEcho(inst, 1, $"gosub {label.Trim()} → line {TargetLineNo(inst, ss + 1)}" +
                     (string.IsNullOrEmpty(gosubArgs) ? "" : $" args: {gosubArgs}"));
                 inst.Trace.Add($"gosub {label.Trim()}", OriginAt(inst, currentIdx), lineNo);
+                NotifyLabel(inst, label.Trim());
                 // Gosub arguments populate $0..$9 on a NEW stack frame — they
                 // do NOT touch %0..%9 (script args). On return the frame is
                 // popped, restoring the caller's $-scope. Matches Genie4.

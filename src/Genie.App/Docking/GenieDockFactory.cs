@@ -321,6 +321,7 @@ public class GenieDockFactory : Factory
         var itemlog  = NewStreamTool(_vm.StreamTabs.ItemLog,  ws);
         var experience = new ExperienceTool(_vm.Experience,          ws.Get("experience"));
         var analytics  = new AnalyticsTool (_vm.Analytics,           ws.Get("analytics"));
+        var insights   = new InsightsTool  (_vm.Insights,            ws.Get("insights"));
         var activeSpells = new ActiveSpellsTool(_vm.ActiveSpells,    ws.Get("active-spells"));
         var timeTracker = new TimeTrackerTool(_vm.TimeTracker,       ws.Get("time-tracker"));
         var inventoryView = new InventoryViewTool(_vm.InventoryView, ws.Get("inventory-view"));
@@ -494,6 +495,10 @@ public class GenieDockFactory : Factory
         // Analytics: skill-history charts — hidden by default, re-opens beside
         // the Backpack via Window → Analytics (grouped with Experience).
         _tools[analytics.Id] = (analytics, backpackDock.Id);
+        // Insights: Session Insights findings — hidden by
+        // default, re-opens beside the Backpack via Window → Insights
+        // (grouped with Analytics, its sibling observer).
+        _tools[insights.Id] = (insights, backpackDock.Id);
         // Active Spells: registered but hidden by default (like Experience) —
         // re-opens beside the Backpack via Window → Active Spells. The Spell
         // Timer fills it. First-class tool (not a plugin window) so it keeps MDI
@@ -611,6 +616,7 @@ public class GenieDockFactory : Factory
         var itemlog    = NewStreamTool(_vm.StreamTabs.ItemLog,  ws);
         var experience = new ExperienceTool  (_vm.Experience,          ws.Get("experience"));
         var analytics  = new AnalyticsTool   (_vm.Analytics,           ws.Get("analytics"));
+        var insights   = new InsightsTool    (_vm.Insights,            ws.Get("insights"));
         var activeSpells = new ActiveSpellsTool(_vm.ActiveSpells,       ws.Get("active-spells"));
         var timeTracker = new TimeTrackerTool (_vm.TimeTracker,        ws.Get("time-tracker"));
         var inventoryView = new InventoryViewTool(_vm.InventoryView,   ws.Get("inventory-view"));
@@ -632,6 +638,7 @@ public class GenieDockFactory : Factory
             ("atmospherics", atmospherics), ("ooc", ooc),
             ("conversation", conversation), ("group", group), ("log", log), ("itemlog", itemlog),
             ("vitals", vitals), ("experience", experience), ("analytics", analytics),
+            ("insights", insights),
             ("active-spells", activeSpells),
             ("time-tracker", timeTracker), ("inventory-view", inventoryView),
             ("scripts", scripts), ("scene", scene),

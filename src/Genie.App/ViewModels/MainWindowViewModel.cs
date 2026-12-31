@@ -92,6 +92,11 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// data. Hidden by default.</summary>
     public AnalyticsViewModel  Analytics  { get; } = new();
 
+    /// <summary>Backs the dockable Insights panel — Session Insights findings:
+    /// the full-detail surface for the deterministic advisor
+    /// findings. Hidden by default.</summary>
+    public InsightsViewModel   Insights   { get; } = new();
+
     /// <summary>
     /// Global layout presets, shared across every character —
     /// <c>{AppData}/Genie5/Layouts/</c>. Always present.
@@ -596,6 +601,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     [Reactive] public bool MapperVisible   { get; private set; } = true;
     [Reactive] public bool ExperienceVisible { get; private set; }   // hidden by default (opt-in)
     [Reactive] public bool AnalyticsVisible  { get; private set; }   // hidden by default (opt-in)
+    [Reactive] public bool InsightsVisible   { get; private set; }   // hidden by default (opt-in)
     [Reactive] public bool ActiveSpellsVisible { get; private set; } // hidden by default (opt-in)
     [Reactive] public bool TimeTrackerVisible { get; private set; }  // hidden by default (opt-in)
     [Reactive] public bool InventoryViewVisible { get; private set; } // hidden by default (opt-in)
@@ -668,6 +674,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     public ReactiveCommand<Unit, Unit> ToggleMapperCommand   { get; }
     public ReactiveCommand<Unit, Unit> ToggleExperienceCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleAnalyticsCommand { get; }
+    public ReactiveCommand<Unit, Unit> ToggleInsightsCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleActiveSpellsCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleTimeTrackerCommand { get; }
     public ReactiveCommand<Unit, Unit> ToggleInventoryViewCommand { get; }
@@ -1293,6 +1300,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         WindowSettings.Register("mapper",    "Mapper");
         WindowSettings.Register("experience", "Experience");
         WindowSettings.Register("analytics",  "Analytics");
+        WindowSettings.Register("insights",   "Insights");
         WindowSettings.Register("active-spells", "Active Spells");
         WindowSettings.Register("time-tracker", "Time Tracker");
         WindowSettings.Register("inventory-view", "Inventory View");
@@ -2209,6 +2217,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         });
         ToggleExperienceCommand = MakeToggleCommand("experience", v => ExperienceVisible = v);
         ToggleAnalyticsCommand  = MakeToggleCommand("analytics",  v => AnalyticsVisible  = v);
+        ToggleInsightsCommand   = MakeToggleCommand("insights",   v => InsightsVisible   = v);
         ToggleActiveSpellsCommand = MakeToggleCommand("active-spells", v => ActiveSpellsVisible = v);
         ToggleTimeTrackerCommand = MakeToggleCommand("time-tracker", v => TimeTrackerVisible = v);
         ToggleInventoryViewCommand = MakeToggleCommand("inventory-view", v => InventoryViewVisible = v);
@@ -2766,6 +2775,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         SetVisibilityBool("mapper",    factory.IsToolVisible("mapper"));
         SetVisibilityBool("experience", factory.IsToolVisible("experience"));
         SetVisibilityBool("analytics",  factory.IsToolVisible("analytics"));
+        SetVisibilityBool("insights",   factory.IsToolVisible("insights"));
         SetVisibilityBool("active-spells", factory.IsToolVisible("active-spells"));
         SetVisibilityBool("time-tracker", factory.IsToolVisible("time-tracker"));
         SetVisibilityBool("inventory-view", factory.IsToolVisible("inventory-view"));
@@ -2810,7 +2820,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     private static readonly HashSet<string> ReservedWindowNames =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            "experience", "analytics", "active spells", "time tracker", "inventory view", "main", "game", "game-text", "room", "vitals",
+            "experience", "analytics", "insights", "active spells", "time tracker", "inventory view", "main", "game", "game-text", "room", "vitals",
             "backpack", "mapper", "scripts", "scene",
             "logons", "talk", "whispers", "thoughts", "combat",
             "familiar", "death", "assess", "atmospherics", "ooc",
@@ -2828,6 +2838,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         {
             "experience"     => "experience",
             "analytics"      => "analytics",
+            "insights"       => "insights",
             "active spells" or "active-spells"   => "active-spells",
             "time tracker"  or "time-tracker"    => "time-tracker",
             "inventory view" or "inventory-view" => "inventory-view",
@@ -4095,6 +4106,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
             case "mapper":    ForceSet(visible, v => MapperVisible   = v, () => MapperVisible);   break;
             case "experience": ForceSet(visible, v => ExperienceVisible = v, () => ExperienceVisible); break;
             case "analytics": ForceSet(visible, v => AnalyticsVisible = v, () => AnalyticsVisible); break;
+            case "insights": ForceSet(visible, v => InsightsVisible = v, () => InsightsVisible); break;
             case "active-spells": ForceSet(visible, v => ActiveSpellsVisible = v, () => ActiveSpellsVisible); break;
             case "time-tracker": ForceSet(visible, v => TimeTrackerVisible = v, () => TimeTrackerVisible); break;
             case "inventory-view": ForceSet(visible, v => InventoryViewVisible = v, () => InventoryViewVisible); break;
@@ -5177,6 +5189,7 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         // Analytics panel — reads the skill-history store; re-hooks to the
         // per-connection recorder on each Connected event internally.
         Analytics.Attach(_core);
+        Insights.Attach(_core);
         // AutoLog start is per-connect (uses the login character/game) — see ConnectAsync.
 
         Vitals.Attach(_core);

@@ -544,6 +544,11 @@
                   IsChecked="{Binding AnalyticsVisible, Mode=OneWay}"
                   Command="{Binding ToggleAnalyticsCommand}"
                   ToolTip.Tip="Skill-history charts — XP/hour, gain curves, and session comparison from locally recorded history (#config analytics)."/>
+        <MenuItem Header="Insi_ghts"
+                  ToggleType="CheckBox"
+                  IsChecked="{Binding InsightsVisible, Mode=OneWay}"
+                  Command="{Binding ToggleInsightsCommand}"
+                  ToolTip.Tip="Session Insights — advisory findings from this session: repeated command failures, stalled skills, mind lock, script loops, burden (#config insights). Local-only; silence the main-window lines with #class advisor off."/>
         <MenuItem Header="_Active Spells"
                   ToggleType="CheckBox"
                   IsChecked="{Binding ActiveSpellsVisible, Mode=OneWay}"

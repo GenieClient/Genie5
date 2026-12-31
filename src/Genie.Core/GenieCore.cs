@@ -10,6 +10,7 @@ using Genie.Core.Events;
 using Genie.Core.Gags;
 using Genie.Core.GameState;
 using Genie.Core.Highlights;
+using Genie.Core.Insights;
 using Genie.Core.Macros;
 using Genie.Core.Mapper;
 using Genie.Core.Parser;
@@ -338,6 +339,29 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
     /// analytics off at connect, no character identity (LIST mode), or a
     /// replay session without <c>#config analyticsreplay on</c>.</summary>
     public Analytics.SkillHistoryRecorder? SkillHistory => _skillHistory;
+
+    /// <summary>Session Insights: the deterministic
+    /// advisor tier — typed session facts + built-in detectors, advisory only,
+    /// local only. Persistent across reconnects; reset on a
+    /// character switch. The App's Insights panel reads
+    /// <see cref="InsightsEngine.Snapshot"/> and subscribes to its
+    /// change events.</summary>
+    public InsightsEngine Insights { get; }
+
+    private IDisposable? _insightsEventsSub;
+    private IDisposable? _insightsSentSub;
+
+    /// <summary>Mirror a new Session Insights finding into the main window as
+    /// a gaggable, class-gated <c>[advisor]</c> one-liner. The
+    /// class is re-ensured on every line because a character switch clears the
+    /// ClassEngine and an unknown class reads inactive.</summary>
+    private void EchoAdvisorFinding(InsightFinding finding)
+    {
+        if (!Classes.Ensure("advisor", defaultActive: true)) return;
+        var line = $"[advisor] {finding.Title}";
+        if (Gags.ShouldGag(line)) return;
+        RaiseEchoLine(line, EchoKind.Advisor);
+    }
 
     // ── Type-ahead (UI counter) ─────────────────────────────────────────────
     /// <summary>Commands sent to the game awaiting a prompt — the live
@@ -875,6 +899,30 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // MaxGoSubDepth, AbortDupeScript, ScriptExtension).
         Scripts.Config = Config;
 
+        // ── Session Insights ────────────────────────────────
+        // The deterministic advisor tier: typed facts + built-in detectors. Purely
+        // rule-based, nothing leaves the machine. Persistent like the engines;
+        // its subscriptions ride the relays, so they survive reconnects.
+        // ADVISORY ONLY: the engine gets observers, never a send path.
+        Insights = new InsightsEngine { Enabled = Config.Insights };
+        _insightsEventsSub = GameEvents.Subscribe(e => { try { Insights.OnGameEvent(e); } catch { /* contained */ } });
+        _insightsSentSub   = SentCommands.Subscribe(c => { try { Insights.OnSentCommand(c); } catch { /* contained */ } });
+        Scripts.ScriptStarted  += name => Insights.OnScriptStarted(name);
+        Scripts.ScriptFinished += name => Insights.OnScriptFinished(name);
+        Scripts.LabelEntered   += (script, label) => Insights.OnLabelEntered(script, label);
+        Scripts.ScriptReloaded += name => Insights.OnScriptReloaded(name);
+        // The Experience tracker is registered by the ScriptEngine ctor above.
+        if (Scripts.Extensions.Extensions.OfType<Extensions.Builtin.ExperienceExtension>().FirstOrDefault() is { } expTracker)
+            expTracker.SkillUpdated += (name, rank, pct, mind) => Insights.OnSkillPulse(name, rank, pct, mind);
+        // New findings mirror into the main window as gaggable "[advisor]"
+        // one-liners; the panel is the full-detail surface.
+        Insights.FindingRaised += finding => RunOnLoop(() => EchoAdvisorFinding(finding));
+        Config.ConfigChanged += field =>
+        {
+            if (field == Genie.Core.Config.ConfigFieldUpdated.Insights)
+                Insights.Enabled = Config.Insights;
+        };
+
         // ── Script pump (#251: the core owns it when the game loop is on) ──────
         // ScheduleTick gives RT-precise one-shot wakeups; the 100 ms heartbeat
         // covers pause/delay/condition waits the engine doesn't self-schedule,
@@ -888,6 +936,7 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             _heartbeat = gameLoop.PostRepeating(TimeSpan.FromMilliseconds(100), () =>
             {
                 Scripts.Tick();
+                Insights.Tick();   // self-limits to one detector pass per interval
                 Commands.Tick(
                     _state.Combat.InRoundTime,
                     _state.ActiveStatuses.ContainsKey(Models.CharacterStatus.Webbed),
@@ -2536,7 +2585,14 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
             // per-character state so the Experience/Active-Spells panels and their
             // $Skill.*/$SpellTimer.* globals don't bleed the previous character's data
             // into the next. A same-character reconnect / first-from-offline keeps it.
-            if (clearPerCharacter) Scripts.Extensions.DispatchReset();
+            if (clearPerCharacter)
+            {
+                Scripts.Extensions.DispatchReset();
+                // The next character starts with a clean session model — carrying
+                // one character's failure clusters or skill timeline into another's
+                // session would produce confidently wrong findings.
+                Insights.Reset();
+            }
             // Every connect: the game has not said yet who is connected this time.
             Scripts.OnConnecting();
             // reloadRules drives the per-connection .cfg auto-load: replay the
@@ -2872,6 +2928,8 @@ public sealed class GenieCore : IAsyncDisposable, ICommandHost, Genie.Plugins.IP
         // relay subjects are completed/disposed below, so a queued pipeline item
         // can't land on a dead relay.
         WindowLogs.Dispose();        // stop the flush timer (teardown closed the files)
+        _insightsEventsSub?.Dispose();
+        _insightsSentSub?.Dispose();
         _heartbeat?.Dispose();
         _heartbeat = null;
         _loop?.Dispose();
