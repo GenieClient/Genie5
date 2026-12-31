@@ -4,6 +4,20 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 > Genie 5 is **stable** as of v5.0.0. Stable releases are tagged like `v5.0.1` or `v5.1.0`; test builds of the next stable release are published as pre-releases, tagged like `v5.1.0-beta.1` (builds before 5.0.0 were `v5.0.0-alpha.N` and `v5.0.0-beta.N`). **Windows** release binaries are **EV code-signed** under **Shadow Realms LLC**, the project's support partner; **macOS and Linux** builds are unsigned for now and show a first-launch warning — see [Installation](Installation#platform-first-launch-notes).
 
+## Test build: v5.2.0-beta.3
+
+**The third pre-release of 5.2.0: a New Year's gift with Session Insights and more fixes.** Installs on the **beta** channel are offered it (**Help → Check for Updates**). 5.2.0 is still due on Wednesday 13 January.
+
+- **Session Insights** — a new **Insights** window (**Window → Insights**) points out a command that keeps failing, a skill that stopped learning, mind lock, a script stuck looping, heavy burden and a script reloaded while running. It never sends a command, and nothing leaves your computer; `#config insights off` turns it off.
+- **Scripts** — Genie 4 `/…/` and `/…/i` patterns work in `matchre`, `waitforre` and actions ([#655](https://github.com/GenieClient/Genie5/issues/655)), `math` and `counter` take every Genie 4 operator ([#657](https://github.com/GenieClient/Genie5/issues/657)), and `#if` works in triggers, aliases and macros ([#643](https://github.com/GenieClient/Genie5/issues/643)).
+- **Macros** — removing every macro sticks across a restart ([#651](https://github.com/GenieClient/Genie5/issues/651)).
+- **Experience** — the window clears after a favor orb hug ([#679](https://github.com/GenieClient/Genie5/issues/679)).
+- **Connection** — a mistyped character name is tried once, not eleven times ([#663](https://github.com/GenieClient/Genie5/issues/663)).
+
+Thanks @MPLLC and @Tirost for the reports.
+
+[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.2.0-beta.3)
+
 ## Test build: v5.2.0-beta.2
 
 **The second pre-release of 5.2.0, with fixes for what testers found in beta.1.** Installs on the **beta** channel are offered it (**Help → Check for Updates**). 5.2.0 is still due on Wednesday 13 January.

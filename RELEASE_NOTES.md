@@ -1,4 +1,11 @@
-# Genie 5 — next release
+# Genie 5 — v5.2.0-beta.3
+
+The third test build of 5.2.0, on the **beta** channel, and a New Year's gift.
+5.2.0 is still due on Wednesday 13 January. It adds the **Session Insights**
+window and fixes more of what testers found: Genie 4 slash patterns and every
+`math` operator in scripts, `#if` in triggers, macros you removed coming back,
+the Experience window after a favor orb hug, and a mistyped character name
+being retried eleven times. Thanks @MPLLC and @Tirost for the reports.
 
 ## ✨ New
 - **Find on the Presets tab.** Configuration ▸ Presets has the same **Find…**
@@ -47,6 +54,11 @@
   account was retried eleven times, sending the account and password each
   time. Genie now stops after the first try and lists the characters the
   account has ([#663](https://github.com/GenieClient/Genie5/issues/663)).
+- **The Experience window clears after a favor orb hug.** HUG on a favor orb
+  gives up all the experience you are still learning, but the window kept each
+  skill at its old learning state, mind lock for example, until that skill
+  learned again. The skills now show clear as soon as the hug takes
+  ([#679](https://github.com/GenieClient/Genie5/issues/679)).
 
 # Genie 5 — v5.2.0-beta.2
 
