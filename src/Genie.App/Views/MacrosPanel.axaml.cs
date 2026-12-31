@@ -98,7 +98,15 @@ public partial class MacrosPanel : UserControl
         if (_engine is null) return;
         var key    = KeyBox.Text?.Trim() ?? string.Empty;
         var action = ActionBox.Text ?? string.Empty;
-        if (string.IsNullOrEmpty(key)) { StatusText.Text = "Key is required."; return; }
+        if (string.IsNullOrEmpty(key))
+        {
+            // An empty form after deleting is not an error: each delete is saved
+            // the moment it is made (public #651).
+            StatusText.Text = string.IsNullOrWhiteSpace(action)
+                ? "Nothing to save. Deletes are saved as soon as you make them."
+                : "Key is required.";
+            return;
+        }
 
         var existing = _engine.Rules.FirstOrDefault(
             r => r.Key.Equals(key, StringComparison.OrdinalIgnoreCase));

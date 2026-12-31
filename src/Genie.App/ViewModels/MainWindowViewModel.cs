@@ -3698,7 +3698,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
 
         if (seedMacros)
             SeedMacroDefaults(core, p, profileDir, globalDir, single,
-                hadAnyMacros: glob.Macros.Rules.Count > 0 || (prof?.Macros.Rules.Count ?? 0) > 0);
+                hadAnyMacros: glob.Macros.Rules.Count > 0 || (prof?.Macros.Rules.Count ?? 0) > 0,
+                macroFileExists: MacroFileExists(globalDir) || (!single && MacroFileExists(profileDir)));
 
         // windows.json is a LIST keyed by window Id, not a monolithic layout
         // doc — global entries first, profile entries override per Id.
@@ -3732,9 +3733,28 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
     /// <summary>The macro defaults a rule load adds and writes back to the macro
     /// file. A step of its own because the load at program start
     /// (<see cref="BuildCoreAtStart"/>) must leave the files as they are.</summary>
-    private static void SeedMacroDefaults(GenieCore core, PersistenceService p,
-        string profileDir, string globalDir, bool single, bool hadAnyMacros)
+    /// <summary>True when <paramref name="dir"/> holds a saved macro file,
+    /// empty or not. An empty file is a user who removed every macro (public
+    /// #651), not a first run.</summary>
+    internal static bool MacroFileExists(string dir)
     {
+        try
+        {
+            return File.Exists(Path.Combine(dir, "macros.json"))
+                || File.Exists(Path.Combine(dir, "macros.cfg"));
+        }
+        catch { return false; }
+    }
+
+    internal static void SeedMacroDefaults(GenieCore core, PersistenceService p,
+        string profileDir, string globalDir, bool single, bool hadAnyMacros, bool macroFileExists)
+    {
+        // public #651: a saved macro file with nothing in it means the user
+        // deleted every macro, often on purpose so the number pad stays a
+        // number pad. Seed nothing: neither the movement pad nor the #140
+        // operator hotkeys, which would otherwise all come back on restart.
+        if (!hadAnyMacros && macroFileExists) return;
+
         if (hadAnyMacros)
         {
             // #140 migration: profiles seeded before the numpad OPERATOR
@@ -4411,7 +4431,8 @@ public class MainWindowViewModel : ReactiveObject, IActivatableViewModel
         _macroSeedPending = false;
         var p = new PersistenceService();
         SeedMacroDefaults(_core, p, _configDir, _configDir, single: true,
-            hadAnyMacros: LayeredRuleLoad.BuildEffectiveScope(_configDir, p).Macros.Rules.Count > 0);
+            hadAnyMacros: LayeredRuleLoad.BuildEffectiveScope(_configDir, p).Macros.Rules.Count > 0,
+            macroFileExists: MacroFileExists(_configDir));
     }
 
     /// <summary>A later connect to a profile whose data directory differs from the
