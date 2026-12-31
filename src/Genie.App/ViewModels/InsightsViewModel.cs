@@ -23,7 +23,7 @@ public class InsightsViewModel : ReactiveObject
     public ObservableCollection<FindingRow> Findings { get; } = new();
 
     [Reactive] public string StatusText { get; private set; } =
-        "(no findings yet — Session Insights watches as you play)";
+        "(Session Insights is off — tick Enabled or #config insights on)";
 
     /// <summary>Last raised finding title — the dock tab's unread-flash hook.</summary>
     [Reactive] public string LatestTitle { get; private set; } = "";
@@ -32,7 +32,7 @@ public class InsightsViewModel : ReactiveObject
 
     // Inline settings toggle — writes #config quietly (the Analytics idiom) so
     // panel, command line, and settings.cfg stay in sync.
-    private bool _insightsEnabled = true;
+    private bool _insightsEnabled;
     public bool InsightsEnabled
     {
         get => _insightsEnabled;
@@ -87,7 +87,7 @@ public class InsightsViewModel : ReactiveObject
         StatusText = snapshot.Count == 0
             ? (InsightsEnabled
                 ? "(no findings yet — Session Insights watches as you play)"
-                : "(Session Insights is off — #config insights on)")
+                : "(Session Insights is off — tick Enabled or #config insights on)")
             : $"{snapshot.Count} finding{(snapshot.Count == 1 ? "" : "s")}";
     }
 

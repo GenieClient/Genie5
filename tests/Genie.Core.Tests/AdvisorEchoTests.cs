@@ -25,6 +25,8 @@ public class AdvisorEchoTests : IAsyncLifetime
         _dir  = Path.Combine(Path.GetTempPath(), "genie_advisor_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
         _core = new GenieCore(dataDirectoryOverride: _dir, gameThreadOverride: false);
+        // Off by default while new; these tests are about a session that has it on.
+        _core.Config.SetSetting("insights", "True", showException: false);
         _core.ClassifiedEchoLine += (t, k) => _lines.Add((t, k));
         return Task.CompletedTask;
     }
@@ -78,5 +80,23 @@ public class AdvisorEchoTests : IAsyncLifetime
 
         Assert.Empty(AdvisorLines);
         Assert.Empty(_core.Insights.Snapshot());
+    }
+
+    [Fact]
+    public async Task Insights_is_off_in_a_fresh_install()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "genie_advisor_default_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var core = new GenieCore(dataDirectoryOverride: dir, gameThreadOverride: false);
+        try
+        {
+            Assert.False(core.Config.Insights);
+            Assert.False(core.Insights.Enabled);
+        }
+        finally
+        {
+            await core.DisposeAsync();
+            try { Directory.Delete(dir, true); } catch { }
+        }
     }
 }

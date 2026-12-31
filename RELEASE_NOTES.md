@@ -21,7 +21,8 @@ being retried eleven times. Thanks @MPLLC and @Tirost for the reports.
   in the main window as `[advisor]` lines; `#class advisor off` silences them,
   and a gag hides them like any other line. Insights only reads what the game
   shows you: it never sends a command, and nothing leaves your computer. It is
-  on by default; `#config insights off` turns it off.
+  off until you turn it on: tick **Enabled** in the Insights window, or type
+  `#config insights on`.
 
 ## 🐛 Fixes
 - **`#if` works in triggers, aliases and macros, as in Genie 4.**

@@ -627,9 +627,10 @@ public sealed class GenieConfig
 
     /// <summary>Master switch for Session Insights — the deterministic
     /// in-session detectors (failure clusters, stalled skills, script loops,
-    /// burden). Local-only; nothing leaves the machine. On by default.
-    /// <c>#config insights</c>.</summary>
-    public bool Insights { get; set; } = true;
+    /// burden). Local-only; nothing leaves the machine. Off by default while it
+    /// is new: turn it on with <c>#config insights on</c> or the Enabled box in
+    /// the Insights window.</summary>
+    public bool Insights { get; set; } = false;
 
     // ── Analytics (local skill-history recording) ───────────────────────────
 

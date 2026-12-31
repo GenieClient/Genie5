@@ -8,7 +8,7 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 **The third pre-release of 5.2.0: a New Year's gift with Session Insights and more fixes.** Installs on the **beta** channel are offered it (**Help → Check for Updates**). 5.2.0 is still due on Wednesday 13 January.
 
-- **Session Insights** — a new **Insights** window (**Window → Insights**) points out a command that keeps failing, a skill that stopped learning, mind lock, a script stuck looping, heavy burden and a script reloaded while running. It never sends a command, and nothing leaves your computer; `#config insights off` turns it off.
+- **Session Insights** — a new **Insights** window (**Window → Insights**) points out a command that keeps failing, a skill that stopped learning, mind lock, a script stuck looping, heavy burden and a script reloaded while running. It never sends a command, and nothing leaves your computer. It is off until you turn it on: tick **Enabled** in the window, or type `#config insights on`.
 - **Scripts** — Genie 4 `/…/` and `/…/i` patterns work in `matchre`, `waitforre` and actions ([#655](https://github.com/GenieClient/Genie5/issues/655)), `math` and `counter` take every Genie 4 operator ([#657](https://github.com/GenieClient/Genie5/issues/657)), and `#if` works in triggers, aliases and macros ([#643](https://github.com/GenieClient/Genie5/issues/643)).
 - **Macros** — removing every macro sticks across a restart ([#651](https://github.com/GenieClient/Genie5/issues/651)).
 - **Experience** — the window clears after a favor orb hug ([#679](https://github.com/GenieClient/Genie5/issues/679)).
