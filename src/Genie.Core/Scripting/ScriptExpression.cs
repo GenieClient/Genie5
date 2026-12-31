@@ -429,7 +429,29 @@ internal sealed class ScriptExpression
         // Compare paths instead of throwing "bad condition". Operand position
         // only: modulo's '%' binds in ParseMul before ParseAtom ever sees it.
         if (c == '$' || c == '%')                  return ParseSigilLiteral();
+        // Any other text in an operand slot is a plain string (public #683):
+        // Genie 4 splits a condition on its separators only (! = < > , & |
+        // and space, Eval.cs) and compares everything else as text, so a
+        // Lich-style id `#149975753` substituted from `$enemy` is just a
+        // string, and `(#149975753 != 0)` is TRUE. Stray structural
+        // characters (`&`, `|`, `,`, ...) still fall through to the error.
+        if (!IsBareTokenBreak(c))                  return ParseBareToken();
         throw new Exception($"expression: unexpected '{c}'");
+    }
+
+    /// <summary>Characters that end (or cannot start) a bare text token:
+    /// whitespace, Genie 4's condition separators, parentheses and quotes.</summary>
+    private static bool IsBareTokenBreak(char c) =>
+        char.IsWhiteSpace(c) || c is '(' or ')' or '=' or '<' or '>' or '!'
+                                  or '&' or '|' or ',' or '"';
+
+    /// <summary>Consume a run of non-separator characters as a string atom
+    /// (public #683).</summary>
+    private object ParseBareToken()
+    {
+        int s = _pos;
+        while (_pos < _src.Length && !IsBareTokenBreak(_src[_pos])) _pos++;
+        return _src[s.._pos];
     }
 
     /// <summary>Consume a literal variable remnant: a run of leading sigils
