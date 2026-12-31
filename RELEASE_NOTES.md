@@ -16,6 +16,27 @@
   `put #trigger {…} {#if {(\\$stand != 1)} {…}}` tests `$stand` when the
   trigger fires, not when it is made
   ([#643](https://github.com/GenieClient/Genie5/issues/643)).
+- **Genie 4 slash patterns work in scripts.** `matchre`, `waitforre` and
+  `action … when` take a pattern written as `/…/` or `/…/i`, as in Genie 4:
+  the slashes are dropped and `/i` means ignore case. Before, the slashes were
+  kept, so `matchre done /alpha|beta/` never matched `alpha` and
+  `waitforre /Obvious (paths|exits)/` waited forever
+  ([#655](https://github.com/GenieClient/Genie5/issues/655)).
+- **Script `math` and `counter` take every Genie 4 operator.** `sub`,
+  `substract`, `mod`, `+`, `-`, `*`, `/`, `%` and `=` work alongside `add`,
+  `subtract`, `multiply`, `divide`, `modulus` and `set`. An operator Genie does
+  not know now shows a warning instead of silently leaving the value alone,
+  which could make a counted loop run forever
+  ([#657](https://github.com/GenieClient/Genie5/issues/657)).
+- **Removing every macro sticks.** With all macros deleted, the default number
+  pad macros came back the next time Genie started. An empty macro list now
+  stays empty, and **Save** on an empty form says deletes are already saved
+  instead of "Key is required"
+  ([#651](https://github.com/GenieClient/Genie5/issues/651)).
+- **A mistyped character name is tried once.** A name that is not on the
+  account was retried eleven times, sending the account and password each
+  time. Genie now stops after the first try and lists the characters the
+  account has ([#663](https://github.com/GenieClient/Genie5/issues/663)).
 
 # Genie 5 — v5.2.0-beta.2
 
