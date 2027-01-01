@@ -4,6 +4,17 @@ Where to get Genie 5 and what changed in each build. Downloads live on the [Rele
 
 > Genie 5 is **stable** as of v5.0.0. Stable releases are tagged like `v5.0.1` or `v5.1.0`; test builds of the next stable release are published as pre-releases, tagged like `v5.1.0-beta.1` (builds before 5.0.0 were `v5.0.0-alpha.N` and `v5.0.0-beta.N`). **Windows** release binaries are **EV code-signed** under **Shadow Realms LLC**, the project's support partner; **macOS and Linux** builds are unsigned for now and show a first-launch warning — see [Installation](Installation#platform-first-launch-notes).
 
+## Test build: v5.2.0-beta.4
+
+**The fourth pre-release of 5.2.0, with two fixes for what testers found in beta.3.** Installs on the **beta** channel are offered it (**Help → Check for Updates**). 5.2.0 is still due on Wednesday 13 January.
+
+- **Lich** — a connect that fails now says why. Genie waits up to 15 seconds for Lich to start (it was 8), stops waiting if Lich exits, and keeps its own messages readable when the `scriptecho` colour matches the window background ([#682](https://github.com/GenieClient/Genie5/issues/682)).
+- **Scripts** — a Lich-style `#id` in a condition is compared as text, not reported as a bad condition ([#683](https://github.com/GenieClient/Genie5/issues/683)).
+
+Thanks @Tirost for the reports and @mrhoribu for tracking down the Lich causes.
+
+[Full release notes →](https://github.com/GenieClient/Genie5/releases/tag/v5.2.0-beta.4)
+
 ## Test build: v5.2.0-beta.3
 
 **The third pre-release of 5.2.0: a New Year's gift with Session Insights and more fixes.** Installs on the **beta** channel are offered it (**Help → Check for Updates**). 5.2.0 is still due on Wednesday 13 January.

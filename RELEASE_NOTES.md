@@ -1,13 +1,11 @@
-# Genie 5 — v5.2.0-beta.3
+# Genie 5 — v5.2.0-beta.4
 
-The third test build of 5.2.0, on the **beta** channel, and a New Year's gift.
-5.2.0 is still due on Wednesday 13 January. It adds the **Session Insights**
-window and fixes more of what testers found: Genie 4 slash patterns and every
-`math` operator in scripts, `#if` in triggers, macros you removed coming back,
-the Experience window after a favor orb hug, and a mistyped character name
-being retried eleven times. Thanks @MPLLC and @Tirost for the reports.
+The fourth test build of 5.2.0, on the **beta** channel. 5.2.0 is still due on
+Wednesday 13 January. It fixes a Lich connect that failed without a word, and
+a Lich-style `#id` in a script condition being read as an error. Thanks
+@Tirost for the reports and @mrhoribu for tracking down the Lich causes.
 
-## 🐛 Fixed after beta.3 (in 5.2.0)
+## 🐛 Fixes
 - **A `#id` in a script condition is text, not an error.** A variable holding
   a Lich-style id such as `#149975753` made `if ($enemy != 0)` print
   `bad condition … unexpected '#'` and count as false. Genie 4 compares any
@@ -22,6 +20,15 @@ being retried eleven times. Thanks @MPLLC and @Tirost for the reports.
     file is loaded at connect since 5.2, and the colour hid every `[connect]`
     and `[lich]` line, so a failed connect looked like nothing happened
   ([#682](https://github.com/GenieClient/Genie5/issues/682)).
+
+# Genie 5 — v5.2.0-beta.3
+
+The third test build of 5.2.0, on the **beta** channel, and a New Year's gift.
+5.2.0 is still due on Wednesday 13 January. It adds the **Session Insights**
+window and fixes more of what testers found: Genie 4 slash patterns and every
+`math` operator in scripts, `#if` in triggers, macros you removed coming back,
+the Experience window after a favor orb hug, and a mistyped character name
+being retried eleven times. Thanks @MPLLC and @Tirost for the reports.
 
 ## ✨ New
 - **Find on the Presets tab.** Configuration ▸ Presets has the same **Find…**
